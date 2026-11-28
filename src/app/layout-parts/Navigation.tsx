@@ -155,7 +155,7 @@ export default function Navigation({ collapsed, onToggleCollapse, pathname }) {
             <div className="nav-section-title" style={{ marginTop: '8px' }}>Payroll</div>
 
             {navDropdown('payroll', 'Payroll',
-              '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+              '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 8h12M6 13l8.5 8M6 13h3M9 13c6.667 0 6.667-10 0-10"/></svg>',
               <>
                 {navLink('/payroll/salary-structures', null, 'Salary Structures', 'manage_salary_structures', true)}
                 {navLink('/payroll/salary-sheet', null, 'Salary Sheet', 'view_payroll', true)}
@@ -233,8 +233,9 @@ export default function Navigation({ collapsed, onToggleCollapse, pathname }) {
                 {navLink('/masters/leave-types', null, 'Leave Types', 'view_leave', true)}
                 {navLink('/masters/template-categories', null, 'Template Categories', 'settings_templates', true)}
                 {navLink('/masters/request-types', null, 'Request Types', 'settings_templates', true)}
+                {navLink('/masters/internship-durations', null, 'Internship Durations', 'edit_employee', true)}
               </>,
-              ['view_departments', 'view_assets', 'view_leave', 'settings_templates']
+              ['view_departments', 'view_assets', 'view_leave', 'settings_templates', 'edit_employee']
             )}
 
             {(hasPerm('view_audit_log') || sessionStorage.getItem('role') === 'ADMIN') && navDropdown('system-tools', 'Administration',

@@ -43,7 +43,7 @@ export async function getSplitComponents(): Promise<SplitComponent[]> {
   });
   for (const c of saved) {
     if (c && CUSTOM_KEY.test(String(c.key)) && String(c.label || '').trim()) {
-      out.push({ key: c.key, label: String(c.label).trim().slice(0, 40), percent: Number(c.percent) || 0, builtin: false, kind: c.kind === 'deduction' ? 'deduction' : 'earning' });
+      out.push({ key: c.key, label: String(c.label).trim().slice(0, 40), percent: Number(c.percent) || 0, builtin: false, kind: c.kind === 'deduction' ? 'deduction' : c.kind === 'adjustment' ? 'adjustment' : 'earning' });
     }
   }
   return out;
@@ -51,12 +51,12 @@ export async function getSplitComponents(): Promise<SplitComponent[]> {
 
 // [{key,label,amount,type}] from the stored JSON (or an array); bad / empty input gives [].
 // type is 'earning' (default - older data has none) or 'deduction'.
-export function parseExtraComponents(raw: any): { key: string; label: string; amount: number; type: 'earning' | 'deduction' }[] {
+export function parseExtraComponents(raw: any): { key: string; label: string; amount: number; type: 'earning' | 'deduction' | 'adjustment' }[] {
   let arr: any = raw;
   if (typeof raw === 'string') { try { arr = JSON.parse(raw); } catch { arr = []; } }
   if (!Array.isArray(arr)) return [];
   return arr
-    .map((x: any) => ({ key: String(x?.key || ''), label: String(x?.label || '').trim().slice(0, 40), amount: Number(x?.amount) || 0, type: (x?.type === 'deduction' ? 'deduction' : 'earning') as 'earning' | 'deduction' }))
+    .map((x: any) => ({ key: String(x?.key || ''), label: String(x?.label || '').trim().slice(0, 40), amount: Number(x?.amount) || 0, type: (x?.type === 'deduction' ? 'deduction' : x?.type === 'adjustment' ? 'adjustment' : 'earning') as 'earning' | 'deduction' | 'adjustment' }))
     .filter(x => x.label);
 }
 

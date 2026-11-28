@@ -45,6 +45,7 @@ const PAGES = [
   ['Asset Types', '/masters/asset-types', 'asset type master laptop id card'],
   ['Leave Types', '/masters/leave-types', 'master leave type annual sick casual'],
   ['Template Categories', '/masters/template-categories', 'master email template category leave interview'],
+  ['Internship Durations', '/masters/internship-durations', 'master internship duration letter month'],
   ['Request Types', '/masters/request-types', 'master request type leave wfh work from home missed punch late coming mail'],
   ['My Mail', '/mail', 'mail inbox sent email compose webmail'],
   ['Assets', '/assets', 'laptop id card equipment asset assigned'],

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import Swal from 'sweetalert2';
+import { confirmMail } from '../shared/mailPreview';
 import { DOC_OPTIONS } from '@/lib/documents';
 
 const API = '/api';
@@ -8,7 +9,7 @@ const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token')
 
 export default function InviteEmployee() {
     const navigate = useNavigate();
-    const [form, setForm] = useState({ full_name: '', email_id: '', emp_code: '' });
+    const [form, setForm] = useState({ full_name: '', email_id: '', official_email: '', emp_code: '' });
     const [submitting, setSubmitting] = useState(false);
     const [reqDocs, setReqDocs] = useState([]);
     const toggleDoc = (k) => setReqDocs(prev => prev.includes(k) ? prev.filter(x => x !== k) : [...prev, k]);
@@ -19,6 +20,11 @@ export default function InviteEmployee() {
         e.preventDefault();
         setSubmitting(true);
         try {
+            // the mail is shown first; the employee is created and the mail sent only after it is confirmed
+            const pv = await fetch(`${API}/employee/invite`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth() }, body: JSON.stringify({ ...form, required_documents: reqDocs, preview: true }) });
+            const pd = await pv.json();
+            if (!pv.ok) { Swal.fire({ icon: 'error', title: 'Error', text: pd.detail || 'Failed to invite employee' }); setSubmitting(false); return; }
+            if (!(await confirmMail({ to: pd.to, subject: pd.subject, html: pd.html, ok: 'Invite and send the mail', note: 'The login details go to this employee. The employee is created when you press the button.' }))) { setSubmitting(false); return; }
             const res = await fetch(`${API}/employee/invite`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...auth() },
@@ -30,7 +36,7 @@ export default function InviteEmployee() {
                     await Swal.fire({
                         icon: 'success',
                         title: 'Invite Sent',
-                        html: `Login details were emailed to <strong>${form.email_id}</strong>.<br/>Employee ID: <strong>${data.emp_code}</strong>`,
+                        html: `Login details were emailed to <strong>${form.email_id || form.official_email}</strong>.<br/>Employee ID: <strong>${data.emp_code}</strong>`,
                     });
                 } else {
                     await Swal.fire({
@@ -80,8 +86,13 @@ export default function InviteEmployee() {
                         <input style={s.input} name="full_name" value={form.full_name} onChange={handleChange} placeholder="e.g. Rahul Sharma" required />
                     </div>
                     <div style={s.field}>
-                        <label style={s.label}>Email *</label>
-                        <input type="email" style={s.input} name="email_id" value={form.email_id} onChange={handleChange} placeholder="name@example.com" required />
+                        <label style={s.label}>Gmail (personal email) {form.official_email.trim() ? '' : '*'}</label>
+                        <input type="email" style={s.input} name="email_id" value={form.email_id} onChange={handleChange} placeholder="name@gmail.com" required={!form.official_email.trim()} />
+                    </div>
+                    <div style={s.field}>
+                        <label style={s.label}>Webmail (official email) {form.email_id.trim() ? '' : '*'}</label>
+                        <input type="email" style={s.input} name="official_email" value={form.official_email} onChange={handleChange} placeholder="name@company.com" required={!form.email_id.trim()} />
+                        <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>Add one of the two, or both. The login details go to the Gmail when there is one, else to the webmail.</div>
                     </div>
                     <div style={{ ...s.field, marginBottom: 0 }}>
                         <label style={s.label}>Employee ID *</label>

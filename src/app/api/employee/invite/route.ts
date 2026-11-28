@@ -24,13 +24,20 @@ async function POST_handler(req: NextRequest) {
 
     const body = await req.json();
     const fullName = (body.full_name || '').trim();
-    const emailId = (body.email_id || '').trim().toLowerCase(); // one spelling of an email, so 'Name@x.com' and 'name@x.com' cannot become two employees
+    // HR gives the Gmail (personal) email, the webmail (official) email, or both. The login is the Gmail when there is one, else the webmail.
+    // One spelling of an email, so 'Name@x.com' and 'name@x.com' cannot become two employees.
+    const personalEmail = (body.email_id || '').trim().toLowerCase();
+    const officialEmail = (body.official_email || '').trim().toLowerCase();
+    const emailId = personalEmail || officialEmail;
     const empCode = (body.emp_code || '').trim();
     if (!fullName || !emailId || !empCode) {
-      return jsonError('Name, email, and employee ID are required', 422);
+      return jsonError('Name, employee ID and at least one email (Gmail or webmail) are required', 422);
     }
+    for (const x of [personalEmail, officialEmail]) if (x && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) return jsonError(`"${x}" is not a valid email address`, 422);
 
-    const existing = await query<RowDataPacket[]>('SELECT id, is_deleted FROM employees WHERE LOWER(TRIM(email_id)) = ? OR emp_code = ?', [emailId, empCode]);
+    const existing = await query<RowDataPacket[]>(
+      'SELECT id, is_deleted FROM employees WHERE LOWER(TRIM(email_id)) IN (?, ?) OR LOWER(TRIM(COALESCE(official_email, \'\'))) IN (?, ?) OR emp_code = ?',
+      [emailId, officialEmail || emailId, emailId, officialEmail || emailId, empCode]);
     if (existing.length > 0) {
       if (existing[0].is_deleted) {
         return jsonError('This email/employee ID belongs to a deleted employee whose identity was kept locked. Restore that employee first, or delete them again choosing to free it up for reuse.', 409);
@@ -44,6 +51,14 @@ async function POST_handler(req: NextRequest) {
     }
 
     const requiredDocs = cleanRequiredDocs(body.required_documents);
+    // preview: the mail as it will be sent (the password is made when it is sent), nothing is created
+    if (body.preview) {
+      const co = (await query<RowDataPacket[]>('SELECT company_name, company_logo FROM company_settings LIMIT 1'))[0] || {};
+      const cn = co.company_name || 'our company';
+      const app0 = process.env.NEXT_PUBLIC_APP_URL || `http://localhost:${process.env.PORT || 3000}`;
+      const v0 = { fullName, email: emailId, password: '(a temporary password is made when the mail is sent)', empCode, loginUrl: `${app0}/login`, companyLogo: buildCompanyLogoEmail(co.company_logo, cn).html, companyName: cn };
+      return jsonSuccess({ to: emailId, subject: fillEmployeeTemplate(tmplRows[0].subject || '', v0), html: fillEmployeeTemplate(tmplRows[0].body || '', v0) + requiredDocsHtml(requiredDocs) });
+    }
     const tempPassword = generateTempPassword();
     const id = uuidv4();
     const t = now();
@@ -51,9 +66,9 @@ async function POST_handler(req: NextRequest) {
     // mobile_no is required by the schema but is filled in by the employee
     // themselves during Complete Profile, just like alternate_mobile_no.
     await execute(
-      `INSERT INTO employees (id, emp_code, email_id, full_name, mobile_no, password, status, created_on, must_change_password, required_documents)
-       VALUES (?,?,?,?,?,?,?,?,1,?)`,
-      [id, empCode, emailId, fullName, '', hashPassword(tempPassword), 'invited', t, requiredDocs.length ? JSON.stringify(requiredDocs) : null]
+      `INSERT INTO employees (id, emp_code, email_id, official_email, full_name, mobile_no, password, status, created_on, must_change_password, required_documents)
+       VALUES (?,?,?,?,?,?,?,?,?,1,?)`,
+      [id, empCode, emailId, officialEmail || null, fullName, '', hashPassword(tempPassword), 'invited', t, requiredDocs.length ? JSON.stringify(requiredDocs) : null]
     );
 
     const companyRows = await query<RowDataPacket[]>('SELECT company_name, company_logo FROM company_settings LIMIT 1');

@@ -23,6 +23,14 @@ const REQUIRED_COLUMNS: Record<string, Record<string, string>> = {
     emailed_by: 'VARCHAR(150) NULL',
     no_date: 'TINYINT(1) NOT NULL DEFAULT 0', // 1 = the letter is made without a date printed on it
   },
+  announcements: {
+    audience: 'TEXT NULL', // empty = all employees; else a JSON list of the employee ids it is for
+  },
+  company_settings: {
+    office_address: 'TEXT NULL', // where the office is (the company address is the registered / postal one)
+    hr_contact_name: 'VARCHAR(120) NULL', // filled into the letters (HR contact name / phone) so they need not be typed each time
+    hr_contact_phone: 'VARCHAR(40) NULL',
+  },
   hr_admins: {
     must_change_password: 'TINYINT(1) NOT NULL DEFAULT 0',
   },
@@ -38,6 +46,7 @@ const REQUIRED_COLUMNS: Record<string, Record<string, string>> = {
     bank_document: 'VARCHAR(255) NULL',
     additional_documents: 'TEXT NULL',
     official_email: 'VARCHAR(150) NULL',
+    official_gmail: 'VARCHAR(150) NULL', // a second official email (Gmail), next to the webmail
     official_no: 'VARCHAR(50) NULL',
     pay_mode: "VARCHAR(20) NULL DEFAULT 'Online'",
     required_documents: 'TEXT NULL',

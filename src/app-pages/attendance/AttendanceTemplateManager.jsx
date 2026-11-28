@@ -76,7 +76,7 @@ export default function AttendanceTemplateManager() {
   };
 
   return (
-    <div style={{ padding: '0 28px', maxWidth: 1400, margin: '0 auto' }}>
+    <div style={{ padding: '0 4px', width: '100%' }}>
       <style>{`
         .atm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
         .atm-ac{display:flex;gap:6px}

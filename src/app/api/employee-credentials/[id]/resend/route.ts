@@ -78,4 +78,20 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
   }
 }
 
+// GET: the mail that would be sent again (the saved one; nothing is sent)
+async function GET_handler(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return jsonError('Not authenticated', 401);
+    if (!checkPermission(user, 'approve_employee')) return jsonError('Insufficient permissions', 403);
+    const { id } = await params;
+    const cred = (await query<RowDataPacket[]>('SELECT * FROM employee_credentials WHERE id = ?', [id]))[0];
+    if (!cred) return jsonError('Record not found', 404);
+    const d = cred.draft_id ? (await query<RowDataPacket[]>('SELECT to_email, subject, body FROM email_drafts WHERE id = ?', [cred.draft_id]).catch(() => []))[0] : null;
+    if (!d) return jsonSuccess({ to: cred.email, subject: 'Your login details', html: 'The login details mail is made from the Employee Invite template when it is sent.' });
+    return jsonSuccess({ to: d.to_email || cred.email, subject: d.subject, html: d.body });
+  } catch (e: any) { return jsonError(e, 500); }
+}
+
 export const POST = withApiLog(POST_handler);
+export const GET = withApiLog(GET_handler);

@@ -130,7 +130,7 @@ export default function AdminLeaveManagement() {
   const firstDayOfMonth = (m, y) => new Date(y, m - 1, 1).getDay();
 
   const s = {
-    container: { padding: '0 21px', maxWidth: 1400, margin: '0 auto' },
+    container: { padding: '0 4px', width: '100%' },
     card: { background: '#fff', borderRadius: 16, boxShadow: '0 1px 3px rgba(0,0,0,0.06)', border: '1px solid #e8f0ff' },
     btnPrimary: { padding: '9px 14px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg,var(--brand),var(--brand-mid))', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
     btnOutline: { padding: '8px 16px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer' },

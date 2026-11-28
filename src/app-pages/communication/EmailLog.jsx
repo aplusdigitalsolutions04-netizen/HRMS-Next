@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import Swal from 'sweetalert2';
+import { confirmMail } from '../shared/mailPreview';
 import { emailLogStyles } from './email-log/styles';
 import { formatDT, formatDate } from './email-log/helpers';
 import StatusBadge from './email-log/StatusBadge';
@@ -98,12 +99,8 @@ const EmailLog = () => {
 
     const resendEmail = (log) => {
         setOpenMenuId(null);
-        Swal.fire({
-            title: 'Resend Email?',
-            text: `Resend to ${log.to_email}?`,
-            icon: 'question', showCancelButton: true, confirmButtonText: 'Resend',
-        }).then(r => {
-            if (!r.isConfirmed) return;
+        confirmMail({ to: log.to_email, subject: log.subject, html: log.body, ok: 'Resend the mail', title: 'Resend this mail?' }).then(yes => {
+            if (!yes) return;
             fetch(`${API}/email/resend/${log.id}`, { method:'POST', headers:{...auth(),'Content-Type':'application/json'} })
                 .then(async r => ({ ok: r.ok, data: await r.json() }))
                 .then(({ ok, data }) => {

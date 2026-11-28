@@ -976,6 +976,20 @@ html[data-theme="dark"] .emp-notif-item.unread { background: rgba(255,255,255,.0
 html[data-theme="dark"] .emp-notif-item:hover { background: var(--d-surface-2) !important; }
 html[data-theme="dark"] .emp-notif-item > div:first-child { color: var(--d-ink) !important; }
 html[data-theme="dark"] .emp-notif-item > div:last-child { color: var(--d-ink-2) !important; }
+html[data-theme="dark"] .lw-card, html[data-theme="dark"] .lw-bar, html[data-theme="dark"] .lw-sum, html[data-theme="dark"] .lw-drop { background: var(--d-surface); border-color: var(--d-line); box-shadow: none; }
+html[data-theme="dark"] .lw-card h2, html[data-theme="dark"] .lw-sum b, html[data-theme="dark"] .lw-pick b, html[data-theme="dark"] .lw-drop b { color: var(--d-ink); }
+html[data-theme="dark"] .lw-card > header { border-bottom-color: var(--d-line); }
+html[data-theme="dark"] .lw-card header p, html[data-theme="dark"] .lw-note, html[data-theme="dark"] .lw-f label, html[data-theme="dark"] .lw-bar, html[data-theme="dark"] .lw-comps-f { color: var(--d-ink-2); }
+html[data-theme="dark"] .lw-f input, html[data-theme="dark"] .lw-f select, html[data-theme="dark"] .lw-comp input { background: #1e293b; color: var(--d-ink); border-color: var(--d-line); }
+html[data-theme="dark"] .lw-pick { border-color: var(--d-line); } html[data-theme="dark"] .lw-pick small, html[data-theme="dark"] .lw-sum small, html[data-theme="dark"] .lw-drop small { color: var(--d-ink-3, #94a3b8); }
+html[data-theme="dark"] .lw-drop > div { border-top-color: var(--d-line); } html[data-theme="dark"] .lw-drop > div:hover { background: var(--d-surface-2); }
+html[data-theme="dark"] .lw-comps { background: var(--d-surface-2); border-color: var(--d-line); } html[data-theme="dark"] .lw-comps-f { border-top-color: var(--d-line); }
+html[data-theme="dark"] .lw-steps span, html[data-theme="dark"] .lw-steps li button { color: var(--d-ink); } html[data-theme="dark"] .lw-steps small { color: var(--d-ink-2); }
+html[data-theme="dark"] .lw-steps i { background: var(--d-surface-2); border-color: var(--d-line); color: var(--d-ink-2); } html[data-theme="dark"] .lw-steps li.on i { background: var(--brand,#6f4e37); color: #fff; } html[data-theme="dark"] .lw-steps li.done i { background: #16a34a; color: #fff; }
+html[data-theme="dark"] .lw-line { background: var(--d-line); } html[data-theme="dark"] .lw-av { background: rgba(217,197,179,.18); color: #e2c9b0; }
+html[data-theme="dark"] .lw-chip { background: rgba(99,102,241,.2); color: #c7d2fe; } html[data-theme="dark"] .lw-warn { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.35); color: #fcd34d; }
+html[data-theme="dark"] input[type="file"] { background: #1e293b !important; color: var(--d-ink-2) !important; border-color: var(--d-line) !important; }
+html[data-theme="dark"] input[type="file"]::file-selector-button { background: var(--d-surface-2); color: var(--d-ink); border: 1px solid var(--d-line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 html[data-theme="dark"] .nav-link.active, html[data-theme="dark"] .nav-link.active .nav-icon { color: #fff; }
 html[data-theme="dark"] .nav-link:hover, html[data-theme="dark"] .nav-dropdown-btn:hover { background: rgba(255,255,255,.07); color: var(--d-ink); }
 html[data-theme="dark"] .app-main .db-card, html[data-theme="dark"] .app-main .db-kpi-c, html[data-theme="dark"] .app-main .settings-card, html[data-theme="dark"] .app-main .card, html[data-theme="dark"] .app-main .glass-card, html[data-theme="dark"] .app-main .premium-table-wrapper, html[data-theme="dark"] .app-main .db-q, html[data-theme="dark"] .app-main .db-hero { background: var(--glass); border-color: rgba(255,255,255,.06); outline-color: var(--glass-line); }

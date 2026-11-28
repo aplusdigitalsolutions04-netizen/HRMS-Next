@@ -2,6 +2,7 @@ import { withApiLog } from '@/lib/api-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, requireRole } from '@/lib/utils';
 import { query } from '@/lib/db';
+import { monthFigures, emptyFigures } from '@/lib/attendance-month';
 import { RowDataPacket } from 'mysql2';
 
 async function GET_handler(req: NextRequest) {
@@ -32,11 +33,15 @@ async function GET_handler(req: NextRequest) {
     );
 
     const department = days.find((d) => d.department)?.department || '';
+    const f = await monthFigures(month, year);
+    const figures = f.byCode.get(empCode) || emptyFigures(f.total_days, f.working_days, f.expected_hours);
 
     return NextResponse.json({
       emp_code: empCode,
       full_name: emp[0].full_name,
       department,
+      month, year,
+      figures: { ...figures, daily_hours: f.daily },
       days,
     });
   } catch (e: any) {

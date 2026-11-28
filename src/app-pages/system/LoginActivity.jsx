@@ -52,7 +52,7 @@ export default function LoginActivity() {
   const mine = scope === 'mine';
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+    <div style={{ width: '100%' }}>
       <div className="ph">
         <div><h1>Login Activity</h1><p>Who signed in, from where, and which sessions are open. End a session to sign that device out at once.</p></div>
         <div className="ph-actions">

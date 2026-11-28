@@ -27,7 +27,7 @@ const STARTER_TYPES: { key: string; label: string }[] = [
 export async function letterTypes(): Promise<{ key: string; label: string; uses_salary: boolean }[]> {
   await ensureLetterTemplates();
   const rows = await query<RowDataPacket[]>('SELECT letter_type, name, body FROM letter_templates ORDER BY name');
-  return rows.map(r => ({ key: r.letter_type, label: r.name, uses_salary: /compensation_table|salary_monthly|ctc_annual|variable_pay|salaryTable/i.test(String(r.body || '')) }));
+  return rows.map(r => ({ key: r.letter_type, label: r.name, uses_salary: /compensation_table|salary_monthly|ctc_annual|variable_pay|salaryTable|stipend_monthly|total_stipend/i.test(String(r.body || '')) }));
 }
 
 // ---- the words of a letter ----
@@ -45,8 +45,8 @@ export const SOURCES: [string, string][] = [
   ['tenure', 'Time worked (joining to last working day, or to today)'],
   ['today', 'Date of the letter'], ['month_year', 'Current month and year'], ['year', 'Current year'],
   ['letter_date_long', 'Date of the letter with the day name (Monday, 25 May 2026)'], ['joining_date_long', 'Date of joining with the day name'],
-  ['salary_monthly_words', 'Monthly salary in words'], ['variable_pay', 'Variable pay (the salary component named Variable)'], ['compensation_table', 'Salary breakup table (Annexure I)'], ['department', 'Department'],
-  ['company_name', 'Company name'], ['company_address', 'Company address'], ['signatory_name', 'Authorised signatory'],
+  ['stipend_monthly', 'Monthly stipend (the monthly total of the salary components typed for the letter)'], ['stipend_monthly_words', 'Monthly stipend in words'], ['total_stipend', 'Stipend for the whole internship (monthly stipend x the internship duration)'], ['total_stipend_words', 'Stipend for the whole internship in words'], ['salary_monthly_words', 'Monthly salary in words'], ['variable_pay', 'Variable pay (the salary component named Variable)'], ['compensation_table', 'Salary breakup table (Annexure I)'], ['department', 'Department'],
+  ['company_name', 'Company name'], ['company_address', 'Company address'], ['office_address', 'Office address'], ['hr_contact_name', 'HR contact name'], ['hr_contact_phone', 'HR contact phone'], ['company_email', 'Company email'], ['company_phone', 'Company phone'], ['company_website', 'Company website'], ['company_tagline', 'Company tagline'], ['signatory_name', 'Authorised signatory'],
 ];
 const SOURCE_IDS = new Set(SOURCES.map(x => x[0]));
 export const isSource = (id: string) => SOURCE_IDS.has(id);
@@ -75,7 +75,23 @@ const NEW_OTHER_WORDS: [string, string, 'text' | 'ask', string][] = [
   ['working_hours', 'Working hours', 'text', '8.5 hours per day, five days a week'],
   ['hr_contact_name', 'HR contact name', 'ask', ''], ['hr_contact_phone', 'HR contact phone', 'ask', ''],
 ];
+// Added later: the company words from Settings > Company, and the internship duration (chosen from Masters > Internship Durations)
+const V3_FIELD_WORDS: [string, string, string][] = [
+  ['company_email', 'Company email', 'company_email'], ['company_phone', 'Company phone', 'company_phone'],
+  ['company_website', 'Company website', 'company_website'], ['company_tagline', 'Company tagline', 'company_tagline'],
+];
 async function ensureNewWords() {
+  const v4 = (await query<RowDataPacket[]>("SELECT 1 FROM system_settings WHERE setting_key = 'letter_words_v4'"))[0];
+  if (!v4) {
+    await execute("INSERT IGNORE INTO letter_variables (var_key, label, kind, value, updated_at) VALUES ('office_address', 'Office address', 'field', 'office_address', NOW())");
+    await execute("INSERT IGNORE INTO system_settings (setting_key, setting_value) VALUES ('letter_words_v4', '1')");
+  }
+  const v3 = (await query<RowDataPacket[]>("SELECT 1 FROM system_settings WHERE setting_key = 'letter_words_v3'"))[0];
+  if (!v3) {
+    for (const [k, l, src] of V3_FIELD_WORDS) await execute("INSERT IGNORE INTO letter_variables (var_key, label, kind, value, updated_at) VALUES (?,?, 'field', ?, NOW())", [k, l, src]);
+    await execute("INSERT IGNORE INTO letter_variables (var_key, label, kind, value, updated_at) VALUES ('internship_duration', 'Internship duration', 'ask', '', NOW())");
+    await execute("INSERT IGNORE INTO system_settings (setting_key, setting_value) VALUES ('letter_words_v3', '1')");
+  }
   const done = (await query<RowDataPacket[]>("SELECT 1 FROM system_settings WHERE setting_key = 'letter_words_v2'"))[0];
   if (done) return;
   for (const [k, l, src] of NEW_FIELD_WORDS) await execute("INSERT IGNORE INTO letter_variables (var_key, label, kind, value, updated_at) VALUES (?,?, 'field', ?, NOW())", [k, l, src]);
@@ -98,9 +114,29 @@ export async function restoreStandardWords(): Promise<number> {
   await execute("INSERT IGNORE INTO system_settings (setting_key, setting_value) VALUES ('letter_words_seeded', '1')");
   return n;
 }
+// The HR contact name and phone were asked for each letter; they now come from Settings > Company (typed there once). Done once on an install
+// that had them as "asked each time"; a letter still asks for them when the settings are empty.
+// The stipend words of an internship letter, filled from the salary components typed for the letter (added once; words HR removed later stay removed).
+async function ensureStipendWords() {
+  const done = (await query<RowDataPacket[]>("SELECT 1 FROM system_settings WHERE setting_key = 'letter_words_v6'"))[0];
+  if (done) return;
+  for (const [k, l, src] of [['stipend_monthly', 'Monthly stipend', 'stipend_monthly'], ['stipend_monthly_words', 'Monthly stipend in words', 'stipend_monthly_words'], ['total_stipend', 'Stipend for the whole internship', 'total_stipend'], ['total_stipend_words', 'Stipend for the whole internship in words', 'total_stipend_words']]) {
+    await execute("INSERT IGNORE INTO letter_variables (var_key, label, kind, value, updated_at) VALUES (?,?, 'field', ?, NOW())", [k, l, src]);
+  }
+  await execute("INSERT IGNORE INTO system_settings (setting_key, setting_value) VALUES ('letter_words_v6', '1')");
+}
+async function ensureHrWords() {
+  const done = (await query<RowDataPacket[]>("SELECT 1 FROM system_settings WHERE setting_key = 'letter_words_v5'"))[0];
+  if (done) return;
+  await execute("UPDATE letter_variables SET kind = 'field', value = 'hr_contact_name' WHERE var_key = 'hr_contact_name' AND kind = 'ask'");
+  await execute("UPDATE letter_variables SET kind = 'field', value = 'hr_contact_phone' WHERE var_key = 'hr_contact_phone' AND kind = 'ask'");
+  await execute("INSERT IGNORE INTO system_settings (setting_key, setting_value) VALUES ('letter_words_v5', '1')");
+}
 export async function letterWords(): Promise<LetterWord[]> {
   await ensureLetterWords();
   await ensureNewWords();
+  await ensureHrWords();
+  await ensureStipendWords();
   const rows = await query<RowDataPacket[]>('SELECT var_key, label, kind, value FROM letter_variables ORDER BY label');
   return rows.map(r => ({ key: r.var_key, label: r.label, kind: r.kind === 'ask' ? 'ask' : r.kind === 'field' ? 'field' : 'text', value: r.value || '' }));
 }
@@ -600,7 +636,7 @@ export function structureComponents(ss: any): CompLine[] {
   const lines: CompLine[] = [
     { name: 'Basic', amount: snap.basic_pay }, { name: 'HRA', amount: snap.hra },
     { name: 'Travel Allowance', amount: snap.conveyance_allowance }, { name: 'Food Voucher', amount: snap.food_vouchers },
-    ...(snap.extra_components || []).filter((x: any) => x.type !== 'deduction').map((x: any) => ({ name: String(x.label || x.key || ''), amount: Number(x.amount) || 0 })),
+    ...(snap.extra_components || []).filter((x: any) => x.type !== 'deduction' && x.type !== 'adjustment').map((x: any) => ({ name: String(x.label || x.key || ''), amount: Number(x.amount) || 0 })),
   ];
   return cleanComponents(lines);
 }
@@ -636,12 +672,20 @@ export function weekdayDate(v: any): string {
 }
 export const rupees = (v: any, c: any) => c.currency_label + ' ' + Math.round(Number(v) || 0).toLocaleString(c.locale);
 
-export async function letterVars(employeeId: string, fields: Record<string, any> = {}): Promise<{ vars: Record<string, string>; employee: any } | null> {
+// the words whose value is typed in the form (a date), and so feeds other words (tenure, the long date ...)
+const DIRECT_SOURCES = new Set(['joining_date', 'resignation_date', 'last_working_day', 'effective_date']);
+const DATE_SOURCES = new Set(['joining_date', 'resignation_date', 'last_working_day', 'effective_date', 'date_of_birth', 'today']);
+
+export async function letterVars(employeeId: string, fields: Record<string, any> = {}): Promise<{ vars: Record<string, string>; employee: any; data: Record<string, string>; raw: Record<string, string> } | null> {
+  fields = { ...(fields || {}) };
+  const typedValues: Record<string, any> = (fields.values && typeof fields.values === 'object') ? fields.values : {};
+  const wordList = await letterWords();
+  for (const w of wordList) if (w.kind === 'field' && DIRECT_SOURCES.has(w.value) && String(typedValues[w.key] || '').trim()) fields[w.value] = String(typedValues[w.key]).trim();
   const e = (await query<RowDataPacket[]>(
     `SELECT e.*, m.full_name AS manager_name, DATE_FORMAT(e.date_of_joining, '%Y-%m-%d') AS joined FROM employees e LEFT JOIN employees m ON m.id = e.manager_id WHERE e.id = ? AND e.is_deleted = 0`, [employeeId]))[0];
   if (!e) return null;
   const cfg = await getConfig();
-  const co = (await query<RowDataPacket[]>('SELECT company_name, company_address FROM company_settings LIMIT 1'))[0] || {};
+  const co = (await query<RowDataPacket[]>('SELECT company_name, company_address, office_address, hr_contact_name, hr_contact_phone, company_email, company_phone, company_website, company_tagline FROM company_settings LIMIT 1'))[0] || {};
   const ss = (await query<RowDataPacket[]>('SELECT * FROM salary_structures WHERE emp_code = ?', [e.emp_code]))[0];
   // the salary table: the components typed for this letter, else those of the salary structure
   const typedLines = cleanComponents(fields.components);
@@ -666,19 +710,54 @@ export async function letterVars(employeeId: string, fields: Record<string, any>
     letter_date_long: weekdayDate(letterDay || ymd), joining_date_long: weekdayDate(String(fields.joining_date || e.joined || '').slice(0, 10)),
     salary_monthly_words: monthly ? numberToWords(monthly) + ' Only' : '', variable_pay: variablePay ? rupees(variablePay, cfg) : '',
     compensation_table: lines.length ? compensationMarkup(lines, cfg.currency_label) : '', department,
-    company_name: co.company_name || '', company_address: co.company_address || '', signatory_name: sig.authorised_by || 'Authorised Signatory',
+    company_name: co.company_name || '', company_address: co.company_address || '', office_address: co.office_address || '', hr_contact_name: co.hr_contact_name || '', hr_contact_phone: co.hr_contact_phone || '', company_email: co.company_email || '', company_phone: co.company_phone || '', company_website: co.company_website || '', company_tagline: co.company_tagline || '', signatory_name: sig.authorised_by || 'Authorised Signatory',
     email: e.email_id || '', official_email: e.official_email || '', mobile: e.mobile_no || '', date_of_birth: longDate(e.dob), father_spouse_name: e.father_spouse_name || '',
     present_address: e.present_address || '', permanent_address: e.permanent_address || '', pan: e.pan || '', uan: e.uan || '', bank_name: e.bank_name || '',
     month_year: `${MONTHS[today.getMonth()]} ${today.getFullYear()}`, year: String(today.getFullYear()),
     tenure: tenureText(fields.joining_date || e.joined, /^\d{4}-\d{2}-\d{2}$/.test(lwd) ? new Date(lwd + 'T00:00:00') : today),
   };
+  // the stipend of an internship letter: the monthly total of the salary components typed for the letter, and that x the months of the internship
+  const durText = String((fields.custom && fields.custom.internship_duration) ?? typedValues.internship_duration ?? '');
+  const dm = /(\d+(?:\.\d+)?)\s*(year|month|week|day)/i.exec(durText);
+  const stipendMonths = dm ? (dm[2][0].toLowerCase() === 'y' ? Number(dm[1]) * 12 : dm[2][0].toLowerCase() === 'm' ? Number(dm[1]) : dm[2][0].toLowerCase() === 'w' ? (Number(dm[1]) * 7) / 30 : Number(dm[1]) / 30) : 0;
+  const stipendTotal = monthly && stipendMonths ? Math.round(monthly * stipendMonths) : 0;
+  const grp = (n: number) => Math.round(n).toLocaleString('en-IN');
+  data.stipend_monthly = monthly ? grp(monthly) : ''; data.stipend_monthly_words = monthly ? numberToWords(monthly) : '';
+  data.total_stipend = stipendTotal ? grp(stipendTotal) : ''; data.total_stipend_words = stipendTotal ? numberToWords(stipendTotal) : '';
   // the words HR has set up: from data, a fixed text, or what was typed for this letter
   const asked = (fields && typeof fields.custom === 'object' && fields.custom) || {};
   const vars: Record<string, string> = {};
-  for (const v of await letterWords()) {
-    vars[v.key] = v.kind === 'field' ? (data[v.value] ?? '') : v.kind === 'ask' ? String(asked[v.key] ?? '').slice(0, 500) : v.value;
+  for (const v of wordList) {
+    vars[v.key] = v.kind === 'field' ? (data[v.value] ?? '') : v.kind === 'ask' ? String(asked[v.key] ?? typedValues[v.key] ?? '').slice(0, 500) : v.value;
+    // a value typed for this letter (the profile had none, or it is changed for this letter)
+    const t = String(typedValues[v.key] ?? '').trim().slice(0, 500);
+    if (v.kind === 'field' && t && !DIRECT_SOURCES.has(v.value)) vars[v.key] = DATE_SOURCES.has(v.value) ? longDate(t) : t;
   }
-  return { vars, employee: e };
+  // an amount typed for the letter (the salary components had none) also gives its words, and the whole-internship total follows the monthly one
+  const numOf = (t: any) => Number(String(t ?? '').replace(/[, ]/g, ''));
+  for (const k of Object.keys(vars)) {
+    if (/_words$/.test(k) && !vars[k]) { const n = numOf(vars[k.replace(/_words$/, '')]); if (n > 0 && isFinite(n)) vars[k] = numberToWords(n); }
+  }
+  if (!vars.total_stipend && numOf(vars.stipend_monthly) > 0 && stipendMonths) { vars.total_stipend = grp(numOf(vars.stipend_monthly) * stipendMonths); vars.total_stipend_words = numberToWords(numOf(vars.stipend_monthly) * stipendMonths); }
+  // A {{word}} written in a letter text that was never set up under Letter words has no value of its own: it is asked when the letter is made
+  // (the value typed goes into the letter). An amount typed for one also gives its "..._words" (45000 -> Forty-Five Thousand; the letter text adds its own "only").
+  for (const [k, v] of Object.entries(typedValues)) {
+    const key = String(k).toLowerCase().replace(/[^a-z0-9_]/g, '');
+    const t = String(v ?? '').trim().slice(0, 500);
+    if (key && t && !(key in vars)) vars[key] = t;
+  }
+  for (const [k, v] of Object.entries(typedValues)) {
+    const key = String(k).toLowerCase().replace(/[^a-z0-9_]/g, '');
+    const n = Number(String(v ?? '').replace(/[, ]/g, ''));
+    if (key && n > 0 && isFinite(n) && !((key + '_words') in vars)) vars[key + '_words'] = numberToWords(n);
+  }
+  // the plain values (a date as YYYY-MM-DD) the form puts back in its boxes
+  const dobIso = e.dob ? ymdOf(new Date(e.dob)) : '';
+  const raw: Record<string, string> = {
+    joining_date: String(fields.joining_date || e.joined || '').slice(0, 10), resignation_date: String(fields.resignation_date || '').slice(0, 10),
+    last_working_day: String(fields.last_working_day || '').slice(0, 10), effective_date: String(fields.effective_date || '').slice(0, 10), date_of_birth: dobIso,
+  };
+  return { vars, employee: e, data, raw };
 }
 
 // "2 years 3 months" between two dates
@@ -803,7 +882,16 @@ async function startLetterheadDoc(title: string, letterhead?: Letterhead) {
 // the size of the text of a letter and the space between its lines (the company's own letters read about like this)
 const BODY_SIZE = 11, LINE_GAP = 2.6;
 
+// The letter as a PDF. If the font of the letter cannot be read or laid out (a font file that is damaged on the server, or a character it cannot
+// handle: "Offset is outside the bounds of the DataView"), the letter is drawn again with the standard font, so it always opens.
 export async function renderLetterPdf(o: { title: string; ref: string; date: string; text: string }, letterhead?: Letterhead): Promise<Buffer> {
+  try { return await renderLetterPdfOnce(o, letterhead, false); }
+  catch (e: any) {
+    console.error('[letter-pdf] drawn again with the standard font:', e?.message || e);
+    return await renderLetterPdfOnce(o, letterhead, true);
+  }
+}
+async function renderLetterPdfOnce(o: { title: string; ref: string; date: string; text: string }, letterhead: Letterhead | undefined, helvetica: boolean): Promise<Buffer> {
   const { doc, done, left, width } = await startLetterheadDoc(o.title, letterhead);
   // the reference number and the date are printed only when the letter has them
   if (o.ref || o.date) {
@@ -819,7 +907,7 @@ export async function renderLetterPdf(o: { title: string; ref: string; date: str
     const d = parseDoc(o.text);
     if (d) {
       const sg = await getPayslipSignatories();
-      drawDoc(doc, d, { left, width, sigImg: dataImage(sg.authorised_signature) });
+      drawDoc(doc, d, { left, width, sigImg: dataImage(sg.authorised_signature), helvetica });
       doc.end();
       return done;
     }
@@ -979,4 +1067,78 @@ export async function renderStatementPdf(o: { title: string; ref: string; date: 
   doc.fillColor('#64748b').font('Helvetica').fontSize(8.5).text('This is a computer generated statement.', left, doc.y, { width, align: 'center' });
   doc.end();
   return done;
+}
+
+
+// ---- What a letter needs before it can be made (Make a letter, step 1) ----
+// The words the text of the letter uses, each with where its value comes from and whether it is still missing. Words HR typed as fixed text
+// need nothing; salary words are handled by the salary table; the date of the letter and the like fill themselves.
+const SALARY_WORDS = new Set(['compensation_table', 'salary_monthly', 'ctc_annual', 'salary_monthly_words', 'variable_pay', 'stipend_monthly', 'stipend_monthly_words', 'total_stipend', 'total_stipend_words']);
+const AUTO_SOURCES = new Set(['today', 'letter_date_long', 'month_year', 'year', 'signatory_name']);
+// derived words: the box that fills them
+const BASE_SOURCE: Record<string, string> = { joining_date_long: 'joining_date', tenure: 'joining_date' };
+export type LetterNeed = { key: string; label: string; type: 'date' | 'text'; value: string; from: 'profile' | 'asked' | 'missing' | 'fixed' | 'auto'; required: boolean; readonly?: boolean; options?: string[] };
+
+export async function letterNeeds(employeeId: string, letterType: string, fields: Record<string, any> = {}): Promise<LetterNeed[] | null> {
+  const t = (await query<RowDataPacket[]>('SELECT body FROM letter_templates WHERE letter_type = ?', [letterType]))[0];
+  if (!t) return null;
+  const built = await letterVars(employeeId, fields);
+  if (!built) return null;
+  const words = await letterWords();
+  const byKey = new Map(words.map(w => [w.key, w]));
+  const bySource = new Map<string, LetterWord>();
+  for (const w of words) if (w.kind === 'field' && !bySource.has(w.value)) bySource.set(w.value, w);
+  const used: string[] = [];
+  for (const m of String(t.body || '').matchAll(/\{\{\s*([a-z_]+)\s*\}\}/gi)) {
+    let k = m[1].toLowerCase();
+    const w0 = byKey.get(k);
+    if (w0 && w0.kind === 'field' && BASE_SOURCE[w0.value]) k = bySource.get(BASE_SOURCE[w0.value])?.key || k;
+    if (!used.includes(k)) used.push(k);
+  }
+  const typed: Record<string, any> = (fields.values && typeof fields.values === 'object') ? fields.values : {};
+  const asked: Record<string, any> = (fields.custom && typeof fields.custom === 'object') ? fields.custom : {};
+  const options = await internshipDurations();
+  const out: LetterNeed[] = [];
+  for (const k of used) {
+    const w = byKey.get(k);
+    if (!w) {
+      // a word the letter uses that was never set up: it is asked here; "..._words" is worked out from the amount of the word before it
+      const human = k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+      if (/_words$/.test(k) && used.includes(k.replace(/_words$/, ''))) { out.push({ key: k, label: human, type: 'text', value: String(built.vars[k] || ''), from: 'auto', required: false, readonly: true }); continue; }
+      const v0 = String(typed[k] ?? '').trim();
+      out.push({ key: k, label: human, type: 'text', value: v0, from: v0 ? 'asked' : 'missing', required: !v0 });
+      continue;
+    }
+    // every word of the letter is listed: a fixed text, an automatic one (the date of the letter, the salary) are shown and cannot be changed here
+    if (w.kind === 'text') { out.push({ key: k, label: w.label, type: 'text', value: w.value || '', from: 'fixed', required: false, readonly: true }); continue; }
+    if (w.kind === 'field' && (SALARY_WORDS.has(w.value) || AUTO_SOURCES.has(w.value))) {
+      const shown = String(built.vars[k] || '');
+      out.push({ key: k, label: w.label, type: 'text', value: shown.length > 120 || shown.includes('|') ? 'Filled from the salary table' : (shown || 'From the salary components below'), from: 'auto', required: false, readonly: true });
+      continue;
+    }
+    const isDate = w.kind === 'field' && DATE_SOURCES.has(w.value);
+    let value = '';
+    let from: LetterNeed['from'] = 'profile';
+    if (w.kind === 'ask') { value = String(asked[k] ?? typed[k] ?? ''); from = value ? 'asked' : 'missing'; }
+    else if (isDate) { value = built.raw[w.value] || ''; from = String(typed[k] || '').trim() ? 'asked' : value ? 'profile' : 'missing'; }
+    else { value = String(typed[k] ?? '').trim() || built.data[w.value] || ''; from = String(typed[k] || '').trim() ? 'asked' : value ? 'profile' : 'missing'; }
+    out.push({ key: k, label: w.label, type: isDate ? 'date' : 'text', value, from, required: !value, ...(k === 'internship_duration' ? { options } : {}) });
+  }
+  return out;
+}
+
+// ---- Masters > Internship Durations: the lengths an internship letter can name (HR keeps the list; these are only the starting ones) ----
+const DEFAULT_DURATIONS = ['1 Month', '2 Months', '3 Months', '6 Months'];
+export async function internshipDurations(): Promise<string[]> {
+  const r = (await query<RowDataPacket[]>("SELECT setting_value FROM system_settings WHERE setting_key = 'internship_durations'"))[0];
+  if (!r) return [...DEFAULT_DURATIONS];
+  try { const a = JSON.parse(r.setting_value); return Array.isArray(a) ? a.map((x: any) => String(x).trim()).filter(Boolean) : []; } catch { return []; }
+}
+export async function saveInternshipDurations(list: any): Promise<string[]> {
+  const clean = [...new Set((Array.isArray(list) ? list : []).map((x: any) => String(x || '').trim().slice(0, 40)).filter(Boolean))].slice(0, 50);
+  const v = JSON.stringify(clean);
+  const ex = (await query<RowDataPacket[]>("SELECT id FROM system_settings WHERE setting_key = 'internship_durations'"))[0];
+  if (ex) await execute("UPDATE system_settings SET setting_value = ?, updated_on = NOW() WHERE setting_key = 'internship_durations'", [v]);
+  else await execute("INSERT INTO system_settings (setting_key, setting_value, updated_on) VALUES ('internship_durations', ?, NOW())", [v]);
+  return clean;
 }

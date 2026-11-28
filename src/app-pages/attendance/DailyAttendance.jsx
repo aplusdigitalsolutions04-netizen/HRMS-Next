@@ -7,7 +7,7 @@ const API = '/api';
 const PAGE_SIZE = 10;
 
 const s = {
-  wrap: { maxWidth: 1800, margin: '0 auto', fontFamily: "'Inter', sans-serif" },
+  wrap: { width: '100%', fontFamily: "'Inter', sans-serif" },
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 16 },
   title: { fontSize: 20, fontWeight: 700, color: '#1e293b', margin: 0 },
   sub: { fontSize: 14, color: '#64748b', margin: '4px 0 0 0' },

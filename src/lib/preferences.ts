@@ -15,8 +15,8 @@ export const NOTIF_GROUPS: Record<string, { label: string; hint: string; categor
   documents:  { label: 'Document expiry', hint: 'Documents that are about to expire or have expired', categories: ['document_expiry', 'letter'] },
 };
 
-export interface Prefs { lang: 'en' | 'hi'; notif_muted: string[]; dashboard_hidden: string[] }
-const DEFAULTS: Prefs = { lang: 'en', notif_muted: [], dashboard_hidden: [] };
+export interface Prefs { lang: 'en' | 'hi'; notif_muted: string[]; dashboard_hidden: string[]; sidebar_open: boolean }
+const DEFAULTS: Prefs = { lang: 'en', notif_muted: [], dashboard_hidden: [], sidebar_open: false };
 
 export const userKey = (user: any) => `${user?.type === 'employee' ? 'employee' : 'admin'}:${user?.id}`;
 
@@ -24,6 +24,7 @@ export function cleanPrefs(input: any, base: Prefs = DEFAULTS): Prefs {
   const out: Prefs = { ...base };
   if (input && typeof input === 'object') {
     if (input.lang === 'en' || input.lang === 'hi') out.lang = input.lang;
+    if (typeof input.sidebar_open === 'boolean') out.sidebar_open = input.sidebar_open; // keep the side menu open (true) or the slim rail that opens on the mouse (false)
     if (Array.isArray(input.notif_muted)) out.notif_muted = [...new Set(input.notif_muted.map(String))].filter(k => NOTIF_GROUPS[k]);
     if (Array.isArray(input.dashboard_hidden)) out.dashboard_hidden = [...new Set(input.dashboard_hidden.map(String))].filter(k => /^[a-z_]{1,30}$/.test(k)).slice(0, 40);
   }

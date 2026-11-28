@@ -29,7 +29,7 @@ export default function Preferences() {
   const { lang, setLang } = useLang();
   const isEmployee = sessionStorage.getItem('role') === 'USER';
   const [groups, setGroups] = useState([]);
-  const [prefs, setPrefs] = useState({ lang, notif_muted: [], dashboard_hidden: [] });
+  const [prefs, setPrefs] = useState({ lang, notif_muted: [], dashboard_hidden: [], sidebar_open: false });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -44,9 +44,12 @@ export default function Preferences() {
   const save = async () => {
     setSaving(true);
     try {
-      const res = await fetch(`${API}/preferences`, { method: 'PUT', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ notif_muted: prefs.notif_muted, dashboard_hidden: prefs.dashboard_hidden }) });
+      const res = await fetch(`${API}/preferences`, { method: 'PUT', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ notif_muted: prefs.notif_muted, dashboard_hidden: prefs.dashboard_hidden, sidebar_open: !!prefs.sidebar_open }) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || 'Could not save');
+      // the layout follows at once (and on this computer from the first paint)
+      try { localStorage.setItem('sidebar_open', prefs.sidebar_open ? '1' : '0'); } catch { /* not saved on this computer */ }
+      window.dispatchEvent(new Event('sidebar-pref'));
       Swal.fire({ icon: 'success', title: 'Saved', timer: 1300, showConfirmButton: false });
     } catch (e) { Swal.fire({ icon: 'error', title: 'Error', text: e.message }); }
     finally { setSaving(false); }
@@ -83,6 +86,17 @@ export default function Preferences() {
           ))}
         </div>
       </div>
+
+      {!isEmployee && (
+        <div style={card}>
+          <h3 style={{ margin: '0 0 4px', fontSize: '.95rem' }}>Side menu</h3>
+          <p style={{ margin: '0 0 6px', fontSize: '.82rem', color: '#64748b' }}>The side menu is a slim strip that opens when the mouse is on it. Keep it open if you want to see the names of the pages all the time.</p>
+          <div style={row}>
+            <div><div style={{ fontWeight: 600, fontSize: '.88rem', color: '#0f172a' }}>Keep the side menu open</div><div style={{ fontSize: '.76rem', color: '#94a3b8' }}>Press Save to apply it.</div></div>
+            <Switch on={!!prefs.sidebar_open} onChange={() => setPrefs(p => ({ ...p, sidebar_open: !p.sidebar_open }))} label="Keep the side menu open" />
+          </div>
+        </div>
+      )}
 
       <InstallCard card={card} />
 

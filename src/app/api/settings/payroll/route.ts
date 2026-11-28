@@ -54,7 +54,7 @@ async function POST_handler(req: NextRequest) {
       labels.add(label.toLowerCase());
       const pct = parseFloat(c.percent);
       if (isNaN(pct) || pct < 0 || pct > 100) return jsonError(`${label} % must be a number between 0 and 100`, 422);
-      list.push({ key: c.key, label, percent: pct, kind: c.kind === 'deduction' ? 'deduction' : 'earning' });
+      list.push({ key: c.key, label, percent: pct, kind: c.kind === 'deduction' ? 'deduction' : c.kind === 'adjustment' ? 'adjustment' : 'earning' });
     }
     // The 100% limit is for the salary columns (earnings). Deductions / incentives / EL are separate.
     const total = list.filter(x => x.kind === 'earning').reduce((t, x) => t + x.percent, 0);

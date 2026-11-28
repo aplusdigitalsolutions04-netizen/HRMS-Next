@@ -138,7 +138,7 @@ export default function PayrollSalaryStructures() {
     const extra = {}; const orphans = [];
     for (const x of Array.isArray(saved) ? saved : []) {
       if (customComponents.some(c => c.key === x.key)) extra[x.key] = num(x.amount);
-      else orphans.push({ key: x.key, label: x.label, type: x.type === 'deduction' ? 'deduction' : 'earning', amount: num(x.amount) });
+      else orphans.push({ key: x.key, label: x.label, type: x.type === 'deduction' ? 'deduction' : x.type === 'adjustment' ? 'adjustment' : 'earning', amount: num(x.amount) });
     }
     setForm({
       extra, orphans,
@@ -170,7 +170,7 @@ export default function PayrollSalaryStructures() {
           emp_code: empCode, ...form,
           revision: { ...revision, effective_from: revision.effective_from || new Date().toISOString().slice(0, 10) },
           extra_components: [
-            ...customComponents.map(c => ({ key: c.key, label: c.label, type: c.kind === 'deduction' ? 'deduction' : 'earning', amount: num(form.extra?.[c.key]) })).filter(x => x.amount > 0),
+            ...customComponents.map(c => ({ key: c.key, label: c.label, type: c.kind === 'deduction' ? 'deduction' : c.kind === 'adjustment' ? 'adjustment' : 'earning', amount: num(form.extra?.[c.key]) })).filter(x => x.amount > 0),
             ...(form.orphans || []),
           ],
         }),
@@ -337,7 +337,7 @@ export default function PayrollSalaryStructures() {
               <div className="pr-panels">
                 {KIND_PANELS.map(panel => {
                   const cols = components.filter(c => c.kind === panel.kind);
-                  const orph = (form.orphans || []).filter(o => (o.type === 'deduction' ? 'deduction' : 'earning') === panel.kind);
+                  const orph = (form.orphans || []).filter(o => (o.type === 'deduction' ? 'deduction' : o.type === 'adjustment' ? 'adjustment' : 'earning') === panel.kind);
                   return (
                     <div className="pr-panel" key={panel.kind}>
                       <div className="pr-panel-h" style={{ color: panel.color }}>{panel.title}</div>
@@ -411,11 +411,9 @@ export default function PayrollSalaryStructures() {
                             : <button className="pr-action-btn" title="Remove this column" onClick={() => removeSplitColumn(c.key)}>✕</button>}
                         </div>
                       ))}
-                      {panel.kind !== 'adjustment' && (
-                        <button className="pr-btn pr-btn-secondary" style={{ padding: '6px 12px', fontSize: '.78rem', marginTop: 6 }} onClick={() => addSplitColumn(panel.kind)}>
-                          + Add {panel.kind === 'earning' ? 'earning' : 'deduction'} column
-                        </button>
-                      )}
+                      <button className="pr-btn pr-btn-secondary" style={{ padding: '6px 12px', fontSize: '.78rem', marginTop: 6 }} onClick={() => addSplitColumn(panel.kind)}>
+                        + Add {panel.kind === 'earning' ? 'earning' : panel.kind === 'deduction' ? 'deduction' : 'other addition'} column
+                      </button>
                       {panel.kind === 'earning' && (
                         <div style={{ marginTop: 12 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700, color: splitTotal > 100.0001 ? '#dc2626' : '#0f172a', marginBottom: 5 }}>

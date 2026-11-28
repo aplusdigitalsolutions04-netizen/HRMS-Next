@@ -15,6 +15,7 @@ const STAFF = {
   document_request: '/document-approvals', document_permission: '/document-approvals', document_reupload_allowed: '/document-approvals',
   profile_edit: '/employees/pending', profile_edit_revoked: '/employees/pending',
   letter: '/letters/made', letter_issued: '/letters/made',
+  announcement: '/announcements',
   employee: '/employees/manage',
   // the older kinds written in capitals
   INTERVIEW: '/candidates/data', CANDIDATE: '/candidates/data', EMAIL: '/email-log', EMPLOYEE: '/employees/manage',
@@ -32,6 +33,7 @@ const EMPLOYEE = {
   profile_edit: 'profile', profile_edit_revoked: 'profile',
   payroll_draft: 'payslips', payslip: 'payslips',
   asset: 'profile',
+  announcement: 'dashboard',
 };
 
 export function staffNotificationPath(n) {

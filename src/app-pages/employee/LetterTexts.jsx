@@ -147,6 +147,16 @@ function Edit() {
     } catch (e) { Swal.fire({ icon: 'error', title: 'Not saved', text: e.message }); }
     finally { setBusy(false); }
   };
+  const rename = async () => {
+    const x = await Swal.fire({ title: 'Name of the letter', input: 'text', inputValue: cur.name, inputAttributes: { maxlength: 80 }, showCancelButton: true, confirmButtonText: 'Save the name', inputValidator: v => (!v || v.trim().length < 2 ? 'Give the letter a name' : null) });
+    if (!x.isConfirmed) return;
+    try {
+      const res = await fetch(`${API}/letters/templates`, { method: 'PUT', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ letter_type: type, rename: x.value }) });
+      const r = await res.json(); if (!res.ok) throw new Error(r.detail || 'Could not change the name');
+      Swal.fire({ icon: 'success', title: 'Name changed', timer: 1200, showConfirmButton: false });
+      load();
+    } catch (e) { Swal.fire({ icon: 'error', title: 'Not changed', text: e.message }); }
+  };
   const remove = async () => {
     const c = await Swal.fire({ icon: 'warning', title: `Remove "${cur.name}"?`, text: 'Letters already made stay as they are. New ones of this kind cannot be made.', showCancelButton: true, confirmButtonText: 'Remove', confirmButtonColor: '#dc2626' });
     if (!c.isConfirmed) return;
@@ -167,7 +177,7 @@ function Edit() {
         <div className="ltx-name">
           {isNew
             ? <input aria-label="Name of the letter" autoFocus maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder="Name of the new letter, for example Salary certificate" />
-            : <><h2>{cur.name}</h2>{cur.updated_at && <small>Last saved {when(cur.updated_at)}{cur.updated_by ? ` by ${String(cur.updated_by).split('@')[0]}` : ''}</small>}</>}
+            : <><h2>{cur.name} <button type="button" className="btn-o" style={{ fontSize: 12, padding: '3px 10px', marginLeft: 8, verticalAlign: 'middle' }} onClick={rename} title="Change the name of this letter">Rename</button></h2>{cur.updated_at && <small>Last saved {when(cur.updated_at)}{cur.updated_by ? ` by ${String(cur.updated_by).split('@')[0]}` : ''}</small>}</>}
         </div>
         <div className="ltx-tabs">
           <button type="button" className={view === 'edit' ? 'on' : ''} onClick={() => setView('edit')}>Edit</button>
@@ -184,7 +194,7 @@ function Edit() {
       </div>
 
       <div style={{ display: view === 'edit' ? 'block' : 'none' }}>
-        <LetterEditor value={body} onChange={setBody} words={data.placeholders} height={700} />
+        <LetterEditor value={body} onChange={setBody} words={data.placeholders} height={700} onWordsChange={load} />
         <p className="ltx-note">Write the letter once and save it. Each time the letter is made, the words in <mark className="le-word">{'{{ }}'}</mark> are filled in for that employee and the salary table is worked out. <b>Preview</b> shows the real pages.</p>
       </div>
       {view === 'preview' && (

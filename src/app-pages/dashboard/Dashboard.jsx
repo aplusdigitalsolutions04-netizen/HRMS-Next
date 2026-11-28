@@ -287,7 +287,7 @@ function Dashboard() {
         .db-sk-3 { display:grid; grid-template-columns:7fr 5fr; gap:16px; }
         .db-sk-card-lg { background:#fff; border-radius:16px; padding:20px; border:1px solid #f1f5f9; display:flex; flex-direction:column; gap:14px; min-height:260px; }
 
-        .db-page { max-width:1600px; margin:0 auto; width:100%; }
+        .db-page { width:100%; }
 
         /* ── Hero ── */
         .db-hero {

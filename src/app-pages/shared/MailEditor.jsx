@@ -37,6 +37,18 @@ const Indent = Extension.create({
   },
 });
 
+const LINE_GAPS = [['1.0', '1'], ['1.15', '1.15'], ['1.5', '1.5'], ['2.0', '2']];
+const PARA_GAPS = [['None', '0'], ['Small', '6'], ['Normal', '12'], ['Large', '20']];
+const Spacing = Extension.create({
+  name: 'spacing',
+  addGlobalAttributes() {
+    return [{ types: ['paragraph', 'heading'], attributes: {
+      lineHeight: { default: null, parseHTML: el => el.style.lineHeight || null, renderHTML: a => (a.lineHeight ? { style: `line-height:${a.lineHeight}` } : {}) },
+      spaceAfter: { default: null, parseHTML: el => (el.style.marginBottom ? String(parseInt(el.style.marginBottom, 10)) : null), renderHTML: a => (a.spaceAfter != null && a.spaceAfter !== '' ? { style: `margin:0 0 ${a.spaceAfter}px` } : {}) },
+    } }];
+  },
+});
+
 const I = ({ d }) => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const lines = (rows) => rows.map(([x1, x2], i) => <line key={i} x1={x1} y1={6 + i * 4} x2={x2} y2={6 + i * 4} />);
 const IC = {
@@ -82,7 +94,7 @@ const MailEditor = React.forwardRef(function MailEditor({ value, onChange, minHe
     extensions: [
       StarterKit.configure({ heading: false, code: false, codeBlock: false, horizontalRule: false, link: { openOnClick: false, autolink: false, HTMLAttributes: { style: 'color:#2563eb', target: '_blank', rel: 'noopener noreferrer' } } }),
       TextAlign.configure({ types: ['paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
-      TextStyle, Color, FontFamily, FontSize, Indent,
+      TextStyle, Color, FontFamily, FontSize, Indent, Spacing,
       Highlight.configure({ multicolor: true }),
     ],
     onUpdate: ({ editor: ed }) => {
@@ -161,6 +173,14 @@ const MailEditor = React.forwardRef(function MailEditor({ value, onChange, minHe
         <Btn title="Decrease indent" onClick={() => indentBy(-1)}>{IC.outdent}</Btn>
         <Btn title="Increase indent" onClick={() => indentBy(1)}>{IC.indent}</Btn>
         <Btn title="Quote" on={editor.isActive('blockquote')} onClick={() => chain().toggleBlockquote().run()}><b style={{ fontSize: 17, lineHeight: 1 }}>&ldquo;</b></Btn>
+        <select className="gm-sel" aria-label="Line spacing" title="Space between the lines" style={{ width: 100 }} value={editor.getAttributes('paragraph').lineHeight || ''} onChange={e => chain().updateAttributes('paragraph', { lineHeight: e.target.value || null }).run()}>
+          <option value="">Line: usual</option>
+          {LINE_GAPS.map(([l, v]) => <option key={v} value={v}>Line {l}</option>)}
+        </select>
+        <select className="gm-sel" aria-label="Space under the paragraph" title="Space under the paragraph" style={{ width: 150 }} value={editor.getAttributes('paragraph').spaceAfter ?? ''} onChange={e => chain().updateAttributes('paragraph', { spaceAfter: e.target.value === '' ? null : e.target.value }).run()}>
+          <option value="">Paragraph: usual</option>
+          {PARA_GAPS.map(([l, v]) => <option key={v} value={v}>Space: {l}</option>)}
+        </select>
         <Btn title="Strikethrough" on={editor.isActive('strike')} onClick={() => chain().toggleStrike().run()} style={{ textDecoration: 'line-through' }}>S</Btn>
         <span className="gm-sep" />
         <Btn title="Add or change a link" on={editor.isActive('link')} onClick={link}>{IC.link}</Btn>

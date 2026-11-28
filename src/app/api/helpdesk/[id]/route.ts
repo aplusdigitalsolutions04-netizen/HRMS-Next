@@ -51,8 +51,8 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
       [id, asHr ? 'hr' : 'employee', asHr ? (user.name || user.email) : t.full_name, user.email || null, message]);
 
     if (asHr) {
-      // HR answers: the ticket is being worked on, and it belongs to the person who answered first
-      await execute("UPDATE help_tickets SET status = IF(status = 'Open', 'In Progress', status), assigned_to = COALESCE(assigned_to, ?) WHERE id = ?", [user.email || String(user.id), id]);
+      // HR answers: for HR the ticket is done (Resolved, shown as Done); it belongs to the person who answered first. The employee writing again opens it again.
+      await execute("UPDATE help_tickets SET status = 'Resolved', resolved_at = NOW(), assigned_to = COALESCE(assigned_to, ?) WHERE id = ? AND status <> 'Closed'", [user.email || String(user.id), id]);
       await createNotification(`HR answered: ${t.subject}`, `Ticket ${t.ticket_no} has a new answer from HR.`, 'helpdesk', String(id), false, String(t.employee_id));
       if (await helpdeskMailOn() && t.email_id) {
         sendEmailDetailed(t.email_id, `[Help Desk ${t.ticket_no}] HR answered: ${t.subject}`,

@@ -29,14 +29,7 @@ export default function HomeWidgets({ goTo }) {
     fetch(`${API}/announcements`, { headers: auth() }).then(r => r.json()).then(j => setNotices(j.announcements || [])).catch(() => {});
   }, []);
 
-  if (!d) return null;
-  const link = (key, label) => <button type="button" className="hw-link" onClick={() => goTo(key)}>{label}</button>;
-  const away = d.on_leave.length + d.wfh_today.length;
-
-  return (
-    <>
-      <style>{css}</style>
-      {notices.length > 0 && (
+  const board = notices.length > 0 ? (
         <Card title="Notice Board" wide>
           {notices.map(n => (
             <div key={n.id} className="hw-notice">
@@ -49,7 +42,15 @@ export default function HomeWidgets({ goTo }) {
             </div>
           ))}
         </Card>
-      )}
+  ) : null;
+  if (!d) return board ? <><style>{css}</style>{board}</> : null;
+  const link = (key, label) => <button type="button" className="hw-link" onClick={() => goTo(key)}>{label}</button>;
+  const away = d.on_leave.length + d.wfh_today.length;
+
+  return (
+    <>
+      <style>{css}</style>
+      {board}
 
       <div className="hw-grid">
         <Card title="Leave Balance" action={link('leave', 'Apply')}>

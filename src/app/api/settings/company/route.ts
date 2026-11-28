@@ -23,11 +23,11 @@ async function POST_handler(req: NextRequest) {
     const existing = await query<RowDataPacket[]>('SELECT id FROM company_settings LIMIT 1');
     const t = now();
     if (existing.length > 0) {
-      await execute('UPDATE company_settings SET company_name=?, company_address=?, company_email=?, company_phone=?, company_website=?, company_logo=?, updated_on=? WHERE id=?',
-        [body.company_name||'', body.company_address||'', body.company_email||'', body.company_phone||'', body.company_website||'', body.company_logo||'', t, existing[0].id]);
+      await execute('UPDATE company_settings SET company_name=?, company_address=?, office_address=?, hr_contact_name=?, hr_contact_phone=?, company_email=?, company_phone=?, company_website=?, company_logo=?, updated_on=? WHERE id=?',
+        [body.company_name||'', body.company_address||'', body.office_address||'', body.hr_contact_name||'', body.hr_contact_phone||'', body.company_email||'', body.company_phone||'', body.company_website||'', body.company_logo||'', t, existing[0].id]);
     } else {
-      await execute('INSERT INTO company_settings (company_name, company_address, company_email, company_phone, company_website, company_logo, updated_on) VALUES (?,?,?,?,?,?,?)',
-        [body.company_name||'', body.company_address||'', body.company_email||'', body.company_phone||'', body.company_website||'', body.company_logo||'', t]);
+      await execute('INSERT INTO company_settings (company_name, company_address, office_address, hr_contact_name, hr_contact_phone, company_email, company_phone, company_website, company_logo, updated_on) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        [body.company_name||'', body.company_address||'', body.office_address||'', body.hr_contact_name||'', body.hr_contact_phone||'', body.company_email||'', body.company_phone||'', body.company_website||'', body.company_logo||'', t]);
     }
     return jsonSuccess({ message: 'Company settings saved' });
   } catch (e: any) { return jsonError(e, 500); }

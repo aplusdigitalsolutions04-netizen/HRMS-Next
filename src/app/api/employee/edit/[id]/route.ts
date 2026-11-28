@@ -13,7 +13,7 @@ import { renameEmployeeCode } from '@/lib/employee-code';
 
 const allowedFields = ['emp_code', 'full_name', 'email_id', 'mobile_no', 'father_spouse_name', 'dob', 'present_address',
   'permanent_address', 'college_name', 'course_name', 'specialization', 'course_duration', 'cgpa',
-  'alternate_mobile_no', 'official_email', 'official_no', 'previous_company', 'designation', 'status', 'profile_photo',
+  'alternate_mobile_no', 'official_email', 'official_gmail', 'official_no', 'previous_company', 'designation', 'status', 'profile_photo',
   'bank_name', 'account_number', 'pan', 'location', 'date_of_joining', 'uan', 'document_sources', 'manager_id', 'pay_mode'];
 
 const docColumns = ['identity_proof', 'address_proof', 'resume_path', 'ug_document', 'marksheet10', 'marksheet12',

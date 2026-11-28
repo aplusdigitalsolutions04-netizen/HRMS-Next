@@ -40,6 +40,8 @@ const AttendanceResult = () => {
   const yearDropdownRef = useRef(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  const [monthInfo, setMonthInfo] = useState(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
   const [vFilter, setVFilter] = useState('');
@@ -64,7 +66,8 @@ const AttendanceResult = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  useEffect(() => { fetchAttendanceData(); }, []);
+  // the page opens on the current month, so the month in numbers (days, working days, absent, WFH, leave, hours) is there at once
+  useEffect(() => { const n = new Date(); fetchAttendanceData({ month: n.getMonth() + 1, year: n.getFullYear() }); }, []);
 
   const fetchAttendanceData = (o = {}) => {
     const month = o && o.month !== undefined ? o.month : selectedMonth;
@@ -79,6 +82,7 @@ const AttendanceResult = () => {
       .then(res => res.json())
       .then(data => {
         if (data.summary) setSummary(data.summary);
+        setMonthInfo(data.month_info || null);
         if (data.availableMonths) setAvailableMonths(data.availableMonths);
         if (data.availableYears) setAvailableYears(data.availableYears);
         if (data.selectedMonth !== null && data.selectedMonth !== undefined) setSelectedMonth(data.selectedMonth);
@@ -103,6 +107,37 @@ const AttendanceResult = () => {
       });
   };
 
+  // the Attendance Summary of the picked month as a PDF (the search and department filters of the page are applied)
+  // the PDF of one employee for the picked month (the month in numbers and every day)
+  const downloadEmpPdf = async (code) => {
+    if (!selectedMonth || !selectedYear) { Swal.fire({ icon: 'info', title: 'Pick a month and a year', text: 'The PDF is of one month.' }); return; }
+    try {
+      const params = new URLSearchParams({ month: selectedMonth, year: selectedYear, emp_code: code });
+      const res = await fetch('/api/attendance/result/pdf?' + params, { headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') } });
+      if (!res.ok) { let m = 'The PDF could not be made'; try { m = (await res.json()).detail || m; } catch { /* not json */ } throw new Error(m); }
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a'); a.href = url; a.download = `attendance-${code}-${selectedYear}-${String(selectedMonth).padStart(2, '0')}.pdf`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (e) { Swal.fire({ icon: 'error', title: 'No PDF', text: e.message }); }
+  };
+  const downloadPdf = async () => {
+    if (!selectedMonth || !selectedYear) { Swal.fire({ icon: 'info', title: 'Pick a month and a year', text: 'The PDF is of one month.' }); return; }
+    setPdfBusy(true);
+    try {
+      const params = new URLSearchParams({ month: selectedMonth, year: selectedYear });
+      if (search.trim()) params.set('search', search.trim());
+      if (deptFilter) params.set('department', deptFilter);
+      const res = await fetch('/api/attendance/result/pdf?' + params, { headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') } });
+      if (!res.ok) { let m = 'The PDF could not be made'; try { m = (await res.json()).detail || m; } catch { /* not json */ } throw new Error(m); }
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a'); a.href = url; a.download = `attendance-summary-${selectedYear}-${String(selectedMonth).padStart(2, '0')}.pdf`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (e) { Swal.fire({ icon: 'error', title: 'No PDF', text: e.message }); }
+    finally { setPdfBusy(false); }
+  };
+  const num = (v) => (v === undefined || v === null ? '\u2014' : Number.isInteger(Number(v)) ? String(Number(v)) : Number(v).toFixed(1));
+  const hrs = (v) => (v === undefined || v === null ? '\u2014' : Number(v).toFixed(1));
+
   const extract = (perf, key) => {
     if (!perf) return 0;
     const part = perf.split(',').find(x => x.trim().startsWith(key + "="));
@@ -125,7 +160,7 @@ const AttendanceResult = () => {
   };
 
   return (
-    <div style={{ maxWidth: 2000, margin: '0 auto' }}>
+    <div style={{ width: '100%' }}>
       <style>{`
         .ar-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:12px}
         .ar-f{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -141,6 +176,8 @@ const AttendanceResult = () => {
         .ar-pw{display:flex;flex-wrap:wrap;gap:5px;max-width:280px}
         .ar-pt{display:inline-block;padding:3px 7px;border-radius:5px;font-weight:600;font-size:11px}
         .ar-ftr{display:flex;justify-content:flex-end;padding:14px 15px;border-top:1px solid #e2e8f0}
+        .ar-chip{background:#fff;border:1px solid #eadfd5;border-radius:10px;padding:7px 12px;display:flex;gap:8px;align-items:baseline;color:#64748b}.ar-chip b{color:#0f172a;font-size:15px}
+        html[data-theme="dark"] .ar-chip{background:var(--d-surface);border-color:var(--d-line);color:var(--d-ink-2)}html[data-theme="dark"] .ar-chip b{color:var(--d-ink)}
         .ar-nr td{text-align:center;font-weight:600;color:#94a3b8;padding:30px!important}
       `}</style>
 
@@ -158,6 +195,7 @@ const AttendanceResult = () => {
             <option value={0}>All Years</option>
             {availableYears.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
+          <button className="btn-o" onClick={downloadPdf} disabled={pdfBusy} title="Download this month's summary as a PDF">{pdfBusy ? 'Making the PDF...' : 'Download PDF'}</button>
           {summary.some(x => !isVer(x)) && (
             <button className="btn-p" onClick={verifyAll}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -198,7 +236,7 @@ const AttendanceResult = () => {
                 <th style={{ textAlign: 'center' }}>Present</th>
                 <th style={{ textAlign: 'center' }}>Absent</th>
                 <th style={{ textAlign: 'center' }}>Hours</th>
-                <th style={{ width: 175 }}>Action</th>
+                <th style={{ width: 215 }}>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -228,11 +266,13 @@ const AttendanceResult = () => {
                       {(row.is_verified || row.isVerified || row.IsVerified) ? (
                         <div style={{ display: 'flex', gap: 5 }}>
                           <button style={s.btnDis} disabled>Update</button>
+                          <button style={s.btnAct} onClick={() => downloadEmpPdf(row.employee_code || row.emp_code)} title="This employee's month as a PDF">PDF</button>
                           <button style={s.btnVer} disabled>Verified</button>
                         </div>
                       ) : (
                         <div style={{ display: 'flex', gap: 5 }}>
                           <button style={s.btnAct} onClick={() => navigate(`/attendance/update?empCode=${row.employee_code || row.emp_code}`)}>Update</button>
+                          <button style={s.btnAct} onClick={() => downloadEmpPdf(row.employee_code || row.emp_code)} title="This employee's month as a PDF">PDF</button>
                           <button style={s.btnVfy} onClick={() => verifyAttendance((row.summary_ids || '').split(',')[0] || row.id || row.attendanceSummaryId)}>Verify</button>
                         </div>
                       )}

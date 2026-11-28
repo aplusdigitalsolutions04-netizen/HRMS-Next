@@ -24,7 +24,7 @@ function Switch({ on, onChange, disabled }) {
 }
 
 export default function AttendanceSettings({ saving, setSaving }) {
-  const [form, setForm] = useState({ office_start_time: '09:00', office_end_time: '18:00', grace_period: '15', half_day_threshold: '4', overtime_threshold: '8', attendance_auto_sync: '1', attendance_sync_interval_minutes: '5', attendance_weekly_off_days: '0,6', cl_yearly_days: '12', cl_monthly_days: '1', sandwich_leave_on: '1', sandwich_min_days: '3', sandwich_weekoff: '1', sandwich_holiday: '1', cl_carry_forward: '0', cl_half_day_rule: 'cl', cl_after_months: '0', cl_max_per_leave: '0', cl_sandwich_uses_cl: '1' });
+  const [form, setForm] = useState({ office_start_time: '09:00', office_end_time: '18:00', grace_period: '15', half_day_threshold: '4', overtime_threshold: '8', attendance_auto_sync: '1', attendance_sync_interval_minutes: '5', attendance_weekly_off_days: '0,6', attendance_daily_hours: '8.5', cl_yearly_days: '12', cl_monthly_days: '1', sandwich_leave_on: '1', sandwich_min_days: '3', sandwich_weekoff: '1', sandwich_holiday: '1', cl_carry_forward: '0', cl_half_day_rule: 'cl', cl_after_months: '0', cl_max_per_leave: '0', cl_sandwich_uses_cl: '1' });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const [loading, setLoading] = useState(true);
   const [lastSync, setLastSync] = useState({ at: '', result: '' });
@@ -47,6 +47,7 @@ export default function AttendanceSettings({ saving, setSaving }) {
         sandwich_weekoff: d.sandwich_weekoff === '0' ? '0' : '1',
         sandwich_holiday: d.sandwich_holiday === '0' ? '0' : '1',
         sandwich_min_days: d.sandwich_min_days !== undefined && d.sandwich_min_days !== '' ? String(d.sandwich_min_days) : '3',
+        attendance_daily_hours: d.attendance_daily_hours !== undefined && d.attendance_daily_hours !== '' ? String(d.attendance_daily_hours) : '8.5',
         attendance_weekly_off_days: d.attendance_weekly_off_days !== undefined && d.attendance_weekly_off_days !== null ? String(d.attendance_weekly_off_days) : '0,6',
       }));
       setLastSync({ at: d.attendance_last_sync_at || '', result: d.attendance_last_sync_result || '' });
@@ -79,6 +80,7 @@ export default function AttendanceSettings({ saving, setSaving }) {
     <SettingsCard title="Attendance Settings" desc="Configure office hours and attendance rules">
       <div className="settings-grid">
         <FormField label="Office Start Time"><input type="time" className="settings-input" value={form.office_start_time} onChange={e => setForm(f => ({ ...f, office_start_time: e.target.value }))} /></FormField>
+        <FormField label="Hours in a working day"><input type="number" min="1" max="24" step="0.25" className="settings-input" value={form.attendance_daily_hours} onChange={e => setForm(f => ({ ...f, attendance_daily_hours: e.target.value }))} /><div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Used on Attendance Summary: working days of the month x these hours = the hours expected in the month.</div></FormField>
         <FormField label="Office End Time"><input type="time" className="settings-input" value={form.office_end_time} onChange={e => setForm(f => ({ ...f, office_end_time: e.target.value }))} /></FormField>
         <FormField label="Grace Period (minutes)"><input type="number" className="settings-input" value={form.grace_period} onChange={e => setForm(f => ({ ...f, grace_period: e.target.value }))} /></FormField>
         <FormField label="Half Day Threshold (hours)"><input type="number" className="settings-input" value={form.half_day_threshold} onChange={e => setForm(f => ({ ...f, half_day_threshold: e.target.value }))} /></FormField>

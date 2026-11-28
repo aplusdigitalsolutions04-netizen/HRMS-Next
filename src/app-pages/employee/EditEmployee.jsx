@@ -12,7 +12,7 @@ export default function EditEmployee() {
     const [loading, setLoading] = useState(true);
     const [employee, setEmployee] = useState({
         id: '', emp_code: '', full_name: '', email_id: '', mobile_no: '', alternate_mobile_no: '',
-        official_email: '', official_no: '', father_spouse_name: '', dob: '', present_address: '', permanent_address: '',
+        official_email: '', official_gmail: '', official_no: '', father_spouse_name: '', dob: '', present_address: '', permanent_address: '',
         college_name: '', course_name: '', specialization: '', course_duration: '', cgpa: '',
         previous_company: '', designation: '', manager_id: '', status: 'pending',
         marksheet_12: '', pg_document: '', appointment_letter: '', internship_certificate: '', photograph: '',
@@ -152,7 +152,7 @@ export default function EditEmployee() {
     ];
 
     return (
-        <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+        <div style={{ width: '100%' }}>
             <div style={{ background: '#fff', borderRadius: 16, padding: '18px 24px', boxShadow: '0 1px 3px rgba(0,0,0,0.06)', border: '1px solid #e8f0ff' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, paddingBottom: 16, borderBottom: '2px solid var(--brand-soft)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -180,7 +180,7 @@ export default function EditEmployee() {
                                 <input style={s.input} name="full_name" value={employee.full_name} onChange={handleChange} />
                             </div>
                             <div style={s.field}>
-                                <label style={s.label}>Email</label>
+                                <label style={s.label}>Email (the login)</label>
                                 <input style={s.input} name="email_id" value={employee.email_id} onChange={handleChange} />
                             </div>
                             <div style={s.field}>
@@ -280,8 +280,13 @@ export default function EditEmployee() {
                         <div style={s.sectionTitle}>Official Details</div>
                         <div style={s.grid2}>
                             <div style={s.field}>
-                                <label style={s.label}>Official Email</label>
-                                <input style={s.input} name="official_email" value={employee.official_email || ''} onChange={handleChange} />
+                                <label style={s.label}>Webmail</label>
+                                <input style={s.input} name="official_email" value={employee.official_email || ''} onChange={handleChange} placeholder="name@company.com" />
+                            </div>
+                            <div style={s.field}>
+                                <label style={s.label}>Gmail</label>
+                                <input style={s.input} name="official_gmail" value={employee.official_gmail || ''} onChange={handleChange} placeholder="name@gmail.com" />
+                                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 3 }}>Add one or both: an employee may have two emails.</div>
                             </div>
                             <div style={s.field}>
                                 <label style={s.label}>Official No.</label>

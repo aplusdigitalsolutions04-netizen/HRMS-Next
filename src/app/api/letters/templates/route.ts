@@ -29,6 +29,16 @@ async function PUT_handler(req: NextRequest) {
     await ensureLetterTemplates();
     const ex = (await query<RowDataPacket[]>('SELECT letter_type FROM letter_templates WHERE letter_type = ?', [b.letter_type]))[0];
     if (!ex) return jsonError('Unknown letter', 422);
+    // PUT { letter_type, rename } changes the name of the letter (the text stays)
+    if (typeof b.rename === 'string') {
+      const name = b.rename.trim().slice(0, 80);
+      if (name.length < 2) return jsonError('Give the letter a name', 422);
+      const dup = (await query<RowDataPacket[]>('SELECT 1 FROM letter_templates WHERE LOWER(name) = LOWER(?) AND letter_type <> ?', [name, b.letter_type]))[0];
+      if (dup) return jsonError('A letter with this name already exists', 409);
+      await execute('UPDATE letter_templates SET name = ?, updated_by = ?, updated_at = NOW() WHERE letter_type = ?', [name, user.email || String(user.id), b.letter_type]);
+      await auditFrom(user, 'letter_type_renamed', 'settings', b.letter_type, { name });
+      return jsonSuccess({ message: 'Name changed', name });
+    }
     if (b.reset && !DEFAULT_TEMPLATES[b.letter_type]) return jsonError('This letter has no standard text', 422);
     const body = b.reset ? DEFAULT_TEMPLATES[b.letter_type] : String(b.body || '').trim();
     if (body.length < 20) return jsonError('The text is too short', 422);

@@ -69,7 +69,7 @@ export async function generatePDF(p: PayslipData): Promise<Buffer> {
   let customCols: { label: string; amount: number; type: string }[] = [];
   try {
     const parsed = typeof p.extra_components === 'string' ? JSON.parse(p.extra_components) : p.extra_components;
-    if (Array.isArray(parsed)) customCols = parsed.map((x: any) => ({ label: String(x?.label || '').trim(), amount: Number(x?.amount) || 0, type: x?.type === 'deduction' ? 'deduction' : 'earning' })).filter(x => x.label);
+    if (Array.isArray(parsed)) customCols = parsed.map((x: any) => ({ label: String(x?.label || '').trim(), amount: Number(x?.amount) || 0, type: x?.type === 'deduction' ? 'deduction' : x?.type === 'adjustment' ? 'adjustment' : 'earning' })).filter(x => x.label);
   } catch { customCols = []; }
   type Cell = [string, string];
   const earnings: Cell[] = [
@@ -81,7 +81,7 @@ export async function generatePDF(p: PayslipData): Promise<Buffer> {
     ['Medical Insurance', amt(p.medical_insurance)], ['Others', amt(p.other_deductions)],
     ...customCols.filter(c => c.type === 'deduction').map((c): Cell => [esc(c.label), fmt(c.amount)]),
   ];
-  const adjustments: Cell[] = [['Incentive', amt(p.incentives)], ['EL Encash', amt(p.el_encashment)]];
+  const adjustments: Cell[] = [['Incentive', amt(p.incentives)], ['EL Encash', amt(p.el_encashment)], ...customCols.filter(c => c.type === 'adjustment').map((c): Cell => [esc(c.label), fmt(c.amount)])];
   if (Number(p.extra_work_pay) > 0) adjustments.push([`Extra Work (${Number(p.extra_work_days) || 0} d)`, fmt(p.extra_work_pay)]);
   if (Number(p.variable_pay) > 0) adjustments.push(['Variable Pay', fmt(p.variable_pay)]);
   const rowCount = Math.max(earnings.length, deductions.length, adjustments.length, 4);

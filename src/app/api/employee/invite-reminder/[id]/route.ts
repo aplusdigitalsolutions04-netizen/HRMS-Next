@@ -15,6 +15,13 @@ import { hasBlockHtml, plainToHtml } from '@/lib/mail-format';
 // The wording comes from the "Invite Reminder" template (Settings > Template Management), nothing is typed in here.
 // Only a reminder: the password is not touched and is not put in the mail (the employee already has the login from the invite).
 async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  return handle(req, params, false);
+}
+// GET: the reminder as it would be sent (nothing is sent)
+async function GET_handler(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  return handle(req, params, true);
+}
+async function handle(req: NextRequest, params: Promise<{ id: string }>, previewOnly: boolean) {
   try {
     const user = await getAuthUser(req);
     if (!user) return jsonError('Not authenticated', 401);
@@ -40,6 +47,7 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
     const text = hasBlockHtml(filled) ? filled : plainToHtml(filled);
     const html = text + requiredDocsHtml(parseRequiredDocs(emp.required_documents));
 
+    if (previewOnly) return jsonSuccess({ to: emp.email_id, subject, html });
     const r = await sendEmailDetailed(emp.email_id, subject, html, { attachments: logoAtt ? [logoAtt] : undefined, asUser: { id: user.id, type: user.type } });
     const t = now();
     await execute(
@@ -55,3 +63,4 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
 }
 
 export const POST = withApiLog(POST_handler);
+export const GET = withApiLog(GET_handler);

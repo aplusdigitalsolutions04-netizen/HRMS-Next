@@ -5,6 +5,7 @@ import Pagination from '../shared/Pagination';
 import { appLocale, currencySymbol } from '@/lib/app-config-client';
 import LetterEditor from './LetterEditor';
 import { componentsTotal, compensationMarkup, cleanComponents, inr } from '@/lib/compensation';
+import { localYmd } from '@/lib/rich-text';
 
 const API = '/api';
 const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token') });
@@ -79,7 +80,12 @@ function Issue({ onDone }) {
   const [busy, setBusy] = useState(false);
   const [mailFor, setMailFor] = useState(null);
   const [refNo, setRefNo] = useState('');
-  const [letterDate, setLetterDate] = useState('');
+  const [letterDate, setLetterDate] = useState(() => localYmd(new Date())); // the letter carries today's date unless it is changed
+  // the words the chosen letter uses, filled from what is on record; the empty ones are asked (step 1 cannot be passed before they are filled)
+  const [needs, setNeeds] = useState([]);
+  const [vals, setVals] = useState({});
+  const [needsBusy, setNeedsBusy] = useState(false);
+  const [filled, setFilled] = useState([]); // the values filled into the letter: marked on the screen in step 2, never in the letter
   const [step, setStep] = useState(1); // 1: the details, 2: the letter text and making it
   // the salary table of this letter: every employee has a different salary, so the components and their monthly amounts are given here.
   // They start from the employee's salary structure; with none, the usual names are there to fill in.
@@ -108,23 +114,42 @@ function Issue({ onDone }) {
       .then(d => { if (d.currency_label) setCurrency(d.currency_label); setGrand(''); setComps((d.components || []).length ? d.components.map(c => ({ name: c.name, amount: String(c.amount), percent: '' })) : STARTER.map(name => ({ name, amount: '', percent: '' }))); }).catch(() => {});
   }, [emp]);
 
-  const clean = () => Object.fromEntries(Object.entries(fields).filter(([, v]) => v));
+  // what the chosen letter needs, when the employee or the letter changes
+  useEffect(() => {
+    if (!emp || !type) { setNeeds([]); setVals({}); return; }
+    let alive = true;
+    setNeedsBusy(true);
+    fetch(`${API}/letters/needs`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ employee_id: emp.id, letter_type: type, fields: { letter_date: letterDate } }) })
+      .then(r => r.json()).then(d => {
+        if (!alive) return;
+        const list = d.needs || [];
+        setNeeds(list);
+        setVals(Object.fromEntries(list.map(n => [n.key, n.value || ''])));
+      }).catch(() => { if (alive) { setNeeds([]); setVals({}); } })
+      .finally(() => { if (alive) setNeedsBusy(false); });
+    return () => { alive = false; };
+  }, [emp, type]); // eslint-disable-line
+  const lacking = needs.filter(n => !n.readonly && !String(vals[n.key] || '').trim());
+  // only the values typed or changed here go to the letter; the fixed and automatic ones are the letter's own
+  const typedVals = () => Object.fromEntries(Object.entries(vals).filter(([k]) => !(needs.find(n => n.key === k) || {}).readonly));
+  const clean = () => ({});
   const typed = () => ({ components: salaryOn ? resolved : [], no_salary: !salaryOn, letter_date: letterDate });
   const preview = async () => {
     if (!emp) { Swal.fire({ icon: 'warning', title: 'Pick an employee first' }); return; }
+    if (lacking.length) { Swal.fire({ icon: 'warning', title: 'Some details are still needed', text: 'Fill: ' + lacking.map(n => n.label).join(', ') }); return; }
     setBusy(true);
     try {
-      const res = await fetch(`${API}/letters/preview`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ employee_id: emp.id, letter_type: type, fields: { ...clean(), ...typed(), custom } }) });
+      const res = await fetch(`${API}/letters/preview`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ employee_id: emp.id, letter_type: type, fields: { ...typed(), values: typedVals(), custom } }) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || 'Could not prepare the letter');
-      setText(d.text); setMissing(d.missing || []); setStep(2);
+      setText(d.text); setMissing(d.missing || []); setFilled(d.filled || []); setStep(2);
     } catch (e) { Swal.fire({ icon: 'error', title: 'Error', text: e.message }); }
     finally { setBusy(false); }
   };
   const make = async () => {
     setBusy(true);
     try {
-      const res = await fetch(`${API}/letters`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ employee_id: emp.id, letter_type: type, fields: { ...clean(), custom }, text, ref_no: refNo.trim(), letter_date: letterDate }) });
+      const res = await fetch(`${API}/letters`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ employee_id: emp.id, letter_type: type, fields: { values: typedVals(), custom }, text, ref_no: refNo.trim(), letter_date: letterDate }) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || 'Could not make the letter');
       const next = await Swal.fire({ icon: 'success', title: d.ref_no || 'Letter made', text: d.message + ' The employee can see it in their portal.', showDenyButton: true, showCancelButton: true, confirmButtonText: 'Email it to the employee', denyButtonText: 'Open the PDF', cancelButtonText: 'Done' });
@@ -175,18 +200,40 @@ function Issue({ onDone }) {
                 <label>Letter</label>
                 <select value={type} onChange={e => { setType(e.target.value); setText(''); setStep(1); }}>{types.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
               </div>
+              <div className="lw-f">
+                <label htmlFor="ltr-date1">Date of the letter</label>
+                <input id="ltr-date1" type="date" value={letterDate} onChange={e => setLetterDate(e.target.value)} />
+              </div>
             </div>
           </section>
 
           <section className="lw-card">
-            <header><h2>Dates and details</h2><p>Fill only what this letter needs. A date that is already on the employee&apos;s profile is taken from there.</p></header>
-            <div className="lw-grid">
-              {date('joining_date', 'Date of joining')}
-              {date('resignation_date', 'Resignation date')}
-              {date('last_working_day', 'Last working day')}
-              {date('effective_date', 'Effective date')}
-              {askVars.map(v => <div className="lw-f" key={v.key}><label>{v.label}</label><input value={custom[v.key] || ''} onChange={e => setCustom(c => ({ ...c, [v.key]: e.target.value }))} /></div>)}
-            </div>
+            <header><h2>Details for this letter</h2><p>The words this letter uses. What is on record is filled in already; fill what is empty (marked Needed). The letter cannot be prepared until every one is filled.</p></header>
+            {!emp ? <div className="lw-note" style={{ margin: 0 }}>Pick an employee to see what this letter needs.</div>
+              : needsBusy ? <div className="lw-note" style={{ margin: 0 }}>Looking at the letter...</div>
+              : needs.length === 0 ? <div className="lw-note" style={{ margin: 0 }}>This letter needs nothing else from you.</div>
+              : (
+                <div className="lw-grid">
+                  {needs.map(n => {
+                    const filled = String(vals[n.key] || '').trim() !== '';
+                    return (
+                      <div className="lw-f" key={n.key}>
+                        <label htmlFor={`need-${n.key}`}>{n.label} <span className={`lw-tag ${n.readonly ? 'fix' : filled ? 'ok' : 'need'}`}>{n.readonly ? (n.from === 'fixed' ? 'Fixed text' : 'Automatic') : filled ? (n.from === 'profile' ? 'From the profile' : 'Filled') : 'Needed'}</span></label>
+                        {n.readonly ? (
+                          <input id={`need-${n.key}`} type="text" value={n.value || ''} readOnly disabled title={n.from === 'fixed' ? 'A fixed text (Letters > Letter words)' : 'Filled by itself'} />
+                        ) : n.options ? (
+                          <select id={`need-${n.key}`} value={vals[n.key] || ''} onChange={e => setVals(v => ({ ...v, [n.key]: e.target.value }))}>
+                            <option value="">Choose...</option>
+                            {n.options.map(o => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        ) : (
+                          <input id={`need-${n.key}`} type={n.type === 'date' ? 'date' : 'text'} maxLength={500} value={vals[n.key] || ''} onChange={e => setVals(v => ({ ...v, [n.key]: e.target.value }))} />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
           </section>
 
           <section className="lw-card">
@@ -222,10 +269,10 @@ function Issue({ onDone }) {
           </section>
 
           <div className="lw-bar">
-            <span>{emp ? <>Letter: <b>{typeLabel}</b> for <b>{emp.full_name}</b></> : 'Pick an employee to continue.'}</span>
+            <span>{!emp ? 'Pick an employee to continue.' : lacking.length ? <span style={{ color: '#b45309' }}>Still needed: <b>{lacking.map(n => n.label).join(', ')}</b></span> : <>Letter: <b>{typeLabel}</b> for <b>{emp.full_name}</b></>}</span>
             <span>
               {text && <button type="button" className="btn-o" onClick={() => setStep(2)}>Back to the letter</button>}
-              <button className="btn-premium" onClick={preview} disabled={busy}>{busy ? 'Preparing...' : text ? 'Prepare the letter again' : 'Prepare the letter'} &rarr;</button>
+              <button className="btn-premium" onClick={preview} disabled={busy || !emp || needsBusy || lacking.length > 0} title={lacking.length ? 'Fill the details that are needed first' : ''}>{busy ? 'Preparing...' : text ? 'Prepare the letter again' : 'Prepare the letter'} &rarr;</button>
             </span>
           </div>
         </>
@@ -249,7 +296,7 @@ function Issue({ onDone }) {
           </section>
           <section className="lw-card lw-ed">
             <header><h2>The letter</h2><p>Change anything, like in Word. The letterhead, the company name and address and the signature are added by themselves.</p></header>
-            <LetterEditor value={text} onChange={setText} salary={false} salaryMarkup={salaryOn ? () => compensationMarkup(cleanComponents(resolved), currency) : null} height={560} />
+            <LetterEditor value={text} onChange={setText} salary={false} markValues={filled} salaryMarkup={salaryOn ? () => compensationMarkup(cleanComponents(resolved), currency) : null} height={560} />
           </section>
           <div className="lw-bar">
             <span><button type="button" className="btn-o" onClick={() => setStep(1)}>&larr; Back</button></span>
@@ -266,7 +313,7 @@ function Issue({ onDone }) {
 }
 
 const LW_CSS = `
-.lw { max-width:1100px; }
+.lw { width:100%; }
 .lw-steps { list-style:none; display:flex; align-items:center; gap:12px; margin:0 0 16px; padding:0; }
 .lw-steps li button { display:flex; align-items:center; gap:10px; background:none; border:none; cursor:pointer; font-family:inherit; text-align:left; padding:4px 2px; color:#64748b; }
 .lw-steps li button:disabled { cursor:default; opacity:.65; }
@@ -294,6 +341,9 @@ const LW_CSS = `
 .lw-warn { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:9px; padding:8px 12px; font-size:.82rem; margin-top:10px; }
 .lw-bar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#fff; border:1px solid #e7ded5; border-radius:12px; padding:12px 18px; font-size:.86rem; color:#475569; } .lw-bar > span:last-child { display:flex; gap:10px; flex-wrap:wrap; }
 .lw-sum { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid #e7ded5; border-radius:12px; padding:10px 16px; margin-bottom:14px; } .lw-sum b { display:block; }
+.lw-tag { font-size:.62rem; font-weight:700; padding:1px 7px; border-radius:20px; margin-left:6px; text-transform:none; letter-spacing:0; } .lw-tag.ok { background:#dcfce7; color:#15803d; } .lw-tag.need { background:#fee2e2; color:#b91c1c; } .lw-tag.fix { background:#e2e8f0; color:#475569; }
+.lw-f input:disabled { background:#f8fafc; color:#475569; cursor:default; }
+html[data-theme="dark"] .lw-tag.fix { background:rgba(148,163,184,.2); color:#cbd5e1; } html[data-theme="dark"] .lw-f input:disabled { background:var(--d-surface-2); color:var(--d-ink-2); }
 .lw-chip { background:#eef2ff; color:#3730a3; font-size:.76rem; font-weight:700; padding:4px 10px; border-radius:20px; }
 .lw-ed { padding-bottom:16px; }
 @media (max-width:700px) { .lw-comps-h { display:none; } .lw-comp { grid-template-columns:1fr 1fr; } }

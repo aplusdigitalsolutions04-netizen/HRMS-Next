@@ -30,7 +30,18 @@ async function GET_handler(req: NextRequest) {
     if ((await helpdeskCategories()).includes(category)) { where += ' AND t.category = ?'; params.push(category); }
     if (search) { where += ' AND (t.subject LIKE ? OR t.ticket_no LIKE ? OR e.full_name LIKE ? OR e.emp_code LIKE ?)'; const q = `%${search}%`; params.push(q, q, q, q); }
 
+    // HR: the tickets of one employee (?employee_id=) or the employees with their ticket counts (?by=employee)
+    if (hr && sp.get('employee_id')) { where += ' AND t.employee_id = ?'; params.push(String(sp.get('employee_id'))); }
     const from = 'FROM help_tickets t JOIN employees e ON e.id = t.employee_id';
+    if (hr && sp.get('by') === 'employee') {
+      const nGroups = (await query<RowDataPacket[]>(`SELECT COUNT(DISTINCT t.employee_id) AS n ${from} ${where}`, params))[0].n;
+      const groups = await query<RowDataPacket[]>(
+        `SELECT t.employee_id, e.full_name, e.emp_code, COUNT(*) AS total, SUM(t.status IN ('Open', 'In Progress')) AS active, MAX(t.updated_at) AS last_at
+         ${from} ${where} GROUP BY t.employee_id, e.full_name, e.emp_code ORDER BY last_at DESC LIMIT ${perPage} OFFSET ${offset}`, params);
+      const cnt = await query<RowDataPacket[]>('SELECT status, COUNT(*) AS n FROM help_tickets GROUP BY status');
+      const cc: Record<string, number> = {}; for (const r of cnt) cc[r.status] = Number(r.n);
+      return jsonSuccess({ groups: groups.map(g => ({ ...g, total: Number(g.total), active: Number(g.active) || 0 })), tickets: [], total: nGroups, page, per_page: perPage, counts: cc, categories: await helpdeskCategories(), statuses: STATUSES, mail_on: await helpdeskMailOn() });
+    }
     const total = (await query<RowDataPacket[]>(`SELECT COUNT(*) AS n ${from} ${where}`, params))[0].n;
     const rows = await query<RowDataPacket[]>(
       `SELECT t.id, t.ticket_no, t.category, t.subject, t.status, t.assigned_to, t.created_at, t.updated_at, e.full_name, e.emp_code,

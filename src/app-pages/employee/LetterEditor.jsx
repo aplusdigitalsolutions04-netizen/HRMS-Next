@@ -43,6 +43,18 @@ const PageBreak = Node.create({
   parseHTML() { return [{ tag: 'div[data-page-break]' }]; },
   renderHTML() { return ['div', { 'data-page-break': '', class: 'le-pb' }, ['span', {}, 'New page starts here']]; },
 });
+// line spacing and the space under a paragraph, set for the paragraphs that are selected (the PDF follows them)
+const LINE_GAPS = [['1.0', '1'], ['1.15', '1.15'], ['1.5', '1.5'], ['2.0', '2'], ['2.5', '2.5']];
+const PARA_GAPS = [['None', '0'], ['Small', '4'], ['Usual', '8'], ['Large', '14'], ['Extra', '22']];
+const Spacing = Extension.create({
+  name: 'spacing',
+  addGlobalAttributes() {
+    return [{ types: ['paragraph', 'heading'], attributes: {
+      lineHeight: { default: null, parseHTML: el => el.style.lineHeight || null, renderHTML: a => (a.lineHeight ? { style: `line-height:${a.lineHeight}` } : {}) },
+      spaceAfter: { default: null, parseHTML: el => (el.style.marginBottom ? String(parseInt(el.style.marginBottom, 10)) : null), renderHTML: a => (a.spaceAfter != null && a.spaceAfter !== '' ? { style: `margin-bottom:${a.spaceAfter}px` } : {}) },
+    } }];
+  },
+});
 const SignatureMark = Node.create({
   name: 'signatureMark', group: 'block', atom: true, selectable: true,
   parseHTML() { return [{ tag: 'div[data-signature]' }]; },
@@ -149,6 +161,34 @@ const Pagination = Extension.create({
         view.dom.addEventListener('load', schedule, true);
         window.addEventListener('resize', schedule);
         return { update: schedule, destroy() { dead = true; clearTimeout(raf); window.removeEventListener('resize', schedule); view.dom.removeEventListener('load', schedule, true); } };
+      },
+    })];
+  },
+});
+// The values that were filled into the letter when it was made are marked on the screen, so the person can see what came from the details. This is a
+// decoration of the view only: it is not part of the letter, so the saved letter and its PDF carry no mark.
+const fillKey = new PluginKey('fillMarks');
+const FillMarks = Extension.create({
+  name: 'fillMarks',
+  addOptions() { return { get: () => [] }; },
+  addProseMirrorPlugins() {
+    const get = this.options.get;
+    return [new Plugin({
+      key: fillKey,
+      props: {
+        decorations(state) {
+          const list = (get() || []).filter(v => v && String(v).trim().length >= 2);
+          if (!list.length) return null;
+          const out = [];
+          state.doc.descendants((node, pos) => {
+            if (!node.isText) return;
+            for (const v of list) {
+              let i = node.text.indexOf(v);
+              while (i >= 0) { out.push(Decoration.inline(pos + i, pos + i + v.length, { class: 'le-filled' })); i = node.text.indexOf(v, i + v.length); }
+            }
+          });
+          return DecorationSet.create(state.doc, out);
+        },
       },
     })];
   },
@@ -323,8 +363,10 @@ function TablePicker({ onPick }) {
 
 // salary: the salary table block of a letter text (filled for each letter). salaryMarkup: in a letter being made, a function that gives the table
 // of this letter's salary components as text; its button puts that table where the cursor is.
-export default function LetterEditor({ value, onChange, words, height = 620, salary = true, salaryMarkup = null, readOnly = false }) {
+export default function LetterEditor({ value, onChange, words, height = 620, salary = true, salaryMarkup = null, readOnly = false, markValues = null, onWordsChange = null }) {
   const last = useRef(null);
+  const markRef = useRef([]);
+  markRef.current = markValues || [];
   const fileRef = useRef(null);
   const [q, setQ] = useState('');
   const [tab, setTab] = useState('home');
@@ -344,11 +386,11 @@ export default function LetterEditor({ value, onChange, words, height = 620, sal
     extensions: [
       StarterKit.configure({ link: false, blockquote: false, code: false, codeBlock: false, heading: { levels: [1, 2, 3] } }),
       TextAlign.configure({ types: ['heading', 'paragraph', 'image'], alignments: ['left', 'center', 'right', 'justify'] }),
-      TextStyle, Color, FontFamily, FontSize,
+      TextStyle, Color, FontFamily, FontSize, Spacing,
       Highlight.configure({ multicolor: true }),
       Pic.configure({ inline: false, allowBase64: true }),
       Table.configure({ resizable: true }), TableRow, Cell, HeadCell,
-      PageBreak, SignatureMark, SalaryTable, WordMarks, Pagination.configure({ onPages: (n) => setPageCount(n) }), FindMarks.configure({ get: () => findRef.current }),
+      PageBreak, SignatureMark, SalaryTable, WordMarks, FillMarks.configure({ get: () => markRef.current }), Pagination.configure({ onPages: (n) => setPageCount(n) }), FindMarks.configure({ get: () => findRef.current }),
     ],
     editorProps: {
       handleKeyDown: (view, e) => {
@@ -377,6 +419,40 @@ export default function LetterEditor({ value, onChange, words, height = 620, sal
   const inTable = editor && editor.isActive('table');
   const onImage = editor && editor.isActive('image');
   const word = (k) => chain().insertContent(`{{${k}}}`).run();
+  // a new word made from here: a name, and where its value comes from (typed each time / a fixed text / the profile or company data)
+  const newWord = async () => {
+    let sources = [];
+    try { const r = await fetch('/api/letters/variables', { headers: { Authorization: 'Bearer ' + sessionStorage.getItem('token') } }); sources = (await r.json()).sources || []; } catch { /* the list of data is optional */ }
+    const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const x = await Swal.fire({
+      title: 'New word for letters',
+      html: '<div style="text-align:left;font-size:13px">'
+        + '<label style="font-weight:600">Name of the word</label><input id="nw-name" class="swal2-input" style="margin:4px 0 10px;width:100%;box-sizing:border-box" maxlength="80" placeholder="For example Reporting time">'
+        + '<label style="font-weight:600">Where is its value from?</label><select id="nw-kind" class="swal2-select" style="margin:4px 0 10px;width:100%"><option value="ask">Typed each time a letter is made</option><option value="text">A fixed text</option><option value="field">The employee or company data</option></select>'
+        + '<div id="nw-text" style="display:none"><label style="font-weight:600">The text</label><input id="nw-val" class="swal2-input" style="margin:4px 0;width:100%;box-sizing:border-box" maxlength="500"></div>'
+        + '<div id="nw-src" style="display:none"><label style="font-weight:600">The data</label><select id="nw-field" class="swal2-select" style="margin:4px 0;width:100%">' + sources.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('') + '</select></div></div>',
+      didOpen: () => {
+        const kind = document.getElementById('nw-kind');
+        const show = () => { document.getElementById('nw-text').style.display = kind.value === 'text' ? 'block' : 'none'; document.getElementById('nw-src').style.display = kind.value === 'field' ? 'block' : 'none'; };
+        kind.addEventListener('change', show); show(); document.getElementById('nw-name').focus();
+      },
+      showCancelButton: true, confirmButtonText: 'Add the word and put it in the letter',
+      preConfirm: () => {
+        const label = document.getElementById('nw-name').value.trim(), kind = document.getElementById('nw-kind').value;
+        if (label.length < 2) { Swal.showValidationMessage('Give the word a name'); return false; }
+        const value = kind === 'text' ? document.getElementById('nw-val').value.trim() : kind === 'field' ? document.getElementById('nw-field').value : '';
+        if (kind === 'text' && !value) { Swal.showValidationMessage('Type the text'); return false; }
+        return { label, kind, value };
+      },
+    });
+    if (!x.isConfirmed) return;
+    try {
+      const res = await fetch('/api/letters/variables', { method: 'POST', headers: { Authorization: 'Bearer ' + sessionStorage.getItem('token'), 'Content-Type': 'application/json' }, body: JSON.stringify(x.value) });
+      const d = await res.json(); if (!res.ok) throw new Error(d.detail || 'Could not add the word');
+      onWordsChange && onWordsChange();
+      word(d.key);
+    } catch (e) { Swal.fire({ icon: 'error', title: 'Not added', text: e.message }); }
+  };
 
   const addPicture = async (file) => {
     if (!file) return;
@@ -430,8 +506,8 @@ export default function LetterEditor({ value, onChange, words, height = 620, sal
               <Grp label="Clipboard">
                 <button type="button" className="le-b rb-big" title="Paste (Ctrl+V)" onMouseDown={e => e.preventDefault()} onClick={paste}>{ICON.paste}<span>Paste</span></button>
                 <div className="rb-col">
-                  <Btn wide title="Cut (Ctrl+X)" onClick={() => document.execCommand('cut')}>{ICON.cut} Cut</Btn>
-                  <Btn wide title="Copy (Ctrl+C)" onClick={() => document.execCommand('copy')}>{ICON.copy} Copy</Btn>
+                  <Btn title="Cut (Ctrl+X)" onClick={() => document.execCommand('cut')}>{ICON.cut}</Btn>
+                  <Btn title="Copy (Ctrl+C)" onClick={() => document.execCommand('copy')}>{ICON.copy}</Btn>
                 </div>
               </Grp>
               <Grp label="Font">
@@ -469,6 +545,14 @@ export default function LetterEditor({ value, onChange, words, height = 620, sal
                   </div>
                   <div className="rb-r">
                     {['left', 'center', 'right', 'justify'].map(a => <Btn key={a} title={`Align ${a}`} on={editor.isActive({ textAlign: a })} onClick={() => chain().setTextAlign(a).run()}>{ICON[a]}</Btn>)}
+                    <select className="le-sel" aria-label="Line spacing" title="Space between the lines" style={{ width: 92 }} value={(editor.getAttributes('paragraph').lineHeight || editor.getAttributes('heading').lineHeight) || ''} onChange={e => { const v = e.target.value || null; chain().updateAttributes('paragraph', { lineHeight: v }).updateAttributes('heading', { lineHeight: v }).run(); }}>
+                      <option value="">Line: usual</option>
+                      {LINE_GAPS.map(([l, v]) => <option key={v} value={v}>Line {l}</option>)}
+                    </select>
+                    <select className="le-sel" aria-label="Space under the paragraph" title="Space under the paragraph" style={{ width: 104 }} value={editor.getAttributes('paragraph').spaceAfter ?? editor.getAttributes('heading').spaceAfter ?? ''} onChange={e => { const v = e.target.value === '' ? null : e.target.value; chain().updateAttributes('paragraph', { spaceAfter: v }).updateAttributes('heading', { spaceAfter: v }).run(); }}>
+                      <option value="">Space: usual</option>
+                      {PARA_GAPS.map(([l, v]) => <option key={v} value={v}>Space: {l}</option>)}
+                    </select>
                   </div>
                 </div>
               </Grp>
@@ -480,10 +564,10 @@ export default function LetterEditor({ value, onChange, words, height = 620, sal
                 </div>
               </Grp>
               <Grp label="Editing">
-                <div className="rb-col">
-                  <Btn wide title="Find (Ctrl+F)" on={find === 'find'} onClick={() => setFind(f => (f === 'find' ? '' : 'find'))}>{ICON.search} Find</Btn>
-                  <Btn wide title="Find and replace (Ctrl+H)" on={find === 'replace'} onClick={() => setFind(f => (f === 'replace' ? '' : 'replace'))}>{ICON.replace} Replace</Btn>
-                  <Btn wide title="Select all (Ctrl+A)" onClick={() => chain().selectAll().run()}>{ICON.select} Select</Btn>
+                <div className="rb-r">
+                  <Btn title="Find (Ctrl+F)" on={find === 'find'} onClick={() => setFind(f => (f === 'find' ? '' : 'find'))}>{ICON.search}</Btn>
+                  <Btn title="Find and replace (Ctrl+H)" on={find === 'replace'} onClick={() => setFind(f => (f === 'replace' ? '' : 'replace'))}>{ICON.replace}</Btn>
+                  <Btn title="Select all (Ctrl+A)" onClick={() => chain().selectAll().run()}>{ICON.select}</Btn>
                 </div>
               </Grp>
             </>}
@@ -551,6 +635,7 @@ export default function LetterEditor({ value, onChange, words, height = 620, sal
         {words && !readOnly && showWords && (
           <aside className="le-words" style={{ maxHeight: height }}>
             <div className="le-words-h">Words</div>
+            {onWordsChange && <button type="button" className="le-newword" onClick={newWord} title="Make a new word that can be used in the letters">+ New word</button>}
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search words" aria-label="Search words" />
             <p>Click a word to put it where the cursor is. It is filled in for each employee.</p>
             <div className="le-chips">
@@ -634,6 +719,8 @@ const LE_CSS = `
 .le-pb { border-top:2px dashed #94a3b8; margin:12px 0; text-align:center; height:0; position:relative; } .le-pb span { position:relative; top:-10px; background:#fff; padding:0 10px; font-size:9pt; color:#64748b; font-family:Inter,sans-serif; }
 .le-salary { margin:8px 0; } .le-salary-tag { font:11px Inter,sans-serif; color:#2563eb; margin-bottom:4px; } .le-salary table { border-collapse:collapse; width:100%; } .le-salary td, .le-salary th { border:1px solid #94a3b8; padding:5px 8px; text-align:left; font-size:10.5pt; } .le-salary th { background:#f1f5f9; } .le-salary.ProseMirror-selectednode { outline:2px solid #2563eb; }
 .le-sig { border:1px dashed #94a3b8; border-radius:6px; padding:12px; font-size:9pt; color:#64748b; margin:6px 0; width:200px; font-family:Inter,sans-serif; }
+.le-newword { border:1px dashed #94a3b8; background:#fff; border-radius:8px; padding:5px 8px; font-size:.76rem; font-weight:700; color:var(--brand,#6f4e37); cursor:pointer; font-family:inherit; } .le-newword:hover { background:#f8f3ed; border-color:var(--brand,#6f4e37); }
+.le-filled { background:#dcfce7; border-radius:3px; }
 .le-word { background:#fef3c7; color:#92400e; border-radius:3px; }
 .le-words { width:210px; flex:0 0 210px; border-left:1px solid #eadfd5; padding:10px; background:#fff; display:flex; flex-direction:column; gap:6px; max-height:100%; overflow:auto; }
 .le-words-h { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#94a3b8; }
@@ -641,5 +728,18 @@ const LE_CSS = `
 .le-words p { font-size:.72rem; color:#64748b; margin:0; line-height:1.4; }
 .le-chips { display:flex; flex-wrap:wrap; gap:4px; } .le-chips button { border:1px solid #e2d6c9; background:#faf6f2; color:#6f4e37; border-radius:6px; font-size:.72rem; padding:3px 7px; cursor:pointer; font-family:inherit; } .le-chips button:hover { background:#efe6dd; }
 .le-none2 { font-size:.74rem; color:#94a3b8; }
+/* a compact ribbon: the same buttons in less height */
+.rb-tabs { padding:3px 8px 0; } .rb-tab { padding:4px 12px; font-size:.78rem; }
+.rb-panel { padding:2px 4px 1px; min-height:0; align-items:flex-start; }
+.rb-g { padding:0 6px; } .rb-gb { gap:3px; } .rb-gl { font-size:.6rem; padding-top:1px; }
+.rb .le-b { min-width:24px; height:24px; padding:0 5px; font-size:.76rem; } .rb .le-b svg { width:14px; height:14px; }
+.rb .le-b.wide { font-size:.72rem; gap:4px; }
+.rb .le-sel { height:24px; font-size:.74rem; padding:0 4px; }
+.rb-col { gap:1px; } .rb-r { gap:1px; }
+.rb-big { height:44px; width:40px; font-size:.64rem; gap:1px; padding:2px; } .rb-big svg { width:18px; height:18px; }
+.rb-styles { gap:3px; align-items:center; } .rb-st { min-width:50px; height:26px; padding:0 6px; border-radius:3px; font-size:8.5pt !important; line-height:1; }
+.rb-st-1 { font-weight:800; } .rb-st-2 { font-weight:700; } .rb-st-3 { font-weight:600; }
+.rb-find { padding:4px 10px; } .rb-find input, .rb-find button { height:24px; font-size:.74rem; }
+.le-status { padding:2px 12px; font-size:.7rem; }
 @media (max-width: 900px) { .le-body { flex-direction:column; } .le-words { width:auto; flex:none; border-left:none; border-top:1px solid #eadfd5; } .le-paper { padding:28px 18px; } }
 `;

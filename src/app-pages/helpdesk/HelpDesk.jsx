@@ -9,9 +9,11 @@ const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token')
 const when = (v) => { try { return new Date(v).toLocaleString(appLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch { return v; } };
 const STATUS_COLOR = { Open: ['var(--brand-soft)', 'var(--brand-dark)'], 'In Progress': ['#fffbeb', '#b45309'], Resolved: ['#f0fdf4', '#15803d'], Closed: ['#f1f5f9', '#475569'] };
 
+// Resolved is shown as Done: HR has answered
+const LABEL = { Resolved: 'Done' };
 const Badge = ({ s }) => {
   const c = STATUS_COLOR[s] || STATUS_COLOR.Closed;
-  return <span style={{ background: c[0], color: c[1], padding: '2px 10px', borderRadius: 20, fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap' }}>{s}</span>;
+  return <span style={{ background: c[0], color: c[1], padding: '2px 10px', borderRadius: 20, fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap' }}>{LABEL[s] || s}</span>;
 };
 
 // Help Desk. An employee asks HR a question and follows the answers; HR sees every question, answers it and changes its status.
@@ -23,6 +25,9 @@ export default function HelpDesk() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [status, setStatus] = useState('active');
+  // HR sees the questions employee by employee (pick one to see their tickets), or all tickets together
+  const [view, setView] = useState(sessionStorage.getItem('role') !== 'USER' ? 'employee' : 'all');
+  const [emp, setEmp] = useState(null);
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState(null);
   const [form, setForm] = useState(null);          // the "new question" form
@@ -32,14 +37,16 @@ export default function HelpDesk() {
   const load = useCallback((p = page, o = {}, quiet = false) => {
     if (!quiet) setLoading(true);
     setError('');
-    const q = { status, search, perPage: pageSize, ...o };
+    const q = { status, search, perPage: pageSize, view, emp, ...o };
     const params = new URLSearchParams({ page: p, per_page: q.perPage });
     if (q.status) params.set('status', q.status);
     if (q.search) params.set('search', q.search);
+    if (isHr && q.view === 'employee' && !q.emp) params.set('by', 'employee');
+    if (isHr && q.emp) params.set('employee_id', q.emp.id);
     fetch(`${API}/helpdesk?${params}`, { headers: auth() }).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.detail || 'Could not load'); return d; })
       .then(d => { setList(d); setPage(d.page || 1); })
       .catch(e => setError(e.message)).finally(() => setLoading(false));
-  }, [page, status, search, pageSize]);
+  }, [page, status, search, pageSize, view, emp]);
 
   useEffect(() => { load(1); }, []);
   useEffect(() => {
@@ -50,6 +57,9 @@ export default function HelpDesk() {
   useLiveRefresh(() => { if (!openId && !form) load(page, {}, true); });
 
   const setFilter = (s) => { setStatus(s); load(1, { status: s }); };
+  const changeView = (v) => { setView(v); setEmp(null); load(1, { view: v, emp: null }); };
+  const pickEmp = (g) => { const e = { id: g.employee_id, name: g.full_name, code: g.emp_code }; setEmp(e); load(1, { emp: e }); };
+  const byEmployee = isHr && view === 'employee' && !emp;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -126,8 +136,17 @@ export default function HelpDesk() {
         </form>
       )}
 
+      {isHr && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>View</span>
+          {[['employee', 'Employee wise'], ['all', 'All tickets']].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => changeView(k)} style={{ border: '1px solid ' + (view === k ? 'var(--brand)' : '#e2e8f0'), background: view === k ? 'var(--brand-soft)' : '#fff', color: view === k ? 'var(--brand-dark)' : '#475569', padding: '5px 14px', borderRadius: 20, fontSize: '.8rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>{l}</button>
+          ))}
+          {emp && <span style={{ marginLeft: 8, fontSize: '.85rem' }}>Tickets of <b>{emp.name}</b> <span style={{ color: '#94a3b8' }}>({emp.code})</span> <button type="button" onClick={() => { setEmp(null); load(1, { emp: null }); }} style={{ marginLeft: 8, border: '1px solid #e2e8f0', background: '#fff', borderRadius: 8, padding: '3px 10px', cursor: 'pointer', fontFamily: 'inherit', fontSize: '.78rem' }}>&larr; All employees</button></span>}
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
-        {chip('active', 'Active')}{chip('Resolved', 'Resolved')}{chip('Closed', 'Closed')}{chip('', 'All')}
+        {chip('active', 'Waiting for HR')}{chip('Resolved', 'Done')}{chip('Closed', 'Closed')}{chip('', 'All')}
         {isHr && <input className="hd-input" style={{ flex: '1 1 220px', maxWidth: 340 }} placeholder="Search by ticket, subject or employee..." value={search} onChange={e => setSearch(e.target.value)} />}
         {isHr && <label style={{ marginLeft: 'auto', fontSize: '.78rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={!!list.mail_on} onChange={toggleMail} /> Email alerts</label>}
       </div>
@@ -136,6 +155,28 @@ export default function HelpDesk() {
 
       <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
+          {byEmployee ? (
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
+              <th style={{ padding: '9px 12px' }}>#</th><th style={{ padding: '9px 12px' }}>Employee</th><th style={{ padding: '9px 12px' }}>Employee ID</th>
+              <th style={{ padding: '9px 12px' }}>Tickets</th><th style={{ padding: '9px 12px' }}>Waiting</th><th style={{ padding: '9px 12px' }}>Last activity</th>
+            </tr></thead>
+            <tbody>
+              {loading ? <tr><td colSpan={6} style={{ textAlign: 'center', padding: 26, color: '#94a3b8' }}>Loading...</td></tr>
+                : (list.groups || []).length === 0 ? <tr><td colSpan={6} style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>No employee has asked anything here.</td></tr>
+                : (list.groups || []).map((g, i) => (
+                  <tr key={g.employee_id} className="hd-row" onClick={() => pickEmp(g)} style={{ borderTop: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: '9px 12px', color: '#94a3b8' }}>{(page - 1) * pageSize + i + 1}</td>
+                    <td style={{ padding: '9px 12px', fontWeight: 600 }}>{g.full_name}</td>
+                    <td style={{ padding: '9px 12px' }}>{g.emp_code}</td>
+                    <td style={{ padding: '9px 12px' }}>{g.total}</td>
+                    <td style={{ padding: '9px 12px' }}>{g.active > 0 ? <span style={{ background: '#fffbeb', color: '#b45309', padding: '2px 10px', borderRadius: 20, fontSize: 11.5, fontWeight: 700 }}>{g.active} open</span> : <span style={{ color: '#94a3b8' }}>-</span>}</td>
+                    <td style={{ padding: '9px 12px', color: '#64748b', whiteSpace: 'nowrap' }}>{when(g.last_at)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+          ) : (
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
               <th style={{ padding: '9px 12px' }}>Ticket</th>
@@ -160,9 +201,10 @@ export default function HelpDesk() {
                 ))}
             </tbody>
           </table>
+          )}
         </div>
         <div style={{ padding: '0 14px 12px' }}>
-          <Pagination page={page} totalItems={list.total} pageSize={pageSize} itemLabel="tickets" onPageChange={p => load(p)} onPageSizeChange={n => { setPageSize(n); load(1, { perPage: n }); }} />
+          <Pagination page={page} totalItems={list.total} pageSize={pageSize} itemLabel={byEmployee ? 'employees' : 'tickets'} onPageChange={p => load(p)} onPageSizeChange={n => { setPageSize(n); load(1, { perPage: n }); }} />
         </div>
       </div>
     </div>
@@ -223,7 +265,7 @@ function Thread({ id, isHr, statuses, onBack }) {
           <Badge s={t.status} />
           {isHr && (
             <select className="hd-input" style={{ width: 'auto' }} value={t.status} onChange={e => change({ status: e.target.value })}>
-              {(statuses.length ? statuses : ['Open', 'In Progress', 'Resolved', 'Closed']).map(s => <option key={s} value={s}>{s}</option>)}
+              {(statuses.length ? statuses : ['Open', 'In Progress', 'Resolved', 'Closed']).map(s => <option key={s} value={s}>{LABEL[s] || s}</option>)}
             </select>
           )}
           {isHr && <button className="btn-premium" onClick={() => change({ assign: !t.assigned_to })}>{t.assigned_to ? `Taken by ${String(t.assigned_to).split('@')[0]} (release)` : 'Take this ticket'}</button>}

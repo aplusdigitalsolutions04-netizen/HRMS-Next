@@ -21,7 +21,10 @@ async function POST_handler(req: NextRequest) {
     const text = fillLetter(t?.body || '', built.vars);
     // placeholders that could not be filled (a date that was not given, no salary structure) are listed, so HR can fill them
     const missing = [...new Set([...String(t?.body || '').matchAll(/\{\{\s*([a-z_]+)\s*\}\}/gi)].map(m => m[1].toLowerCase()).filter(k => !built.vars[k]))];
-    return jsonSuccess({ text, missing });
+    // the values that went into the letter (shown marked on the screen while the letter is read and changed; they are not marked in the letter itself)
+    const usedKeys = [...new Set([...String(t?.body || '').matchAll(/\{\{\s*([a-z_]+)\s*\}\}/gi)].map(m => m[1].toLowerCase()))].filter(k => k !== 'compensation_table');
+    const filled = [...new Set(usedKeys.map(k => String(built.vars[k] || '').trim()).filter(v => v.length >= 2 && v.length <= 160 && !v.includes('|')))];
+    return jsonSuccess({ text, missing, filled });
   } catch (e: any) { return jsonError(e, 500); }
 }
 

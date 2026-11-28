@@ -5,6 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, hasAnyPermission } from '@/lib/uti
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { employeeCodesWithout } from '@/lib/status-master';
+import { monthFigures, emptyFigures } from '@/lib/attendance-month';
 
 async function GET_handler(req: NextRequest) {
   try {
@@ -59,7 +60,19 @@ async function GET_handler(req: NextRequest) {
     const availableMonths = await query<RowDataPacket[]>('SELECT DISTINCT MONTH(attendance_from_date) as month FROM attendance_summary ORDER BY month');
     const availableYears = await query<RowDataPacket[]>('SELECT DISTINCT YEAR(attendance_from_date) as year FROM attendance_summary ORDER BY year DESC');
     
+    // the month in numbers (total days, working days, absent, WFH, leave, expected hours), when one month of one year is picked
+    let monthInfo: any = null;
+    if (selectedMonth && selectedYear) {
+      const f = await monthFigures(selectedMonth, selectedYear);
+      monthInfo = { total_days: f.total_days, working_days: f.working_days, daily_hours: f.daily, expected_hours: f.expected_hours };
+      summary = summary.map((r: any) => {
+        const x = f.byCode.get(r.employee_code) || emptyFigures(f.total_days, f.working_days, f.expected_hours);
+        return { ...r, m_total_days: x.total_days, m_working_days: x.working_days, m_present: x.present, m_absent: x.absent, m_wfh: x.wfh, m_leave: x.leave, m_expected_hours: x.expected_hours, m_worked_hours: x.worked_hours };
+      });
+    }
+
     return jsonSuccess({
+      month_info: monthInfo,
       summary,
       availableMonths: availableMonths.map(r => r.month),
       availableYears: availableYears.map(r => r.year),

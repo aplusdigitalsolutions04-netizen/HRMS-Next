@@ -73,6 +73,7 @@ const AssetTypes = dynamic(() => import('@/app-pages/assets/AssetTypes'), { ssr:
 const LeaveTypes = dynamic(() => import('@/app-pages/leave/LeaveTypes'), { ssr: false });
 const RequestTypes = dynamic(() => import('@/app-pages/settings/RequestTypes'), { ssr: false });
 const TemplateCategories = dynamic(() => import('@/app-pages/settings/TemplateCategories'), { ssr: false });
+const InternshipDurations = dynamic(() => import('@/app-pages/settings/InternshipDurations'), { ssr: false });
 const Assets = dynamic(() => import('@/app-pages/assets/Assets'), { ssr: false });
 const Reports = dynamic(() => import('@/app-pages/reports/Reports'), { ssr: false });
 const AttendanceCorrections = dynamic(() => import('@/app-pages/attendance/AttendanceCorrections'), { ssr: false });
@@ -94,7 +95,16 @@ const ReportingStructure = dynamic(() => import('@/app-pages/organization/Report
 function MainLayout() {
   // The sidebar is a slim rail that opens while the pointer is on it; the pin button keeps it open (remembered on this computer).
   // the sidebar is always the slim rail and opens while the mouse is on it (there is no pin button any more)
-  const sidebarCollapsed = true;
+  // the slim rail by default; My Preferences can keep it open (kept on this computer so the first paint is right, and read from the saved preferences)
+  const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem('sidebar_open') === '1'; } catch { return false; } });
+  useEffect(() => {
+    const read = () => { try { setSidebarOpen(localStorage.getItem('sidebar_open') === '1'); } catch { /* keep as it is */ } };
+    window.addEventListener('sidebar-pref', read);
+    const tok = sessionStorage.getItem('token');
+    if (tok) fetch('/api/preferences', { headers: { Authorization: 'Bearer ' + tok } }).then(r => r.json()).then(d => { if (d && d.prefs && typeof d.prefs.sidebar_open === 'boolean') { try { localStorage.setItem('sidebar_open', d.prefs.sidebar_open ? '1' : '0'); } catch { /* ok */ } setSidebarOpen(d.prefs.sidebar_open); } }).catch(() => {});
+    return () => window.removeEventListener('sidebar-pref', read);
+  }, []);
+  const sidebarCollapsed = !sidebarOpen;
   const [peek, setPeek] = useState(false);
   const peekTimer = useRef<any>(null);
   const setPeekSoon = (on: boolean) => { clearTimeout(peekTimer.current); peekTimer.current = setTimeout(() => setPeek(on), on ? 90 : 220); };
@@ -205,6 +215,7 @@ function MainLayout() {
                   <Route path="/masters/leave-types" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><LeaveTypes /></PrivateRoute>} />
                   <Route path="/masters/request-types" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><RequestTypes /></PrivateRoute>} />
                   <Route path="/masters/template-categories" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><TemplateCategories /></PrivateRoute>} />
+                  <Route path="/masters/internship-durations" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><InternshipDurations /></PrivateRoute>} />
                   <Route path="/assets" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><Assets /></PrivateRoute>} />
                   <Route path="/reports" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><Reports /></PrivateRoute>} />
                   <Route path="/attendance/corrections" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><AttendanceCorrections /></PrivateRoute>} />

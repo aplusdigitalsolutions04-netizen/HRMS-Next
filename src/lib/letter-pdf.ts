@@ -48,7 +48,7 @@ const colorOf = (v: any, dflt: string) => {
   const m = /^rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/i.exec(s);
   return m ? '#' + [m[1], m[2], m[3]].map(x => Math.min(255, +x).toString(16).padStart(2, '0')).join('') : dflt;
 };
-const latin = (v: any) => String(v ?? '').replace(/₹/g, 'Rs. ').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[•]/g, '*').replace(/[^\x09\x0a\x20-\x7e\xa0-\xff]/g, '');
+const latin = (v: any) => String(v ?? '').replace(/₹/g, 'Rs. ').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[•]/g, '*').replace(/ /g, ' ').replace(/­/g, '').replace(/[^\x09\x0a\x20-\x7e\xa0-\xff]/g, '');
 
 type Ctx = { doc: any; carlito: boolean; left: number; width: number; sigImg: Buffer | null; sigDrawn: boolean; img: (src: string) => any };
 type St = { y: number; paged: boolean; dry: boolean };
@@ -120,10 +120,12 @@ function paragraph(ctx: Ctx, node: DocNode, x0: number, W: number, st: St, o: { 
   const items = inlineItems(ctx, node, { size: dsize, bold: !!o.bold, family: '' });
   const lines = wrap(ctx, items, W, dsize);
   const align = o.align || node.attrs?.textAlign || 'left';
+  const lhAttr = Number(node.attrs?.lineHeight) || 0;                       // set in the editor (Line spacing); 0 = the usual
+  const saAttr = node.attrs?.spaceAfter;                                    // set in the editor (Space under the paragraph), in px
   st.y += o.before || 0;
   const bottom = () => doc.page.height - doc.page.margins.bottom;
   lines.forEach((ln, li) => {
-    const h = lineH(ln.size);
+    const h = lhAttr > 0 ? ln.size * lhAttr : lineH(ln.size);
     if (st.paged && !st.dry && st.y + h > bottom()) { doc.addPage(); st.y = doc.page.margins.top; }
     if (!st.dry) {
       const spaces = ln.items.filter(i => i.space).length;
@@ -143,7 +145,7 @@ function paragraph(ctx: Ctx, node: DocNode, x0: number, W: number, st: St, o: { 
     }
     st.y += h;
   });
-  st.y += o.after ?? AFTER;
+  st.y += saAttr !== undefined && saAttr !== null && saAttr !== '' && !isNaN(Number(saAttr)) ? Number(saAttr) * 0.75 : (o.after ?? AFTER);
 }
 
 const HEAD = { 1: 20, 2: 15, 3: 13, 4: 12, 5: 11, 6: 11 };
@@ -266,8 +268,8 @@ function table(ctx: Ctx, node: DocNode, x0: number, W: number, st: St) {
 }
 
 // ---- the whole document ----
-export function drawDoc(doc: any, root: DocNode, o: { left: number; width: number; sigImg: Buffer | null }) {
-  const carlito = registerFonts(doc);
+export function drawDoc(doc: any, root: DocNode, o: { left: number; width: number; sigImg: Buffer | null; helvetica?: boolean }) {
+  const carlito = o.helvetica ? false : registerFonts(doc);
   const cache = new Map<string, any>();
   const ctx: Ctx = {
     doc, carlito, left: o.left, width: o.width, sigImg: o.sigImg, sigDrawn: false,

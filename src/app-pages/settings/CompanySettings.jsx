@@ -3,7 +3,7 @@ import Swal from 'sweetalert2';
 import { API, auth, SettingsCard, FormField, SaveButton } from './shared';
 
 export default function CompanySettings({ saving, setSaving }) {
-  const [form, setForm] = useState({ company_name: '', company_website: '', company_email: '', company_phone: '', company_address: '' });
+  const [form, setForm] = useState({ company_name: '', company_website: '', company_email: '', company_phone: '', company_address: '', office_address: '', hr_contact_name: '', hr_contact_phone: '' });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -52,6 +52,19 @@ export default function CompanySettings({ saving, setSaving }) {
         </FormField>
         <FormField label="Company Address" fullWidth>
           <textarea className="settings-input" rows={3} value={form.company_address || ''} onChange={e => setForm(f => ({ ...f, company_address: e.target.value }))} />
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>The registered or postal address. Letters use it as {'{{company_address}}'}.</div>
+        </FormField>
+        <FormField label="HR Contact Name">
+          <input className="settings-input" value={form.hr_contact_name || ''} onChange={e => setForm(f => ({ ...f, hr_contact_name: e.target.value }))} placeholder="Who an employee can contact in HR" />
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Filled into the letters as {'{{hr_contact_name}}'}, so it is not typed for each letter.</div>
+        </FormField>
+        <FormField label="HR Contact Phone">
+          <input className="settings-input" value={form.hr_contact_phone || ''} onChange={e => setForm(f => ({ ...f, hr_contact_phone: e.target.value }))} />
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Filled into the letters as {'{{hr_contact_phone}}'}.</div>
+        </FormField>
+        <FormField label="Office Address" fullWidth>
+          <textarea className="settings-input" rows={3} value={form.office_address || ''} onChange={e => setForm(f => ({ ...f, office_address: e.target.value }))} placeholder="Where the employees work, if it is different from the company address" />
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Letters use it as {'{{office_address}}'}. Add your own words for letters under Letters &gt; Letter words, or from the text of a letter.</div>
         </FormField>
       </div>
       <div className="settings-actions"><SaveButton onClick={save} saving={saving} /></div>

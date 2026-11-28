@@ -45,6 +45,7 @@ export const ROUTE_ROLES: Record<string, string[]> = {
   '/letters/made': ADMIN_HR_STAFF,
   '/letters/texts': ADMIN_HR_STAFF,
   '/letters/words': ADMIN_HR_STAFF,
+  '/masters/internship-durations': ADMIN_HR_STAFF,
   '/letters/letterhead': ADMIN_HR_STAFF,
   '/exits': ADMIN_HR_STAFF,
   '/payroll/statutory': ADMIN_HR_STAFF,

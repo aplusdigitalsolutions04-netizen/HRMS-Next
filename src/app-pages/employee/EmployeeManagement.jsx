@@ -1,6 +1,7 @@
 import React, { useState, useEffect, Suspense, lazy, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
+import { confirmMail } from '../shared/mailPreview';
 import { employeeManagementStyles } from './employee-management/styles';
 import { AnimatedValue, initials, statusBadge, canDeleteEmployee, formatDT } from './employee-management/helpers';
 import useStatusMaster from '../shared/useStatusMaster';
@@ -221,8 +222,15 @@ const EmployeeManagement = () => {
       showCancelButton: true,
       confirmButtonText: 'Send reminder',
       confirmButtonColor: 'var(--brand-dark)',
-    }).then(result => {
+    }).then(async result => {
       if (!result.isConfirmed) return;
+      // the reminder is shown first, as it will be received
+      try {
+        const pv = await fetch(`${API}/employee/invite-reminder/${emp.id}`, { headers: auth() });
+        const pd = await pv.json();
+        if (!pv.ok) throw new Error(pd.detail || 'Could not prepare the reminder');
+        if (!(await confirmMail({ to: pd.to, subject: pd.subject, html: pd.html, ok: 'Send the reminder' }))) return;
+      } catch (err) { Swal.fire({ icon: 'error', title: 'Not sent', text: err.message }); return; }
       fetch(`${API}/employee/invite-reminder/${emp.id}`, { method: 'POST', headers: auth() })
         .then(async r => {
           const data = await r.json();

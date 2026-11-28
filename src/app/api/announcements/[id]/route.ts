@@ -15,7 +15,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const c: any = cleanAnnouncement(await req.json().catch(() => ({})));
     if (c.error) return jsonError(c.error, 422);
-    const r: any = await execute('UPDATE announcements SET title=?, body=?, is_pinned=?, starts_on=?, expires_on=? WHERE id=?', [c.title, c.body, c.pinned, c.starts, c.expires, parseInt(id) || 0]);
+    const r: any = await execute('UPDATE announcements SET title=?, body=?, is_pinned=?, starts_on=?, expires_on=?, audience=? WHERE id=?', [c.title, c.body, c.pinned, c.starts, c.expires, c.audience, parseInt(id) || 0]);
     if (!r.affectedRows) return jsonError('Announcement not found', 404);
     return jsonSuccess({ message: 'Announcement updated.' });
   } catch (e: any) { return jsonError(e, 500); }

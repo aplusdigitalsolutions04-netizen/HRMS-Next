@@ -25,7 +25,7 @@ export function snapshotOf(row: any) {
 
 // What the employee earns in a month before deductions: Basic + HRA + Conveyance + Food Vouchers + custom earnings.
 export function monthlyTotal(snap: any): number {
-  const extras = (snap?.extra_components || []).filter((x: any) => x.type !== 'deduction').reduce((t: number, x: any) => t + n(x.amount), 0);
+  const extras = (snap?.extra_components || []).filter((x: any) => x.type !== 'deduction' && x.type !== 'adjustment').reduce((t: number, x: any) => t + n(x.amount), 0);
   return Math.round((n(snap?.basic_pay) + n(snap?.hra) + n(snap?.conveyance_allowance) + n(snap?.food_vouchers) + extras) * 100) / 100;
 }
 

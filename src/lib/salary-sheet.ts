@@ -77,7 +77,7 @@ export interface SalarySheetRow {
   hra: number;
   conveyance_allowance: number;
   food_vouchers: number;
-  extra_components: { key: string; label: string; amount: number; type: 'earning' | 'deduction' }[]; // custom split columns (earnings prorated, deductions as saved)
+  extra_components: { key: string; label: string; amount: number; type: 'earning' | 'deduction' | 'adjustment' }[]; // custom split columns (earnings prorated; deductions and other additions as saved)
   custom_deductions: number;
   insurance: number;
   other_deductions: number;
@@ -201,6 +201,8 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
     const allExtras = parseExtraComponents(e.extra_components);
     const extras = allExtras.filter(x => x.type === 'earning');            // part of the salary
     const extraDeds = allExtras.filter(x => x.type === 'deduction');       // taken off, never prorated
+    const extraAdjs = allExtras.filter(x => x.type === 'adjustment');      // added on top like an incentive, never prorated
+    const customAdjustments = r2(extraAdjs.reduce((t, x) => t + x.amount, 0));
     const customDeductions = r2(extraDeds.reduce((t, x) => t + x.amount, 0));
     const salary = n(e.basic_pay) + n(e.hra) + n(e.conveyance_allowance) + n(e.food_vouchers) + extras.reduce((t, x) => t + x.amount, 0);
     const perDay = monthDays > 0 ? salary / monthDays : 0;
@@ -226,7 +228,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
     const otherDed = n(e.other_deductions);
     const stat = computeStatutory(statRules, { basicPaid: basic, grossPaid: netPayable, fullGross: salary, off: String(e.statutory_off || '').split(',').map(x => x.trim()).filter(Boolean) });
     const totalDed = r2(insurance + otherDed + customDeductions + stat.employee);
-    const totalAdj = r2(variablePay + incentive + elPay + ewPay);
+    const totalAdj = r2(variablePay + incentive + elPay + ewPay + customAdjustments);
 
     const code = String(e.emp_code);
     const period = Number(e.el_months) >= 1 ? Number(e.el_months) : elInterval;
@@ -237,7 +239,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
       emp_code: String(e.emp_code), full_name: e.full_name || '', designation: e.designation || '',
       month_days: monthDays, paid_days: paid, unpaid_days: unpaid, has_attendance: hasAtt,
       salary: r2(salary), per_day_salary: r2(perDay), net_payable: netPayable,
-      basic_pay: basic, hra, conveyance_allowance: conv, food_vouchers: food, extra_components: [...extraPaid, ...extraDeds.map(x => ({ key: x.key, label: x.label, amount: r2(x.amount), type: 'deduction' as const }))], custom_deductions: customDeductions,
+      basic_pay: basic, hra, conveyance_allowance: conv, food_vouchers: food, extra_components: [...extraPaid, ...extraDeds.map(x => ({ key: x.key, label: x.label, amount: r2(x.amount), type: 'deduction' as const })), ...extraAdjs.map(x => ({ key: x.key, label: x.label, amount: r2(x.amount), type: 'adjustment' as const }))], custom_deductions: customDeductions,
       insurance, other_deductions: otherDed, statutory: stat.lines, statutory_total: stat.employee, employer_contrib: stat.employer,
       incentive, incentive_overridden: incentiveOverridden,
       variable_pay: variablePay,

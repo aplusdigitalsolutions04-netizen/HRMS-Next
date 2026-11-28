@@ -18,6 +18,10 @@ const UpdateAttendance = () => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(31);
     const [searchParams, setSearchParams] = useSearchParams();
+    const now0 = new Date();
+    const [month, setMonth] = useState(now0.getMonth() + 1);
+    const [year, setYear] = useState(now0.getFullYear());
+    const [figures, setFigures] = useState(null);
     
     const [searchInput, setSearchInput] = useState(searchParams.get('emp_code') || searchParams.get('empCode') || '');
     const [empCode, setEmpCode] = useState('');
@@ -27,18 +31,22 @@ const UpdateAttendance = () => {
     const [loadingMap, setLoadingMap] = useState({});
     const [editedMap, setEditedMap] = useState({});
     const [isFetching, setIsFetching] = useState(false);
+    // what each day was when it was loaded or last saved, so the days changed since can be told (Update all)
+    const [orig, setOrig] = useState({});
+    const [savingAll, setSavingAll] = useState(false);
+    const sigOf = (d) => `${d.inTime || ''}|${d.outTime || ''}|${d.status}`;
 
     useEffect(() => {
         const code = searchParams.get('emp_code') || searchParams.get('empCode');
         if (code) {
             setSearchInput(code);
-            fetchAttendance(code);
+            fetchAttendance(code, month, year);
         }
     }, [searchParams]);
 
-    const fetchAttendance = (code) => {
+    const fetchAttendance = (code, m = month, y = year) => {
         setIsFetching(true);
-        fetch(`/api/attendance/daywise?emp_code=${code}`, {
+        fetch(`/api/attendance/daywise?emp_code=${code}&month=${m}&year=${y}`, {
             headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') }
         })
             .then(res => res.json())
@@ -59,6 +67,8 @@ const UpdateAttendance = () => {
                         status: d.status || 'P'
                     }));
                     setDays(mappedDays);
+                    setFigures(data.figures || null);
+                    setOrig(Object.fromEntries(mappedDays.map(x => [x.id, sigOf(x)])));
                 } else {
                     setDays([]);
                     Swal.fire('Not Found', 'No attendance records found for this employee.', 'info');
@@ -163,6 +173,7 @@ const UpdateAttendance = () => {
                 Swal.fire('Error', res.detail || 'Update failed', 'error');
             } else {
                 setEditedMap(prev => ({ ...prev, [dayData.id]: true }));
+                setOrig(prev => ({ ...prev, [dayData.id]: sigOf(dayData) }));
                 Swal.fire({
                     icon: 'success',
                     title: 'Saved',
@@ -180,6 +191,33 @@ const UpdateAttendance = () => {
         });
     };
 
+    // Update all: every day that was changed is saved, one after the other (the days that cannot be saved are listed)
+    const changedDays = days.filter(d => orig[d.id] !== undefined && orig[d.id] !== sigOf(d));
+    const saveOne = async (d) => {
+        if (behaviorOf(d.status) === 'present' && (!d.inTime || !d.outTime || d.inTime === '--:--' || d.outTime === '--:--')) return 'IN and OUT time are needed for Present';
+        const body = new URLSearchParams();
+        body.append('attendance_id', d.originalId); body.append('in_time', d.inTime); body.append('out_time', d.outTime); body.append('status', d.status);
+        try {
+            const res = await fetch('/api/attendance/update_row', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Authorization': 'Bearer ' + sessionStorage.getItem('token') }, body: body.toString() });
+            const j = await res.json();
+            return j.success ? '' : (j.detail || 'Update failed');
+        } catch { return 'Update failed'; }
+    };
+    const saveAll = async () => {
+        if (!changedDays.length) return;
+        setSavingAll(true);
+        const failed = [];
+        let ok = 0;
+        for (const d of changedDays) {
+            const err = await saveOne(d);
+            if (err) failed.push(`${d.date && !isNaN(d.date) ? d.date.toLocaleDateString('en-GB') : d.dayName}: ${err}`);
+            else { ok++; setEditedMap(prev => ({ ...prev, [d.id]: true })); setOrig(prev => ({ ...prev, [d.id]: sigOf(d) })); }
+        }
+        setSavingAll(false);
+        if (failed.length) Swal.fire({ icon: ok ? 'warning' : 'error', title: ok ? `${ok} saved, ${failed.length} not saved` : 'Nothing was saved', html: failed.slice(0, 12).map(f => `<div style="text-align:left;font-size:13px">${f}</div>`).join('') });
+        else Swal.fire({ icon: 'success', title: `${ok} day${ok === 1 ? '' : 's'} updated`, timer: 1400, showConfirmButton: false });
+    };
+
     const pageDays = paginate(days, page, pageSize);
     useEffect(() => { setPage(1); }, [days.length]);
 
@@ -194,6 +232,9 @@ const UpdateAttendance = () => {
                 .ua-search button:disabled { opacity:.6; }
                 .ua-head { padding:12px 14px; border-bottom:1px solid #eef2f7; }
                 .ua-info { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 14px; border-bottom:1px solid #eef2f7; }
+                .ua-figs { display:flex; flex-wrap:wrap; gap:8px; padding:10px 14px; border-bottom:1px solid #eef2f7; }
+                .ua-fig { background:#f8fafc; border:1px solid #eadfd5; border-radius:9px; padding:6px 12px; display:flex; gap:8px; align-items:baseline; color:#64748b; font-size:.78rem; } .ua-fig b { color:#0f172a; font-size:.95rem; }
+                html[data-theme="dark"] .ua-fig { background:var(--d-surface-2); border-color:var(--d-line); color:var(--d-ink-2); } html[data-theme="dark"] .ua-fig b { color:var(--d-ink); }
                 .ua-chips { display:flex; gap:8px; flex-wrap:wrap; }
                 .ua-chip { background:#f1f5f9; border-radius:7px; padding:5px 10px; font-size:.78rem; color:#475569; }
                 .ua-chip b { color:#0f172a; }
@@ -227,22 +268,45 @@ const UpdateAttendance = () => {
             </div>
 
             <div className="ua-card">
-                <div className="ua-head">
+                <div className="ua-head" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                     <form onSubmit={handleSearch} className="ua-search">
                         <input type="text" placeholder="Enter Employee Code (e.g. EMP-123)" value={searchInput} onChange={e => setSearchInput(e.target.value)} aria-label="Employee code" />
                         <button type="submit" disabled={isFetching}>{isFetching ? 'Searching...' : 'Search'}</button>
                     </form>
+                    <select value={month} onChange={e => { const m = Number(e.target.value); setMonth(m); if (empCode) fetchAttendance(empCode, m, year); }} aria-label="Month" style={{ height: 36, padding: '0 10px', borderRadius: 9, border: '1px solid #e2e8f0', fontSize: 13 }}>
+                        {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
+                    </select>
+                    <select value={year} onChange={e => { const y = Number(e.target.value); setYear(y); if (empCode) fetchAttendance(empCode, month, y); }} aria-label="Year" style={{ height: 36, padding: '0 10px', borderRadius: 9, border: '1px solid #e2e8f0', fontSize: 13 }}>
+                        {[now0.getFullYear() - 2, now0.getFullYear() - 1, now0.getFullYear(), now0.getFullYear() + 1].map(y => <option key={y} value={y}>{y}</option>)}
+                    </select>
                 </div>
 
                 {days.length > 0 && (
                     <>
+                        {figures && (
+                            <div className="ua-figs">
+                                {[['Total days', figures.total_days], ['Working days', figures.working_days], ['Absent', figures.absent], ['Work from home', figures.wfh], ['Leave', figures.leave], [`Hours expected (${figures.working_days} x ${figures.daily_hours})`, figures.expected_hours], ['Hours worked', figures.worked_hours]].map(([l, v]) => (
+                                    <div key={l} className="ua-fig"><span>{l}</span><b>{Number.isInteger(Number(v)) ? v : Number(v).toFixed(1)}</b></div>
+                                ))}
+                            </div>
+                        )}
                         <div className="ua-info">
                             <div className="ua-chips">
                                 <span className="ua-chip"><b>Code:</b> {empCode}</span>
                                 <span className="ua-chip"><b>Name:</b> {employeeName}</span>
                                 <span className="ua-chip"><b>Dept:</b> {department}</span>
                             </div>
-                            <button type="button" className="btn-o" onClick={() => navigate('/attendance/result')}>&larr; Back to Summary</button>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                <button type="button" className="btn-o" onClick={async () => {
+                                    try {
+                                        const res = await fetch(`/api/attendance/result/pdf?month=${month}&year=${year}&emp_code=${empCode}`, { headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') } });
+                                        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'The PDF could not be made');
+                                        const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = `attendance-${empCode}-${year}-${String(month).padStart(2, '0')}.pdf`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+                                    } catch (e) { Swal.fire('No PDF', e.message, 'error'); }
+                                }}>Download PDF</button>
+                                <button type="button" className="btn-p" onClick={saveAll} disabled={savingAll || changedDays.length === 0} title="Saves every day that was changed on this page">{savingAll ? 'Saving...' : `Update all${changedDays.length ? ` (${changedDays.length} changed)` : ''}`}</button>
+                                <button type="button" className="btn-o" onClick={() => navigate('/attendance/result')}>&larr; Back to Summary</button>
+                            </div>
                         </div>
 
                         <div className="ua-wrap">

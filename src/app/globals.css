@@ -264,7 +264,7 @@ h1, h2, h3, h4, h5, h6, .navbar-brand { font-family: 'Outfit', sans-serif; font-
 .header-icon-btn:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); border-color: var(--primary); }
 
 .app-content { margin-top: 60px; flex: 1; padding: 16px 24px 24px 24px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: hidden; }
-.page-container { max-width: 1480px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.page-container { max-width: none; width: 100%; margin: 0; box-sizing: border-box; }
 
 .global-profile-wrap { position: relative; }
 .global-profile-icon {

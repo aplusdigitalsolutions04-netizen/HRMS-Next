@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Swal from 'sweetalert2';
+import { confirmMail } from '../shared/mailPreview';
 import Pagination, { paginate } from '../shared/Pagination';
 import { appLocale } from '@/lib/app-config-client';
 
@@ -79,8 +80,15 @@ const EmployeeCredentials = () => {
       showCancelButton: true,
       confirmButtonText: 'Resend',
       confirmButtonColor: 'var(--brand-dark)',
-    }).then(res => {
+    }).then(async res => {
       if (!res.isConfirmed) return;
+      // the mail is shown first
+      try {
+        const pv = await fetch(`${API}/employee-credentials/${row.id}/resend`, { headers: auth() });
+        const pd = await pv.json();
+        if (!pv.ok) throw new Error(pd.detail || 'Could not prepare the mail');
+        if (!(await confirmMail({ to: pd.to, subject: pd.subject, html: pd.html, ok: 'Send the mail' }))) return;
+      } catch (e) { Swal.fire({ icon: 'error', title: 'Error', text: e.message }); return; }
       setResendingId(row.id);
       fetch(`${API}/employee-credentials/${row.id}/resend`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' } })
         .then(async r => ({ ok: r.ok, data: await r.json() }))
