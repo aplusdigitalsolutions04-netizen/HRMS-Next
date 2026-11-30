@@ -18,7 +18,6 @@ const ChangePasswordTab = lazy(() => import('./employee-dashboard/ChangePassword
 const ProfileTab = lazy(() => import('./employee-dashboard/ProfileTab'));
 const ContactHRTab = lazy(() => import('./employee-dashboard/ContactHRTab'));
 const Preferences = lazy(() => import('../settings/Preferences'));
-const MyMail = lazy(() => import('../mail/MyMail'));
 const HelpDesk = lazy(() => import('../helpdesk/HelpDesk'));
 const Directory = lazy(() => import('../directory/Directory'));
 const MyLetters = lazy(() => import('./employee-dashboard/MyLetters'));
@@ -38,7 +37,6 @@ const menuItems = [
   { key: 'letters', label: 'My Letters', icon: 'file' },
   { key: 'helpdesk', label: 'Help Desk', icon: 'bell' },
   { key: 'directory', label: 'Directory', icon: 'user' },
-  { key: 'mail', label: 'My Mail', icon: 'mail' },
   { key: 'contact-hr', label: 'Contact HR', icon: 'mail' },
   { key: 'notifications', label: 'Notifications', icon: 'bell' },
   { key: 'preferences', label: 'Preferences', icon: 'settings' },
@@ -403,7 +401,6 @@ export default function EmployeeDashboard() {
 
             {activeMenu === 'contact-hr' && <ContactHRTab />}
             {activeMenu === 'preferences' && <Preferences />}
-            {activeMenu === 'mail' && <MyMail />}
             {activeMenu === 'helpdesk' && <HelpDesk />}
             {activeMenu === 'directory' && <Directory />}
             {activeMenu === 'letters' && <MyLetters />}

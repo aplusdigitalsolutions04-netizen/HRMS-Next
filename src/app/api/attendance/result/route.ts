@@ -67,7 +67,7 @@ async function GET_handler(req: NextRequest) {
       monthInfo = { total_days: f.total_days, working_days: f.working_days, daily_hours: f.daily, expected_hours: f.expected_hours };
       summary = summary.map((r: any) => {
         const x = f.byCode.get(r.employee_code) || emptyFigures(f.total_days, f.working_days, f.expected_hours);
-        return { ...r, m_total_days: x.total_days, m_working_days: x.working_days, m_present: x.present, m_absent: x.absent, m_wfh: x.wfh, m_leave: x.leave, m_expected_hours: x.expected_hours, m_worked_hours: x.worked_hours };
+        return { ...r, m_total_days: x.total_days, m_working_days: x.working_days, m_present: x.present, m_absent: x.absent, m_wfh: x.wfh, m_week_off: x.week_off, m_leave: x.leave, m_expected_hours: x.expected_hours, m_worked_hours: x.worked_hours };
       });
     }
 

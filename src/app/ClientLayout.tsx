@@ -109,10 +109,12 @@ function MainLayout() {
   const peekTimer = useRef<any>(null);
   const setPeekSoon = (on: boolean) => { clearTimeout(peekTimer.current); peekTimer.current = setTimeout(() => setPeek(on), on ? 90 : 220); };
   const [mobileNav, setMobileNav] = useState(false);
+  const peekHold = useRef(false); // after a page is picked the rail closes at once and stays closed until the pointer has left it
   const [employeeStatus, setEmployeeStatus] = useState(() => sessionStorage.getItem('employee_status') || '');
   const location = useLocation();
   const pathname = location.pathname;
   useEffect(() => { setMobileNav(false); }, [pathname]); // the phone menu closes when you open a page
+  useEffect(() => { clearTimeout(peekTimer.current); setPeek(false); peekHold.current = true; }, [pathname]); // the slim rail closes when you open a page
 
   const isAuthPage = ['/login', '/register', '/privacy-policy', '/terms-conditions'].includes(pathname);
   const isUserPortal = (() => {
@@ -154,7 +156,7 @@ function MainLayout() {
         </>
       ) : (
         <div className={`app-layout ${sidebarCollapsed ? 'collapsed' : ''} ${sidebarCollapsed && peek ? 'peek' : ''} ${mobileNav ? 'mobile-open' : ''}`}
-             onMouseOver={(e: any) => { if (sidebarCollapsed) { const inside = !!e.target.closest?.('.app-sidebar'); if (inside !== peek) setPeekSoon(inside); } }}
+             onMouseOver={(e: any) => { if (sidebarCollapsed) { const inside = !!e.target.closest?.('.app-sidebar'); if (!inside) peekHold.current = false; else if (peekHold.current) return; if (inside !== peek) setPeekSoon(inside); } }}
              onMouseLeave={() => setPeekSoon(false)}>
           <div className="mobile-backdrop" onClick={() => setMobileNav(false)} />
           <Navigation collapsed={sidebarCollapsed && !peek} pathname={pathname} />

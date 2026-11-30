@@ -185,7 +185,7 @@ export default function EmployeeLeave() {
       setShowModal(false);
       setForm({ leave_type: '', start_date: '', end_date: '', reason: '', file: null, cc: '', bcc: '' });
       fetchData(tab, 1);
-      import('sweetalert2').then(Swal => Swal.default.fire({ icon: 'success', title: wasEdit ? 'Leave Updated!' : 'Leave Submitted!', text: noMail ? 'Your request is submitted and your manager can see it in the app. No email was sent because your email is not connected (My Mail).' : wasEdit ? 'Your changes were sent to the person who is reviewing it.' : 'Your leave request has been sent to your reporting manager.', timer: 2500, showConfirmButton: false }));
+      import('sweetalert2').then(Swal => Swal.default.fire({ icon: 'success', title: wasEdit ? 'Leave Updated!' : 'Leave Submitted!', text: wasEdit ? 'Your changes were sent to the person who is reviewing it.' : 'Your leave request has been submitted. HR is told' + (noMail ? ' in the portal.' : ' in the portal and by mail, and you get a mail that says what you applied for.'), timer: 2500, showConfirmButton: false }));
     } catch (err) {
       setFormErr(err.message);
     } finally {

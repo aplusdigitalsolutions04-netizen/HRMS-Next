@@ -104,6 +104,11 @@ export async function sendEmailDetailed(
   html: string,
   options?: SendEmailOptions
 ): Promise<{ success: boolean; error?: string; rejected?: string[]; savedToSent?: boolean }> {
+  // HRMS_MAIL_DRY_RUN=1: nothing is sent, the mail is only written to the log (used to test the mail flows without sending real mail)
+  if (process.env.HRMS_MAIL_DRY_RUN === '1') {
+    console.log(`[email dry-run] from=${options?.asUser ? (options.asUser.accountId || options.asUser.id) : 'company'} to=${to} subject=${JSON.stringify(subject)}`);
+    return { success: true };
+  }
   try {
     const s = await resolveSmtpConfig(options?.asUser);
     if (!s) {

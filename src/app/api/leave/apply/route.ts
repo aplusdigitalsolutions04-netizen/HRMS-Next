@@ -5,9 +5,8 @@ import { getAuthUser, jsonError, jsonSuccess, createNotification } from '@/lib/u
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { activeLeaveTypes } from '@/lib/masters';
-import { getAccount } from '@/lib/mailbox';
 import { checkLeaveDoc, saveLeaveDoc } from '@/lib/leave-docs';
-import { sendRequestMail, hrRecipients, managerOf, appUrl, realEmail, canSendAs, parseAddressList } from '@/lib/request-mail';
+import { mailRequestApplied, managerOf, appUrl, requestsMailReady, parseAddressList } from '@/lib/request-mail';
 import { initApproval, getStep, ensureManagerHrWorkflow } from '@/lib/approvalEngine';
 
 async function POST_handler(req: NextRequest) {
@@ -40,10 +39,6 @@ async function POST_handler(req: NextRequest) {
     if (ccP.bad) return jsonError(`"${ccP.bad}" in Email CC is not a valid email address`, 422);
     if (bccP.bad) return jsonError(`"${bccP.bad}" in Email BCC is not a valid email address`, 422);
     const ccList = ccP.list.join(','), bccList = bccP.list.join(',');
-    // the connected email the employee chose to send from (their default one if none was chosen)
-    const chosen = body.from_account_id ? await getAccount(user, String(body.from_account_id)) : null;
-    if (body.from_account_id && !chosen) return jsonError('That email is not connected to your account', 422);
-    const sendAs = { id: user.id, type: user.type, accountId: chosen ? String(chosen.id) : undefined };
 
     const emp = await query<RowDataPacket[]>('SELECT id, full_name, emp_code FROM employees WHERE email_id = ?', [user.email || user.id]);
     if (emp.length === 0) return jsonError('Employee not found', 404);
@@ -78,11 +73,6 @@ async function POST_handler(req: NextRequest) {
       // Route to the reporting manager only - HR does not see this yet.
       const manager = await managerOf(emp[0].id);
       if (manager) {
-        sendRequestMail({
-          kind: 'leave', event: 'submitted', to: manager.email_id, subject: mailSubject, replyTo: realEmail(user.email), cc: ccList || undefined, bcc: bccList || undefined,
-          vars: { ...vars, manager_name: manager.full_name, review_link: `${appUrl()}/employee-leave/team` },
-          asUser: sendAs,
-        });
         createNotification(
           `Leave Approval Needed: ${body.leave_type}`,
           `${emp[0].full_name || emp[0].emp_code} applied for ${body.leave_type} (${body.start_date === body.end_date ? body.start_date : body.start_date + ' to ' + body.end_date}) and needs your approval.`,
@@ -93,17 +83,7 @@ async function POST_handler(req: NextRequest) {
         );
       }
     } else {
-      // No manager in the chain (or workflow starts at HR) - mail HR.
-      const hr = await hrRecipients(user.email || '');
-      if (hr.to) {
-        sendRequestMail({
-          kind: 'leave', event: 'submitted', to: hr.to, subject: mailSubject, replyTo: realEmail(user.email),
-          vars: { ...vars, review_link: `${appUrl()}/leave/admin/requests` },
-          cc: ccList || undefined, bcc: [hr.bcc, bccList].filter(Boolean).join(',') || undefined,
-          asUser: sendAs,
-        });
-      }
-
+      // No manager in the chain (or workflow starts at HR): HR sees it in the app.
       createNotification(
         `Leave Request: ${body.leave_type}`,
         `${emp[0].full_name || emp[0].emp_code} applied for ${body.leave_type} (${body.start_date === body.end_date ? body.start_date : body.start_date + ' to ' + body.end_date})`,
@@ -114,7 +94,10 @@ async function POST_handler(req: NextRequest) {
       );
     }
 
-    return jsonSuccess({ success: true, message: 'Leave applied', mail_sent: await canSendAs({ id: user.id, type: user.type }) }, 201);
+    // the mails: HR is told (the address(es) HR set) and the employee gets a mail that says what they applied for; both from the HR mailbox of the requests
+    await mailRequestApplied({ kind: 'leave', employeeEmail: user.email, vars, hrLink: `${appUrl()}/leave/manage` });
+
+    return jsonSuccess({ success: true, message: 'Leave applied', mail_sent: await requestsMailReady() }, 201);
   } catch (e: any) {
     return jsonError(e, 500);
   }

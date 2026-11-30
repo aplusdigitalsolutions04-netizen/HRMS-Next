@@ -103,13 +103,13 @@ function Setup({ account, onDone, onCancel }) {
 }
 
 /* ───────── the connected emails ───────── */
-function Accounts({ accounts, onAdd, onEdit, onDefault, onRemove, onBack }) {
+function Accounts({ accounts, onAdd, onEdit, onDefault, onRemove, onBack, reqId, onUseForRequests }) {
   return (
     <div style={{ ...card, padding: 18, width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 15 }}>Your connected emails</h3>
-          <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#64748b' }}>When you send a leave or WFH request, or compose a mail, you pick which one to send from. The default one is chosen first.</p>
+          <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#64748b' }}>When you compose a mail you pick which one to send from. The default one is chosen first.{onUseForRequests ? ' One of them can be used for the employee requests: every mail about a leave, WFH, missed punch or late coming request (an employee applied, HR approved or rejected) is sent from it.' : ''}</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn-o" onClick={onBack}>&larr; Back</button>
@@ -122,9 +122,13 @@ function Accounts({ accounts, onAdd, onEdit, onDefault, onRemove, onBack }) {
             <div style={{ minWidth: 0 }}>
               <b style={{ color: '#0f172a', fontSize: 14 }}>{a.sender_email}</b>
               {a.is_default && <span style={{ marginLeft: 8, fontSize: 11, background: '#dcfce7', color: '#15803d', padding: '2px 8px', borderRadius: 10, fontWeight: 700 }}>Default</span>}
+              {onUseForRequests && String(reqId) === String(a.id) && <span style={{ marginLeft: 8, fontSize: 11, background: '#dbeafe', color: '#1d4ed8', padding: '2px 8px', borderRadius: 10, fontWeight: 700 }}>Sends the employee requests</span>}
               <div style={{ fontSize: 12, color: '#94a3b8' }}>{a.sender_name || 'No name set'} &middot; {a.smtp_host}</div>
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
+              {onUseForRequests && (String(reqId) === String(a.id)
+                ? <button className="btn-o" style={{ height: 30, padding: '0 11px', fontSize: 12.5 }} onClick={() => onUseForRequests(null)}>Stop using for requests</button>
+                : <button className="btn-o" style={{ height: 30, padding: '0 11px', fontSize: 12.5 }} onClick={() => onUseForRequests(a)}>Use for employee requests</button>)}
               {!a.is_default && <button className="btn-o" style={{ height: 30, padding: '0 11px', fontSize: 12.5 }} onClick={() => onDefault(a)}>Make default</button>}
               <button className="btn-o" style={{ height: 30, padding: '0 11px', fontSize: 12.5 }} onClick={() => onEdit(a)}>Edit</button>
               <button className="btn-o" style={{ height: 30, padding: '0 11px', fontSize: 12.5, color: '#b91c1c' }} onClick={() => onRemove(a)}>Remove</button>
@@ -277,6 +281,22 @@ export default function MyMail() {
   const [view, setView] = useState({ name: 'list' }); // list | read | compose | account
   const searchTimer = useRef();
 
+  // HR: which of the connected emails sends the employee requests (an employee applied, HR approved or rejected)
+  const isStaff = sessionStorage.getItem('role') !== 'USER';
+  const [reqId, setReqId] = useState('');
+  const [reqReady, setReqReady] = useState(true);
+  const loadReq = useCallback(() => {
+    if (!isStaff) return;
+    fetch(`${API}/mail/requests-account`, { headers: auth() }).then(r => r.json()).then(d => { setReqId(d.account ? String(d.account.id) : ''); setReqReady(!!d.ready); }).catch(() => {});
+  }, [isStaff]);
+  const useForRequests = async (a) => {
+    const res = await fetch(`${API}/mail/requests-account`, { method: 'PUT', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ account_id: a ? a.id : '' }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { Swal.fire({ icon: 'error', title: 'Not changed', text: d.detail || 'Could not change it' }); return; }
+    Swal.fire({ icon: 'success', title: a ? `${a.sender_email} now sends the employee requests` : 'No email sends the employee requests', timer: 1700, showConfirmButton: false });
+    loadReq();
+  };
+  useEffect(() => { loadReq(); }, [loadReq]);
   const loadAccount = useCallback(() => {
     fetch(`${API}/mail/account`, { headers: auth() }).then(r => r.json()).then(d => {
       const l = d.accounts || [];
@@ -344,7 +364,7 @@ export default function MyMail() {
   );
   if (view.name === 'accounts') return (
     <div style={{ width: '100%' }}>{head}
-      <Accounts accounts={accounts} onBack={() => setView({ name: 'list' })} onAdd={() => setView({ name: 'setup', editing: null })} onEdit={a => setView({ name: 'setup', editing: a })} onDefault={makeDefault} onRemove={disconnect} />
+      <Accounts accounts={accounts} reqId={reqId} onUseForRequests={isStaff ? useForRequests : null} onBack={() => setView({ name: 'list' })} onAdd={() => setView({ name: 'setup', editing: null })} onEdit={a => setView({ name: 'setup', editing: a })} onDefault={makeDefault} onRemove={disconnect} />
     </div>
   );
   if (view.name === 'setup') return (

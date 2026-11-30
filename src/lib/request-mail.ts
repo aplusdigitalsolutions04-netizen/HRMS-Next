@@ -165,14 +165,23 @@ function defaultMail(kind: string, event: string, v: Record<string, string>, upd
     to_hr: `${what} request approved by manager - ${v.employee_name}`,
     approved: `${what} request approved`,
     rejected: `${what} request rejected`,
+    applied: `${what} request sent to HR`,
+    approved_hr: `${what} request approved - ${v.employee_name}`,
+    rejected_hr: `${what} request rejected - ${v.employee_name}`,
   };
   const heads: Record<string, [string, string]> = {
     submitted: [`${what} request awaiting your approval`, '#0f172a'],
     to_hr: [`${what} request awaiting HR approval`, '#0f172a'],
     approved: [`${what} request approved`, '#16a34a'],
     rejected: [`${what} request rejected`, '#dc2626'],
+    applied: [`${what} request sent`, '#0f172a'],
+    approved_hr: [`${what} request approved`, '#16a34a'],
+    rejected_hr: [`${what} request rejected`, '#dc2626'],
   };
   const intro: Record<string, string> = {
+    applied: `Dear ${esc(v.employee_name)}, you applied for ${esc(what.toLowerCase())}. HR has been told and you will get a mail when it is approved or rejected.`,
+    approved_hr: `You approved the ${esc(what.toLowerCase())} request of ${esc(v.employee_name)}. The employee has been told by mail.`,
+    rejected_hr: `You rejected the ${esc(what.toLowerCase())} request of ${esc(v.employee_name)}. The employee has been told by mail.`,
     submitted: `${esc(v.employee_name)} has sent a ${esc(what.toLowerCase())} request.`,
     to_hr: `The reporting manager${v.manager_name ? ' (' + esc(v.manager_name) + ')' : ''} has approved this request. It now needs HR approval.`,
     approved: `Dear ${esc(v.employee_name)}, your ${esc(what.toLowerCase())} request has been approved.`,
@@ -183,7 +192,7 @@ function defaultMail(kind: string, event: string, v: Record<string, string>, upd
   const rows = (ROWS[kind] || []).filter(([, k]) => v[k] && !(oneDay && k === 'to_date')).map(([l, k]) => [oneDay && k === 'from_date' ? 'Date' : l, k] as [string, string])
     .map(([label, k]) => `<tr><td style="padding:8px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px">${label}</td><td style="padding:8px 12px;border:1px solid #e2e8f0;color:#0f172a;${k === 'reason' ? '' : 'font-weight:600'}">${esc(v[k])}</td></tr>`).join('');
   const remarks = v.remarks ? `<tr><td style="padding:8px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px">${event === 'rejected' ? 'Rejection reason' : 'Note'}</td><td style="padding:8px 12px;border:1px solid #e2e8f0;color:#0f172a">${esc(v.remarks)}</td></tr>` : '';
-  const message = v.message && event === 'submitted'
+  const message = v.message && (event === 'submitted' || event === 'applied')
     ? `<div style="margin:16px 0;padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;color:#334155;font-size:14px;line-height:1.6">${esc(v.message).replace(/\n/g, '<br>')}</div>` : '';
   const button = (event === 'submitted' || event === 'to_hr') && v.review_link
     ? `<p style="margin-top:20px"><a href="${v.review_link}" style="display:inline-block;padding:10px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:600">Review request</a></p>` : '';
@@ -198,7 +207,7 @@ function defaultMail(kind: string, event: string, v: Record<string, string>, upd
 
 export interface RequestMailOptions {
   kind: 'leave' | 'wfh' | 'missed_punch' | 'late_coming';
-  event: 'submitted' | 'to_hr' | 'approved' | 'rejected';
+  event: 'submitted' | 'to_hr' | 'approved' | 'rejected' | 'applied' | 'approved_hr' | 'rejected_hr';
   to: string;
   vars: Record<string, any>;
   cc?: string; bcc?: string;
@@ -217,12 +226,39 @@ export async function canSendAs(asUser?: { id: any; type: string }): Promise<boo
   return r.length > 0;
 }
 
+// ---- the mailbox of the employee requests ----
+// HR connects one email on My Mail and marks it "Use for employee requests". Every request mail (an employee applied, HR approved or
+// rejected) is sent from it, so no employee has to connect a mailbox of their own. The mails to HR go to the addresses HR set in
+// Settings > Communication (the HR admins' addresses until set).
+const REQ_ACCOUNT = 'requests_mail_account_id', REQ_TO = 'requests_mail_to';
+async function settingValue(key: string): Promise<string> {
+  const r = await query<RowDataPacket[]>('SELECT setting_value FROM system_settings WHERE setting_key = ?', [key]).catch(() => []);
+  return String(r[0]?.setting_value ?? '').trim();
+}
+export async function setSettingValue(key: string, value: string) {
+  const r = await query<RowDataPacket[]>('SELECT id FROM system_settings WHERE setting_key = ?', [key]);
+  if (r.length > 0) await execute('UPDATE system_settings SET setting_value = ?, updated_on = NOW() WHERE setting_key = ?', [value, key]);
+  else await execute('INSERT INTO system_settings (setting_key, setting_value, updated_on) VALUES (?,?,NOW())', [key, value]);
+}
+export const REQUESTS_ACCOUNT_KEY = REQ_ACCOUNT;
+export const REQUESTS_TO_KEY = REQ_TO;
+export async function requestsSender(): Promise<{ id: any; type: string; accountId: string } | null> {
+  const id = await settingValue(REQ_ACCOUNT);
+  if (!id) return null;
+  const r = (await query<RowDataPacket[]>('SELECT id, user_id, user_type FROM user_email_accounts WHERE id = ?', [id]).catch(() => []))[0];
+  return r ? { id: r.user_id, type: r.user_type, accountId: String(r.id) } : null;
+}
+export const requestsMailReady = async () => !!(await requestsSender());
+
 export async function sendRequestMail(o: RequestMailOptions): Promise<boolean> {
   try {
     if (!o.to) return false;
-    if (!(await canSendAs(o.asUser))) return false;
+    // the mails of requests go only from the mailbox HR marked for them (My Mail > Use for employee requests). With none marked nothing is sent
+    // (the request is still in the portal): the company mail account and the employees' own mailboxes are never used for it.
+    const asUser = await requestsSender();
+    if (!asUser) return false;
     const company = (await query<RowDataPacket[]>('SELECT company_name FROM company_settings LIMIT 1').catch(() => []))[0]?.company_name || 'HRMS';
-    const vars: Record<string, string> = { ...Object.fromEntries(MAIL_VARIABLES.map(([k]) => [k, ''])), company_name: company, status: o.event === 'approved' ? 'Approved' : o.event === 'rejected' ? 'Rejected' : 'Pending' };
+    const vars: Record<string, string> = { ...Object.fromEntries(MAIL_VARIABLES.map(([k]) => [k, ''])), company_name: company, status: /^approved/.test(o.event) ? 'Approved' : /^rejected/.test(o.event) ? 'Rejected' : 'Pending' };
     for (const [k, val] of Object.entries(o.vars || {})) vars[k] = val === null || val === undefined ? '' : String(val);
     const kindName = (await getMailKinds(false))[o.kind] || MAIL_KINDS[o.kind] || 'Request';
     if (!vars.request_type) vars.request_type = kindName;
@@ -234,7 +270,7 @@ export async function sendRequestMail(o: RequestMailOptions): Promise<boolean> {
     if (tpl && (tpl.body || tpl.subject)) {
       let body = fill(tpl.body || '', vars, true);
       if (!/<[a-z][\s\S]*>/i.test(body)) body = esc(body).replace(/\n/g, '<br>'); // plain-text template
-      if (vars.message && o.event === 'submitted' && !/\{{1,2}\s*message\s*\}{1,2}/i.test(tpl.body || '')) {
+      if (vars.message && (o.event === 'submitted' || o.event === 'applied') && !/\{{1,2}\s*message\s*\}{1,2}/i.test(tpl.body || '')) {
         body += `<div>${esc(vars.message).replace(/\n/g, '<br>')}</div>`;
       }
       if (vars.review_link && !/\{{1,2}\s*review_link/i.test(tpl.body || '') && (o.event === 'submitted' || o.event === 'to_hr')) {
@@ -249,7 +285,7 @@ export async function sendRequestMail(o: RequestMailOptions): Promise<boolean> {
     if (o.subject && o.event === 'submitted' && !o.updated) subject = o.subject;
     // the people a template always copies (set on the template) are added to the Cc / Bcc of the mail
     const mergedCc = mergeAddresses(o.cc, tpl?.cc_emails, o.to), mergedBcc = mergeAddresses(o.bcc, tpl?.bcc_emails, o.to);
-    return await sendEmail(o.to, subject, html, { cc: mergedCc || undefined, bcc: mergedBcc || undefined, replyTo: o.replyTo || undefined, asUser: o.asUser });
+    return await sendEmail(o.to, subject, html, { cc: mergedCc || undefined, bcc: mergedBcc || undefined, replyTo: o.replyTo || undefined, asUser });
   } catch (e: any) {
     console.error('[request-mail] failed:', e?.message || e);
     return false;
@@ -258,6 +294,9 @@ export async function sendRequestMail(o: RequestMailOptions): Promise<boolean> {
 
 // Who gets the "needs HR" mails: active HR admins, plus the default CC list from SMTP settings.
 export async function hrRecipients(excludeEmail?: string): Promise<{ to: string; bcc: string }> {
+  // the address(es) HR set for the request mails (Settings > Communication); the HR admins' own addresses until set
+  const set = parseAddressList(await settingValue(REQ_TO));
+  if (set.list.length) return { to: set.list.join(','), bcc: '' };
   const hr = await query<RowDataPacket[]>('SELECT DISTINCT email FROM hr_admins WHERE email IS NOT NULL AND is_active = 1');
   const smtp = await query<RowDataPacket[]>('SELECT default_cc_emails, default_bcc_emails FROM smtp_settings LIMIT 1').catch(() => []);
   const split = (s: string) => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -295,4 +334,44 @@ export async function mailApproverOfUpdate(o: {
       createNotification(o.title, o.text, o.category, o.refId, true, null);
     }
   } catch (e: any) { console.error('[request-mail] update notice failed:', e?.message || e); }
+}
+
+
+// ---- the mails of a request, both ways ----
+// An employee applied: HR gets the mail (with the link to the request), and the employee gets a mail saying what they applied for.
+// The employee's address is the one they log in with. Nothing here needs the employee to connect a mailbox.
+// The mail the employee would have written: the request in a few lines, shown under the table of the details.
+async function requestLetter(kind: string, v: Record<string, any>): Promise<string> {
+  const who = String(v.employee_name || '');
+  const emp = v.emp_code ? (await query<RowDataPacket[]>('SELECT designation FROM employees WHERE emp_code = ? LIMIT 1', [v.emp_code]).catch(() => []))[0] : null;
+  const range = v.to_date && v.to_date !== v.from_date ? `from ${v.from_date} to ${v.to_date}` : `on ${v.from_date}`;
+  const ymd = (d: Date) => d.toISOString().slice(0, 10);
+  const days = v.from_date && v.to_date ? Math.round((Date.parse(v.to_date) - Date.parse(v.from_date)) / 86400000) + 1 : 1;
+  const tail = ['', 'Thanking you,', who, [emp?.designation, v.emp_code].filter(Boolean).join(' | '), `Date: ${ymd(new Date())}`];
+  let lines: string[];
+  if (kind === 'leave') lines = ['Dear Sir/Madam,', '', `I would like to request ${v.request_type || 'leave'} ${range}${days > 0 ? ` (total ${v.duration || days} day${Number(v.duration || days) > 1 ? 's' : ''})` : ''}.`, `Reason: ${v.reason || ''}`, '', 'I will hand over my pending work and stay reachable for anything urgent.', 'Kindly approve my leave request.'];
+  else if (kind === 'wfh') lines = ['Dear Sir/Madam,', '', `I would like to request Work From Home ${range} (total ${days} day${days > 1 ? 's' : ''}).`, `Reason: ${v.reason || ''}`, '', 'I will stay available on phone, email and chat during working hours and complete my work as usual.', 'Kindly approve my request.'];
+  else if (kind === 'late_coming') lines = ['Dear Sir/Madam,', '', `I came late on ${v.date}${v.in_time ? ` (arrived at ${v.in_time})` : ''}.`, `Reason: ${v.reason || ''}`, '', 'Kindly consider my request.'];
+  else lines = ['Dear Sir/Madam,', '', `Please correct my attendance for ${v.date}${v.in_time || v.out_time ? ` (in ${v.in_time || '-'}, out ${v.out_time || '-'})` : ''}.`, `Reason: ${v.reason || ''}`, '', 'Kindly approve my request.'];
+  return [...lines, ...tail].join('\n');
+}
+
+export async function mailRequestApplied(o: { kind: RequestMailOptions['kind']; employeeEmail?: string; vars: Record<string, any>; hrLink: string }) {
+  try {
+    if (!o.vars.message) o.vars = { ...o.vars, message: await requestLetter(o.kind, o.vars) };
+    const hr = await hrRecipients();
+    if (hr.to) await sendRequestMail({ kind: o.kind, event: 'submitted', to: hr.to, bcc: hr.bcc || undefined, replyTo: realEmail(o.employeeEmail), vars: { ...o.vars, review_link: o.hrLink } });
+    const emp = realEmail(o.employeeEmail);
+    if (emp) await sendRequestMail({ kind: o.kind, event: 'applied', to: emp, vars: o.vars });
+  } catch (e: any) { console.error('[request-mail] applied mails failed:', e?.message || e); }
+}
+
+// HR approved or rejected: the employee gets the usual mail, and HR gets one that says it was done.
+export async function mailRequestDecision(o: { kind: RequestMailOptions['kind']; event: 'approved' | 'rejected'; employeeEmail?: string; vars: Record<string, any> }) {
+  try {
+    const emp = realEmail(o.employeeEmail);
+    if (emp) await sendRequestMail({ kind: o.kind, event: o.event, to: emp, vars: o.vars });
+    const hr = await hrRecipients();
+    if (hr.to) await sendRequestMail({ kind: o.kind, event: (o.event + '_hr') as any, to: hr.to, bcc: hr.bcc || undefined, vars: o.vars });
+  } catch (e: any) { console.error('[request-mail] decision mails failed:', e?.message || e); }
 }

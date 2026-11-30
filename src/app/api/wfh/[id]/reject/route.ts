@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, createNotification, checkPermission } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
-import { sendRequestMail, ymd } from '@/lib/request-mail';
+import { mailRequestDecision, ymd } from '@/lib/request-mail';
 import { getStep, canActOnStep, recordAction } from '@/lib/approvalEngine';
 import { logAudit } from '@/lib/audit';
 
@@ -54,8 +54,8 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     );
 
     const fd = ymd;
-    sendRequestMail({
-      kind: 'wfh', event: 'rejected', to: lr.email_id, asUser: { id: user.id, type: user.type },
+    await mailRequestDecision({
+      kind: 'wfh', event: 'rejected', employeeEmail: lr.email_id,
       vars: { employee_name: lr.full_name, request_type: 'Work From Home', from_date: fd(lr.start_date), to_date: fd(lr.end_date), reason: lr.reason || '-', remarks: reason },
     });
 

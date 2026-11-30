@@ -129,7 +129,7 @@ export default function WFH() {
       setShowModal(false);
       setForm({ start_date: '', end_date: '', reason: '' });
       fetchData();
-      Swal.fire({ icon: 'success', title: wasEdit ? 'WFH Updated!' : 'WFH Applied!', text: noMail ? 'Your request is submitted and your manager can see it in the app. No email was sent because your email is not connected (My Mail).' : wasEdit ? 'Your changes were sent to the person who is reviewing it.' : 'Your request has been submitted to your manager.', timer: 2500, showConfirmButton: false });
+      Swal.fire({ icon: 'success', title: wasEdit ? 'WFH Updated!' : 'WFH Applied!', text: wasEdit ? 'Your changes were sent to the person who is reviewing it.' : 'Your request has been submitted. HR is told' + (noMail ? ' in the portal.' : ' in the portal and by mail, and you get a mail that says what you applied for.'), timer: 2500, showConfirmButton: false });
     } catch (err) {
       setFormErr(err.message);
     } finally {

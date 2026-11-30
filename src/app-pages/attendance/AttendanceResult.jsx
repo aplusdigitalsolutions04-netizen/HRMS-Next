@@ -97,6 +97,11 @@ const AttendanceResult = () => {
       .then(r => { if (!r.isConfirmed) return; fetch('/api/attendance/verify/' + id, { method: 'POST', headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') } }).then(() => fetchAttendanceData()); });
   };
 
+  const unverifyAttendance = (id) => {
+    Swal.fire({ title: 'Remove the verification?', text: 'The month opens again, so the days can be corrected. Verify it again afterwards.', icon: 'question', showCancelButton: true, confirmButtonText: 'Yes, remove' })
+      .then(r => { if (!r.isConfirmed) return; fetch('/api/attendance/verify/' + id, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') } }).then(() => fetchAttendanceData()); });
+  };
+
   const verifyAll = () => {
     Swal.fire({ title: 'Verify All Attendance?', text: 'Once verified, data will be locked.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Yes, Verify All' })
       .then(r => {
@@ -232,11 +237,12 @@ const AttendanceResult = () => {
                 <th>Employee Name</th>
                 <th>Department</th>
                 <th>Period</th>
-                <th>Performance</th>
                 <th style={{ textAlign: 'center' }}>Present</th>
                 <th style={{ textAlign: 'center' }}>Absent</th>
+                <th style={{ textAlign: 'center' }}>WFH</th>
+                <th style={{ textAlign: 'center' }}>Weekly Off</th>
                 <th style={{ textAlign: 'center' }}>Hours</th>
-                <th style={{ width: 215 }}>Action</th>
+                <th style={{ width: 270 }}>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -250,17 +256,10 @@ const AttendanceResult = () => {
                     <td style={{ whiteSpace: 'nowrap', fontSize: 12, color: '#64748b' }}>
                       {fmtDate(row.attendance_from_date)} — {fmtDate(row.attendance_to_date)}
                     </td>
-                    <td>
-                      <div className="ar-pw">
-                        {[{k:'P',c:'p'},{k:'A',c:'a'},{k:'WO',c:'wo'},{k:'CL',c:'cl'},{k:'SL',c:'sl'},{k:'NH',c:'nh'},{k:'CL/2',c:'cl2'},{k:'UPL',c:'upl'},{k:'WFH',c:'wfh'}].map(({k,c}) => {
-                          const v = extract(row.performance, k);
-                          const col = cols[c] || { bg: '#f1f5f9', color: '#64748b' };
-                          return v > 0 ? <span key={k} className="ar-pt" style={{ background: col.bg, color: col.color }}>{k}:{v}</span> : null;
-                        })}
-                      </div>
-                    </td>
                     <td style={{ textAlign: 'center', fontWeight: 700, color: '#16a34a' }}>{row.total_present_days ?? 0}</td>
                     <td style={{ textAlign: 'center', fontWeight: 700, color: '#dc2626' }}>{row.total_absent_days ?? 0}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#b45309' }}>{row.m_wfh ?? '—'}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#4f46e5' }}>{row.m_week_off ?? '—'}</td>
                     <td style={{ textAlign: 'center', fontFamily: 'monospace', fontWeight: 600, color: 'var(--brand)' }}>{fmtNum(row.total_working_hours)}</td>
                     <td>
                       {(row.is_verified || row.isVerified || row.IsVerified) ? (
@@ -268,6 +267,7 @@ const AttendanceResult = () => {
                           <button style={s.btnDis} disabled>Update</button>
                           <button style={s.btnAct} onClick={() => downloadEmpPdf(row.employee_code || row.emp_code)} title="This employee's month as a PDF">PDF</button>
                           <button style={s.btnVer} disabled>Verified</button>
+                          <button style={s.btnAct} onClick={() => unverifyAttendance((row.summary_ids || '').split(',')[0] || row.id)} title="Take the verification back so the month can be corrected">Undo</button>
                         </div>
                       ) : (
                         <div style={{ display: 'flex', gap: 5 }}>
@@ -280,7 +280,7 @@ const AttendanceResult = () => {
                   </tr>
                 ))
               ) : (
-                <tr className="ar-nr"><td colSpan="10">No attendance records found for the selected period.</td></tr>
+                <tr className="ar-nr"><td colSpan="11">No attendance records found for the selected period.</td></tr>
               )}
             </tbody>
           </table>

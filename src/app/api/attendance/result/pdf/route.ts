@@ -51,7 +51,7 @@ async function GET_handler(req: NextRequest) {
       const L = 36, R = d1.page.width - 36, Wd = R - L, B = d1.page.height - 44;
       d1.fillColor('#0f172a').font('Helvetica-Bold').fontSize(16).text(latin(`Attendance - ${MONTHS[month - 1]} ${year}`), L, 36, { width: Wd });
       d1.fillColor('#334155').font('Helvetica').fontSize(10).text(latin(`${emp.full_name || ''}  (${emp.emp_code})${emp.designation ? '  |  ' + emp.designation : ''}${co.company_name ? '  |  ' + co.company_name : ''}`), L, 58, { width: Wd });
-      const boxes: [string, string][] = [['Total days', String(x0.total_days)], ['Working days', String(x0.working_days)], ['Absent', n1(x0.absent)], ['Work from home', n1(x0.wfh)], ['Leave', n1(x0.leave)], ['Present', n1(x0.present)], ['Hours expected', `${n1(x0.expected_hours)}`], ['Hours worked', n1(x0.worked_hours)]];
+      const boxes: [string, string][] = [['Total days', String(x0.total_days)], ['Working days', String(x0.working_days)], ['Absent', n1(x0.absent)], ['Work from home', n1(x0.wfh)], ['Weekly off', n1(x0.week_off)], ['Leave', n1(x0.leave)], ['Present', n1(x0.present)], ['Hours expected', `${n1(x0.expected_hours)}`], ['Hours worked', n1(x0.worked_hours)]];
       const bw = Wd / 4 - 6;
       boxes.forEach(([k, v], i) => {
         const bx = L + (i % 4) * (bw + 8), by = 84 + Math.floor(i / 4) * 44;
@@ -59,10 +59,10 @@ async function GET_handler(req: NextRequest) {
         d1.fillColor('#64748b').font('Helvetica').fontSize(8).text(k, bx + 8, by + 6, { width: bw - 16, lineBreak: false });
         d1.fillColor('#0f172a').font('Helvetica-Bold').fontSize(14).text(v, bx + 8, by + 18, { width: bw - 16, lineBreak: false });
       });
-      d1.fillColor('#94a3b8').font('Helvetica').fontSize(7.5).text(`Working days = days of the month except the weekly offs; hours expected = working days x ${f.daily} hours a day.`, L, 176, { width: Wd });
+      d1.fillColor('#94a3b8').font('Helvetica').fontSize(7.5).text(`Working days = days of the month except the weekly offs; hours expected = working days x ${f.daily} hours a day.`, L, 220, { width: Wd });
       const cw = [64, 60, 46, 46, 46, 46, Wd - 308];
       const hd = (y0: number) => { d1.rect(L, y0, Wd, 18).fill('#f1f5f9'); let x = L; d1.fillColor('#334155').font('Helvetica-Bold').fontSize(8); ['Date', 'Day', 'In', 'Out', 'Hours', 'Status', 'Remark'].forEach((t, i) => { d1.text(t, x + 4, y0 + 5, { width: cw[i] - 8, lineBreak: false }); x += cw[i]; }); return y0 + 18; };
-      let yy = hd(194);
+      let yy = hd(238);
       for (const r of days) {
         if (yy + 16 > B) { d1.addPage(); yy = hd(36); }
         const t5 = (v: any) => (v ? String(v).slice(0, 5) : '-');
@@ -85,7 +85,7 @@ async function GET_handler(req: NextRequest) {
     const left = 28, right = doc.page.width - 28, width = right - left, bottom = doc.page.height - 36;
     const cols: [string, number, 'left' | 'center'][] = [
       ['#', 26, 'center'], ['Emp code', 58, 'left'], ['Employee', 150, 'left'], ['Department', 100, 'left'], ['Total days', 52, 'center'], ['Working days', 58, 'center'],
-      ['Present', 46, 'center'], ['Absent', 44, 'center'], ['WFH', 38, 'center'], ['Leave', 40, 'center'], ['Expected hrs', 60, 'center'], ['Worked hrs', 60, 'center'],
+      ['Present', 46, 'center'], ['Absent', 44, 'center'], ['WFH', 38, 'center'], ['Weekly off', 46, 'center'], ['Leave', 40, 'center'], ['Expected hrs', 60, 'center'], ['Worked hrs', 60, 'center'],
     ];
     const scale = width / cols.reduce((a, c) => a + c[1], 0);
     const w = cols.map(c => c[1] * scale);
@@ -106,7 +106,7 @@ async function GET_handler(req: NextRequest) {
       if (y + 18 > bottom) { doc.addPage(); y = tableHead(head()); }
       const x0 = f.byCode.get(p.emp_code) || emptyFigures(f.total_days, f.working_days, f.expected_hours);
       if (i % 2 === 1) doc.rect(left, y, width, 18).fill('#fafafa');
-      const cells = [String(i + 1), p.emp_code, latin(p.name), latin(p.department || '-'), String(x0.total_days), String(x0.working_days), n1(x0.present), n1(x0.absent), n1(x0.wfh), n1(x0.leave), n1(x0.expected_hours), n1(x0.worked_hours)];
+      const cells = [String(i + 1), p.emp_code, latin(p.name), latin(p.department || '-'), String(x0.total_days), String(x0.working_days), n1(x0.present), n1(x0.absent), n1(x0.wfh), n1(x0.week_off), n1(x0.leave), n1(x0.expected_hours), n1(x0.worked_hours)];
       let x = left;
       doc.fillColor('#1e293b').font('Helvetica').fontSize(8.5);
       cells.forEach((t, k) => { doc.text(t, x + 4, y + 5, { width: w[k] - 8, align: cols[k][2], lineBreak: false, ellipsis: true }); x += w[k]; });

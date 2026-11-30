@@ -5,7 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission, uuidv4, parsePagi
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { initApproval, getStep, ensureManagerHrWorkflow } from '@/lib/approvalEngine';
-import { sendRequestMail, hrRecipients, managerOf, appUrl, realEmail, canSendAs } from '@/lib/request-mail';
+import { mailRequestApplied, requestsMailReady, managerOf, appUrl } from '@/lib/request-mail';
 
 const HHMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
@@ -114,17 +114,16 @@ async function POST_handler(req: NextRequest) {
       const mgr = await managerOf(String(user.id));
       if (mgr) {
         sentTo = 'your reporting manager';
-        sendRequestMail({ kind, event: 'submitted', to: mgr.email_id, replyTo: realEmail(user.email), vars: { ...vars, manager_name: mgr.full_name, review_link: `${appUrl()}/` }, asUser: { id: user.id, type: user.type } });
         createNotification(title, text + ' It needs your approval.', 'regularization', id, false, String(mgr.id));
       }
     }
     if (sentTo === 'HR') {
-      const hr = await hrRecipients(user.email || '');
-      if (hr.to) sendRequestMail({ kind, event: 'submitted', to: hr.to, bcc: hr.bcc || undefined, vars: { ...vars, review_link: `${appUrl()}/attendance/corrections` }, asUser: { id: user.id, type: user.type } });
       createNotification(title, text, 'regularization_request', id, true, null);
     }
-    const mailSent = await canSendAs({ id: user.id, type: user.type });
-    return jsonSuccess({ id, message: `Request sent to ${sentTo}.` + (mailSent ? '' : ' No email was sent because your email is not connected (My Mail).'), mail_sent: mailSent }, 201);
+    // the mails: HR is told and the employee gets a mail that says what they applied for (from the HR mailbox of the requests)
+    await mailRequestApplied({ kind, employeeEmail: user.email, vars, hrLink: `${appUrl()}/attendance/corrections` });
+    const mailSent = await requestsMailReady();
+    return jsonSuccess({ id, message: `Request sent to ${sentTo}.`, mail_sent: mailSent }, 201);
   } catch (e: any) { return jsonError(e, 500); }
 }
 

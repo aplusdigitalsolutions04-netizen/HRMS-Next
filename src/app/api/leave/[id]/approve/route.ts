@@ -5,7 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, createNotification, checkPermissio
 import { query, execute } from '@/lib/db';
 import { getConfig } from '@/lib/app-config';
 import { RowDataPacket } from 'mysql2';
-import { sendRequestMail, hrRecipients, managerOf, appUrl, ymd } from '@/lib/request-mail';
+import { sendRequestMail, mailRequestDecision, hrRecipients, managerOf, appUrl, ymd } from '@/lib/request-mail';
 import { getStep, getMaxStep, canActOnStep, recordAction } from '@/lib/approvalEngine';
 import { logAudit } from '@/lib/audit';
 import { markLeaveDays } from '@/lib/leave-attendance';
@@ -111,7 +111,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
       String(lr.employee_id)
     );
 
-    sendRequestMail({ kind: 'leave', event: 'approved', to: lr.email_id, vars: mailVars(lr, mgr, note), asUser: { id: user.id, type: user.type } });
+    await mailRequestDecision({ kind: 'leave', event: 'approved', employeeEmail: lr.email_id, vars: mailVars(lr, mgr, note) });
 
     await logAudit({
       action: 'leave_fully_approved',

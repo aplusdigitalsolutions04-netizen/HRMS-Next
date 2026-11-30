@@ -4,6 +4,7 @@ import { getAuthUser, requireRole, calcHours } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { auditFrom } from '@/lib/audit';
+import { recalcAttendanceSummary } from '@/lib/attendance-summary';
 
 async function POST_handler(req: NextRequest) {
   try {
@@ -32,14 +33,22 @@ async function POST_handler(req: NextRequest) {
     const rows = await query<RowDataPacket[]>("SELECT id, emp_code, DATE_FORMAT(attendance_date, '%Y-%m-%d') AS d, in_time, out_time, status FROM attendance WHERE id = ?", [attendanceId]);
     if (rows.length === 0) return NextResponse.json({ success: false, detail: 'Attendance record not found' }, { status: 404 });
 
+    // a verified month is locked until its verification is taken back
+    const [vy, vm] = String(rows[0].d).split('-').map(Number);
+    const locked = await query<RowDataPacket[]>('SELECT id FROM attendance_summary WHERE employee_code=? AND MONTH(attendance_from_date)=? AND YEAR(attendance_from_date)=? AND is_verified=1 LIMIT 1', [rows[0].emp_code, vm, vy]);
+    if (locked.length > 0) return NextResponse.json({ success: false, detail: 'This month is verified. Remove the verification on the Attendance Summary page to change it.' }, { status: 409 });
+
     const inTime = body.in_time && body.in_time !== '--:--' ? body.in_time : null;
     const outTime = body.out_time && body.out_time !== '--:--' ? body.out_time : null;
     const workingHours = parseFloat(calcHours(inTime || undefined, outTime || undefined)) || 0;
 
     await execute(
-      'UPDATE attendance SET in_time=?, out_time=?, working_hours=?, status=?, is_status=1 WHERE id=?',
-      [inTime, outTime, workingHours, status, attendanceId]
+      "UPDATE attendance SET in_time=?, out_time=?, working_hours=?, status=?, remark='Manual entry: updated by HR', created_by=?, is_status=1 WHERE id=?",
+      [inTime, outTime, workingHours, status, user.email, attendanceId]
     );
+    // the month in the Attendance Summary follows the corrected day at once
+    const [yy, mm] = String(rows[0].d).split('-').map(Number);
+    if (yy && mm) await recalcAttendanceSummary(rows[0].emp_code, mm, yy);
 
     await auditFrom(user, 'attendance_updated', 'attendance', rows[0].emp_code, { date: rows[0].d, from: { in: rows[0].in_time, out: rows[0].out_time, status: rows[0].status }, to: { in: inTime, out: outTime, status } });
     return NextResponse.json({ success: true, message: 'Attendance updated' });

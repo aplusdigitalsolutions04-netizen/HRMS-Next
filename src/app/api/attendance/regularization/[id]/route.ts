@@ -9,7 +9,7 @@ import { isHoliday } from '@/lib/holidays';
 import { recalcAttendanceSummary } from '@/lib/attendance-summary';
 import { auditFrom } from '@/lib/audit';
 import { getStep, getMaxStep, canActOnStep, recordAction } from '@/lib/approvalEngine';
-import { sendRequestMail, hrRecipients, managerOf, appUrl, requestHasActions, mailApproverOfUpdate } from '@/lib/request-mail';
+import { sendRequestMail, mailRequestDecision, hrRecipients, managerOf, appUrl, requestHasActions, mailApproverOfUpdate } from '@/lib/request-mail';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -61,7 +61,7 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
       await auditFrom(user, 'attendance_request_rejected', 'attendance', r.emp_code, { type: r.request_type, date: r.d, note });
       if (emp) {
         createNotification(`${label} rejected`, `Your ${label.toLowerCase()} request for ${r.d} was rejected: ${note}`, 'regularization', id, false, String(emp.id));
-        sendRequestMail({ kind, event: 'rejected', to: emp.email_id, vars, asUser: mailAs });
+        await mailRequestDecision({ kind, event: 'rejected', employeeEmail: emp.email_id, vars });
       }
       return jsonSuccess({ message: 'Rejected.' });
     }
@@ -108,7 +108,7 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
         late ? `Your late coming on ${r.d} was approved.` : `Your attendance for ${r.d} was corrected (${r.in_time} - ${r.out_time}).`,
         'regularization', id, false, String(emp.id)
       );
-      sendRequestMail({ kind, event: 'approved', to: emp.email_id, vars, asUser: mailAs });
+      await mailRequestDecision({ kind, event: 'approved', employeeEmail: emp.email_id, vars });
     }
     return jsonSuccess({ message: late ? 'Approved.' : 'Approved - attendance corrected.' });
   } catch (e: any) { return jsonError(e, 500); }

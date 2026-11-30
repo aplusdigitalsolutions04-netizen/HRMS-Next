@@ -48,8 +48,7 @@ export default function WfhApplyPage({ form, setForm, editing, onBack, onSubmit,
     if (!form.end_date) form.end_date = form.start_date; // one day: the end date is the start date
     if (n <= 0) return setLocalErr('End date must not be before the start date');
     if (!form.reason.trim()) return setLocalErr('Please enter a reason');
-    setBody(buildLetter(form, profile)); setEditMail(false); setStep(2);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    onSubmit({}); // the mails (to HR and to you) are sent by the system
   };
   const send = () => onSubmit({ mail_subject: subject.trim(), mail_message: body.trim(), from_account_id: fromAcc });
 
@@ -75,11 +74,10 @@ export default function WfhApplyPage({ form, setForm, editing, onBack, onSubmit,
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 20, color: '#0f172a' }}>{editing ? 'Edit WFH Request' : 'Apply for Work From Home'}</h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>{editing ? 'Your changes are sent to the person who is reviewing this request.' : 'The request goes to your reporting manager first, then to HR.'}</p>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>{editing ? 'Your changes are sent to the person who is reviewing this request.' : 'HR sees the request in the portal and gets a mail. You get a mail that says what you applied for, and another when it is approved or rejected. You do not need to connect any email.'}</p>
         </div>
         <button type="button" onClick={onBack} style={{ ...btnO, padding: '9px 16px', fontSize: 13 }}>&larr; Back to WFH</button>
       </div>
-      {stepper}
 
       {step === 1 && (
         <form onSubmit={goNext} className="el-card" style={{ padding: 24, width: '100%', boxSizing: 'border-box' }}>
@@ -96,7 +94,7 @@ export default function WfhApplyPage({ form, setForm, editing, onBack, onSubmit,
           {localErr && <div style={{ marginBottom: 12, padding: '9px 12px', borderRadius: 8, background: '#fef2f2', color: '#dc2626', fontSize: 13 }}>{localErr}</div>}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
             <button type="button" onClick={onBack} style={btnO}>Cancel</button>
-            <button type="submit" style={btnP(false)}>Next: review the email &rarr;</button>
+            <button type="submit" style={btnP(false)}>{editing ? 'Save changes' : 'Submit request'}</button>
           </div>
         </form>
       )}

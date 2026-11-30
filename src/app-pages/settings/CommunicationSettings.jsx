@@ -117,9 +117,48 @@ export default function CommunicationSettings({ saving, setSaving }) {
         <SaveButton onClick={save} saving={saving} />
       </div>
     </SettingsCard>
+    <RequestMails />
     <MailSignature saving={saving} setSaving={setSaving} />
     <CandidateReminderManagement saving={saving} setSaving={setSaving} />
     </>
+  );
+}
+
+/* ════════════════════════════════════════
+   Employee request mails: the mailbox that sends them, and the HR address that receives them
+   ════════════════════════════════════════ */
+function RequestMails() {
+  const [d, setD] = useState(null);
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    fetch(`${API}/mail/requests-account`, { headers: auth() }).then(r => r.json()).then(j => { setD(j); setTo(j.to || ''); }).catch(() => {});
+  }, []);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch(`${API}/mail/requests-account`, { method: 'PUT', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ to }) });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.detail || 'Failed to save');
+      Swal.fire({ icon: 'success', title: 'Saved!', timer: 1500, showConfirmButton: false });
+    } catch (e) { Swal.fire({ icon: 'error', title: 'Error', text: e.message }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <SettingsCard title="Employee request mails" desc="When an employee applies for leave, work from home, a missed punch or late coming, HR gets a mail and so does the employee; when HR approves or rejects, both get a mail again. They are sent from one email that HR connects on My Mail, so no employee has to connect a mailbox of their own.">
+      {d && (
+        <div style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 10, fontSize: 13, background: d.ready ? '#f0fdf4' : '#fffbeb', border: '1px solid ' + (d.ready ? '#bbf7d0' : '#fde68a'), color: d.ready ? '#166534' : '#92400e' }}>
+          {d.ready ? <>Sent from <b>{d.account.sender_email}</b>. To change it: My Mail &gt; Connected emails &gt; Use for employee requests.</> : <>No email is chosen yet, so request mails are <b>not sent</b> (the requests still show in the portal). Open <b>My Mail</b>, connect an email, then press <b>Use for employee requests</b> on it.</>}
+        </div>
+      )}
+      <div className="settings-grid">
+        <FormField label="HR address(es) that receive the request mails" fullWidth>
+          <input className="settings-input" value={to} onChange={e => setTo(e.target.value)} placeholder={d && d.default_to ? d.default_to : 'hr@company.com'} />
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Several addresses can be separated by a comma. Left empty, the addresses of the HR admins are used{d && d.default_to ? ` (${d.default_to})` : ''}.</div>
+        </FormField>
+      </div>
+      <div className="settings-actions"><SaveButton onClick={save} saving={busy} /></div>
+    </SettingsCard>
   );
 }
 

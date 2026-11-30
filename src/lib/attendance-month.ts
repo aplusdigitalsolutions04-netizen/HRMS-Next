@@ -9,7 +9,7 @@ import { getStatuses, employeeCodesWithout } from './status-master';
 //   present / absent / wfh / leave   days counted by what each attendance status means (Settings > Status Master)
 //   expected_hours working_days x the hours of a working day (Settings > Attendance, default 8.5)
 //   worked_hours   the hours recorded
-export type MonthFigures = { total_days: number; working_days: number; present: number; absent: number; wfh: number; leave: number; expected_hours: number; worked_hours: number };
+export type MonthFigures = { total_days: number; working_days: number; present: number; absent: number; wfh: number; week_off: number; leave: number; expected_hours: number; worked_hours: number };
 
 export async function monthSettings(): Promise<{ off: Set<number>; daily: number }> {
   const rows = await query<RowDataPacket[]>("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('attendance_weekly_off_days', 'attendance_daily_hours')");
@@ -34,7 +34,7 @@ export async function monthFigures(month: number, year: number): Promise<{ byCod
   const byCode = new Map<string, MonthFigures>();
   const expected = Math.round(working * daily * 100) / 100;
   for (const r of rows) {
-    const f = byCode.get(r.emp_code) || { total_days: last, working_days: working, present: 0, absent: 0, wfh: 0, leave: 0, expected_hours: expected, worked_hours: 0 };
+    const f = byCode.get(r.emp_code) || { total_days: last, working_days: working, present: 0, absent: 0, wfh: 0, week_off: 0, leave: 0, expected_hours: expected, worked_hours: 0 };
     const s = kind.get(r.status);
     const n = Number(r.n) || 0;
     const b = s ? s.behavior : '';
@@ -42,6 +42,7 @@ export async function monthFigures(month: number, year: number): Promise<{ byCod
     if (b === 'present' || b === 'half_day' || b === 'extra_work') f.present += n * pw;
     else if (b === 'absent') f.absent += n * Math.max(0, Number(s.unpaid_weight) || 1);
     else if (b === 'wfh') f.wfh += n;
+    else if (b === 'week_off') f.week_off += n;
     else if (b === 'other') f.leave += n * (1 - pw); // a leave day; a half leave counts a half
     if (b === 'half_day') f.absent += n * (Number(s.unpaid_weight) || 0);
     f.worked_hours += Number(r.hrs) || 0;
@@ -51,5 +52,5 @@ export async function monthFigures(month: number, year: number): Promise<{ byCod
   return { byCode, total_days: last, working_days: working, daily, expected_hours: expected };
 }
 
-export const emptyFigures = (total: number, working: number, expected: number): MonthFigures => ({ total_days: total, working_days: working, present: 0, absent: 0, wfh: 0, leave: 0, expected_hours: expected, worked_hours: 0 });
+export const emptyFigures = (total: number, working: number, expected: number): MonthFigures => ({ total_days: total, working_days: working, present: 0, absent: 0, wfh: 0, week_off: 0, leave: 0, expected_hours: expected, worked_hours: 0 });
 export { employeeCodesWithout };

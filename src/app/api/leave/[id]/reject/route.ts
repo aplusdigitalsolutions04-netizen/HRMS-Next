@@ -6,7 +6,7 @@ import { query, execute } from '@/lib/db';
 import { getConfig } from '@/lib/app-config';
 import { RowDataPacket } from 'mysql2';
 import { getStep, canActOnStep, recordAction } from '@/lib/approvalEngine';
-import { sendRequestMail, ymd } from '@/lib/request-mail';
+import { mailRequestDecision, ymd } from '@/lib/request-mail';
 import { logAudit } from '@/lib/audit';
 
 const fd = ymd;
@@ -54,8 +54,9 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
       String(lr.employee_id)
     );
 
-    sendRequestMail({
-      kind: 'leave', event: 'rejected', to: lr.email_id, asUser: { id: user.id, type: user.type },
+    // the employee is told, and HR gets the mail that it was done (from the HR mailbox of the requests)
+    await mailRequestDecision({
+      kind: 'leave', event: 'rejected', employeeEmail: lr.email_id,
       vars: { employee_name: lr.full_name, request_type: lr.leave_type, from_date: fd(lr.start_date), to_date: fd(lr.end_date), duration: lr.duration, reason: lr.reason || '-', remarks: reason || 'Not specified' },
     });
 
