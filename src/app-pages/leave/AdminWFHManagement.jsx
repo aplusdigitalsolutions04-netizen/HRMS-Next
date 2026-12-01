@@ -166,6 +166,8 @@ export default function AdminWFHManagement() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 20, padding: 14, borderRadius: 10, background: '#f8fafc' }}>
               <div><span style={{ color: '#64748b', fontSize: 12 }}>Name</span><div style={{ color: '#0f172a', fontSize: 13, fontWeight: 500 }}>{reviewReq.full_name}</div></div>
               <div><span style={{ color: '#64748b', fontSize: 12 }}>Employee ID</span><div style={{ color: '#0f172a', fontSize: 13, fontWeight: 500 }}>{reviewReq.emp_code}</div></div>
+              <div><span style={{ color: '#64748b', fontSize: 12 }}>Designation</span><div style={{ color: '#0f172a', fontSize: 13, fontWeight: 500 }}>{reviewReq.designation || '—'}</div></div>
+              <div><span style={{ color: '#64748b', fontSize: 12 }}>Department</span><div style={{ color: '#0f172a', fontSize: 13, fontWeight: 500 }}>{reviewReq.emp_dept || '—'}</div></div>
             </div>
             <h5 style={{ fontSize: 13, color: '#10b981', fontWeight: 600, marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Request Details</h5>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 20, padding: 14, borderRadius: 10, background: '#f8fafc' }}>

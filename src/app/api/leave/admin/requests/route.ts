@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, checkPermission, parsePagination } from '@/lib/utils';
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
+import { departmentsByDesignation, deptOf } from '@/lib/emp-dept';
 
 // Leave requests for HR: every request, each with the stage it is at (with_manager, manager_name), so the list always matches the counts
 // above it. A request that still waits for the reporting manager is shown as "With the manager" and cannot be decided here.
@@ -30,7 +31,7 @@ async function GET_handler(req: NextRequest) {
     const reqs = await query<RowDataPacket[]>('SELECT * FROM leave_requests ORDER BY applied_on DESC LIMIT 3000');
     const ids = [...new Set(reqs.map(r => clean(r.employee_id)).filter(Boolean))];
     const emps = ids.length
-      ? await query<RowDataPacket[]>(`SELECT id, full_name, emp_code, profile_photo, manager_id FROM employees WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
+      ? await query<RowDataPacket[]>(`SELECT id, full_name, emp_code, profile_photo, designation, manager_id FROM employees WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
       : [];
     const byId = new Map(emps.map(e => [clean(e.id), e]));
     const mgrIds = [...new Set(emps.map(e => clean(e.manager_id)).filter(Boolean))];
@@ -41,6 +42,7 @@ async function GET_handler(req: NextRequest) {
     const steps = await query<RowDataPacket[]>('SELECT workflow_id, step_order, approver_type FROM approval_workflow_steps');
     const stepType = new Map(steps.map(s => [`${clean(s.workflow_id)}:${Number(s.step_order)}`, s.approver_type]));
 
+    const deptMap = await departmentsByDesignation();
     const rows = [];
     for (const r of reqs) {
       const e = byId.get(clean(r.employee_id));
@@ -53,7 +55,7 @@ async function GET_handler(req: NextRequest) {
       if (search && !`${e.full_name || ''} ${e.emp_code || ''}`.toLowerCase().includes(search)) continue;
       const stype = r.workflow_id ? stepType.get(`${clean(r.workflow_id)}:${Number(r.current_step)}`) || null : null;
       const withManager = clean(r.status).toLowerCase() === 'pending' && stype === 'MANAGER' && !!clean(e.manager_id);
-      rows.push({ ...r, emp_name: e.full_name, emp_code: e.emp_code, profile_photo: e.profile_photo, step_type: stype, manager_name: mgrName.get(clean(e.manager_id)) || null, with_manager: withManager });
+      rows.push({ ...r, emp_name: e.full_name, emp_code: e.emp_code, profile_photo: e.profile_photo, designation: e.designation || '', emp_dept: deptOf(deptMap, e.designation), step_type: stype, manager_name: mgrName.get(clean(e.manager_id)) || null, with_manager: withManager });
     }
     return jsonSuccess({ requests: rows.slice(offset, offset + perPage), total: rows.length, page, per_page: perPage });
   } catch (e: any) {

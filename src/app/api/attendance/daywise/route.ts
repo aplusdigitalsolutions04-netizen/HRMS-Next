@@ -4,6 +4,7 @@ import { getAuthUser, requireRole } from '@/lib/utils';
 import { query } from '@/lib/db';
 import { monthFigures, emptyFigures } from '@/lib/attendance-month';
 import { RowDataPacket } from 'mysql2';
+import { deptSql } from '@/lib/emp-dept';
 
 async function GET_handler(req: NextRequest) {
   try {
@@ -32,7 +33,7 @@ async function GET_handler(req: NextRequest) {
       [empCode, month, year]
     );
 
-    const department = days.find((d) => d.department)?.department || '';
+    const department = days.find((d) => d.department)?.department || (await query<RowDataPacket[]>(`SELECT ${deptSql('e')} AS d FROM employees e WHERE e.emp_code = ?`, [empCode]))[0]?.d || '';
     const f = await monthFigures(month, year);
     const figures = f.byCode.get(empCode) || emptyFigures(f.total_days, f.working_days, f.expected_hours);
 

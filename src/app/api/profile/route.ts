@@ -1,3 +1,4 @@
+import { deptSql } from '@/lib/emp-dept';
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { parseRequiredDocs, DOC_OPTIONS } from '@/lib/documents';
@@ -29,7 +30,7 @@ async function GET_handler(req: NextRequest) {
       });
     } else {
       const rows = await query<RowDataPacket[]>(
-        `SELECT id, emp_code, email_id, full_name, status, hr_remarks, profile_photo, last_login, designation, mobile_no,
+        `SELECT id, emp_code, email_id, full_name, status, hr_remarks, profile_photo, last_login, designation, mobile_no, ${deptSql('employees')} AS department_name,
           dob, present_address, permanent_address, father_spouse_name, college_name, course_name, specialization,
           course_duration, cgpa, alternate_mobile_no, previous_company, bank_name, account_number, pan, uan, profile_edit_allowed, location, date_of_joining,
           required_documents, identity_proof, address_proof, resume_path, ug_document, marksheet10, marksheet12, offer_letter, pg_document,
@@ -49,6 +50,7 @@ async function GET_handler(req: NextRequest) {
         profile_photo: u.profile_photo || '',
         last_login: u.last_login,
         designation: u.designation || '',
+        department: u.department_name || '',
         mobile_no: u.mobile_no || '',
         dob: u.dob,
         present_address: u.present_address,

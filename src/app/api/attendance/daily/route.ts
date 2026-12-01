@@ -1,3 +1,4 @@
+import { deptSql } from '@/lib/emp-dept';
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, checkPermission } from '@/lib/utils';
@@ -32,7 +33,7 @@ async function GET_handler(req: NextRequest) {
     const excludeSql = excluded.length ? `AND e.status NOT IN (${excluded.map(() => '?').join(',')})` : '';
     const sql = `
       SELECT
-        e.emp_code, e.full_name AS name, e.designation AS department,
+        e.emp_code, e.full_name AS name, COALESCE(${deptSql('e')}, e.designation) AS department,
         a.id, DATE_FORMAT(a.attendance_date, '%Y-%m-%d') AS attendance_date, a.day, a.in_time, a.out_time, a.working_hours, a.status, a.remark
       FROM employees e
       LEFT JOIN attendance a

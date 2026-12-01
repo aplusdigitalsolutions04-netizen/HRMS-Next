@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, hasAnyPermission } from '@/lib/utils';
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
+import { deptSqlFor } from '@/lib/emp-dept';
 import { employeeCodesWithout } from '@/lib/status-master';
 import { monthFigures, emptyFigures } from '@/lib/attendance-month';
 
@@ -26,7 +27,7 @@ async function GET_handler(req: NextRequest) {
     const excluded = await employeeCodesWithout('in_attendance');
     const excludeSql = excluded.length ? `AND e.status NOT IN (${excluded.map(() => '?').join(',')})` : '';
     let people = await query<RowDataPacket[]>(
-      `SELECT e.emp_code, MAX(e.full_name) AS name, MAX(asm.department) AS department
+      `SELECT e.emp_code, MAX(e.full_name) AS name, COALESCE(NULLIF(MAX(asm.department), ''), ${deptSqlFor('MAX(e.designation)')}) AS department
        FROM employees e LEFT JOIN attendance_summary asm ON asm.employee_code = e.emp_code AND MONTH(asm.attendance_from_date) = ? AND YEAR(asm.attendance_from_date) = ?
        WHERE e.is_deleted = 0 ${excludeSql} GROUP BY e.emp_code ORDER BY name`,
       [month, year, ...excluded]

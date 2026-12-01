@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, hasAnyPermission } from '@/lib/utils';
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
+import { deptSqlFor } from '@/lib/emp-dept';
 import { employeeCodesWithout } from '@/lib/status-master';
 import { monthFigures, emptyFigures } from '@/lib/attendance-month';
 
@@ -25,7 +26,7 @@ async function GET_handler(req: NextRequest) {
     // summary rows yet for the selected period still show up (with zeroed
     // stats), instead of silently disappearing from the list. Only employees
     // who have actually left the company ('dropped') are excluded.
-    const baseSelect = `e.emp_code as employee_code, MAX(e.full_name) as employee_name, MAX(asm.department) as department, MIN(asm.attendance_from_date) as attendance_from_date, MAX(asm.attendance_to_date) as attendance_to_date, COALESCE(SUM(asm.total_present_days),0) as total_present_days, COALESCE(SUM(asm.total_absent_days),0) as total_absent_days, COALESCE(SUM(asm.total_working_hours),0) as total_working_hours, MAX(asm.performance) as performance, MAX(asm.is_verified) as is_verified, GROUP_CONCAT(DISTINCT asm.id) as summary_ids`;
+    const baseSelect = `e.emp_code as employee_code, MAX(e.full_name) as employee_name, COALESCE(NULLIF(MAX(asm.department), ''), ${deptSqlFor('MAX(e.designation)')}) as department, MIN(asm.attendance_from_date) as attendance_from_date, MAX(asm.attendance_to_date) as attendance_to_date, COALESCE(SUM(asm.total_present_days),0) as total_present_days, COALESCE(SUM(asm.total_absent_days),0) as total_absent_days, COALESCE(SUM(asm.total_working_hours),0) as total_working_hours, MAX(asm.performance) as performance, MAX(asm.is_verified) as is_verified, GROUP_CONCAT(DISTINCT asm.id) as summary_ids`;
     let joinCondition = 'asm.employee_code = e.emp_code';
     let params: any[] = [];
 

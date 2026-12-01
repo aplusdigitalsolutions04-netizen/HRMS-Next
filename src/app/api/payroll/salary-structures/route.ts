@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { deptSql } from '@/lib/emp-dept';
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, checkPermission, uuidv4 } from '@/lib/utils';
@@ -46,9 +47,9 @@ async function GET_handler(req: NextRequest) {
     let where = 'WHERE 1=1'; const params = [];
     if (search.trim()) { where += ' AND (e.full_name LIKE ? OR e.emp_code LIKE ?)'; const q = `%${search.trim()}%`; params.push(q, q); }
     const rows = await query<RowDataPacket[]>(
-      `SELECT ss.*, e.full_name, e.designation, e.email_id, ef.name AS el_frequency_name FROM salary_structures ss JOIN employees e ON ss.emp_code=e.emp_code LEFT JOIN el_frequencies ef ON ef.id = ss.el_frequency_id ${where} ORDER BY e.full_name`, params
+      `SELECT ss.*, e.full_name, e.designation, ${deptSql('e')} AS department, e.email_id, ef.name AS el_frequency_name FROM salary_structures ss JOIN employees e ON ss.emp_code=e.emp_code LEFT JOIN el_frequencies ef ON ef.id = ss.el_frequency_id ${where} ORDER BY e.full_name`, params
     );
-    return jsonSuccess(rows.map(r => ({ ...r, department: '' })));
+    return jsonSuccess(rows);
   } catch (e: any) { return jsonError(e, 500); }
 }
 
