@@ -23,11 +23,9 @@ async function GET_handler(req: NextRequest) {
         e.manager_id, 
         e.profile_photo, 
         e.status,
-        d.name as department_name,
+        (SELECT GROUP_CONCAT(DISTINCT dp2.name ORDER BY dp2.name SEPARATOR ', ') FROM designations de2 JOIN departments dp2 ON de2.department_id = dp2.id WHERE de2.name = e.designation AND COALESCE(de2.is_deleted, 0) = 0) as department_name,
         m.full_name as manager_name
       FROM employees e
-      LEFT JOIN designations de ON e.designation = de.name
-      LEFT JOIN departments d ON de.department_id = d.id
       LEFT JOIN employees m ON e.manager_id = m.id
       WHERE e.is_deleted = 0
       ORDER BY e.full_name ASC

@@ -12,10 +12,8 @@ async function GET_handler(req: NextRequest, { params }: { params: Promise<{ id:
     if (!checkPermission(user, 'view_employee_details')) return jsonError('Insufficient permissions', 403);
     const { id } = await params;
     const rows = await query<RowDataPacket[]>(
-      `SELECT e.*, dp.name AS department
+      `SELECT e.*, (SELECT GROUP_CONCAT(DISTINCT dp2.name ORDER BY dp2.name SEPARATOR ', ') FROM designations de2 JOIN departments dp2 ON de2.department_id = dp2.id WHERE de2.name = e.designation AND COALESCE(de2.is_deleted, 0) = 0) AS department
        FROM employees e
-       LEFT JOIN designations de ON e.designation = de.name
-       LEFT JOIN departments dp ON de.department_id = dp.id
        WHERE e.id = ?`,
       [id]
     );

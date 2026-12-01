@@ -22,23 +22,20 @@ async function GET_handler(req: NextRequest) {
     const params: any[] = [];
     if (s.trim()) { where += ' AND (e.full_name LIKE ? OR e.emp_code LIKE ? OR e.email_id LIKE ? OR e.mobile_no LIKE ?)'; const q = `%${s.trim()}%`; params.push(q, q, q, q); }
     if (status && status !== 'deleted') { where += ' AND e.status = ?'; params.push(status); }
-    if (department) { where += ' AND dp.name = ?'; params.push(department); }
+    // the department comes from the designation; a designation name used in two departments gives the employee both, never two rows
+    if (department) { where += ' AND EXISTS (SELECT 1 FROM designations de2 JOIN departments dp2 ON de2.department_id = dp2.id WHERE de2.name = e.designation AND COALESCE(de2.is_deleted, 0) = 0 AND dp2.name = ?)'; params.push(department); }
 
     const countRows = await query<RowDataPacket[]>(
       `SELECT COUNT(*) as cnt
        FROM employees e
-       LEFT JOIN designations de ON e.designation = de.name
-       LEFT JOIN departments dp ON de.department_id = dp.id
        ${where}`,
       params
     );
     const total = countRows[0].cnt;
 
     const rows = await query<RowDataPacket[]>(
-      `SELECT e.*, dp.name AS department
+      `SELECT e.*, (SELECT GROUP_CONCAT(DISTINCT dp2.name ORDER BY dp2.name SEPARATOR ', ') FROM designations de2 JOIN departments dp2 ON de2.department_id = dp2.id WHERE de2.name = e.designation AND COALESCE(de2.is_deleted, 0) = 0) AS department
        FROM employees e
-       LEFT JOIN designations de ON e.designation = de.name
-       LEFT JOIN departments dp ON de.department_id = dp.id
        ${where}
        ORDER BY e.created_on DESC LIMIT ${perPage} OFFSET ${offset}`,
       params
