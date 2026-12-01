@@ -14,7 +14,22 @@ const HHMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
 //   employee  GET  -> own requests          POST -> raise a request
 //   manager   GET ?team=1 -> requests of the direct reports that wait for the manager
 //   HR        GET  -> everybody's requests (status / search / page)
-const SELECT_STEP = `LEFT JOIN approval_workflow_steps ws ON ws.workflow_id = r.workflow_id AND ws.step_order = r.current_step`;
+// The tables are read one by one and put together here (not with JOINs), so a difference in the text rules (collation) between the tables of an
+// older and a newer database can never make this page fail or show nothing.
+const clean = (v: any) => String(v ?? '').trim();
+const p2 = (n: number) => String(n).padStart(2, '0');
+const dayOf = (v: any) => (v instanceof Date ? `${v.getFullYear()}-${p2(v.getMonth() + 1)}-${p2(v.getDate())}` : clean(v).slice(0, 10));
+const inList = (n: number) => Array(n).fill('?').join(',');
+async function stepTypes() {
+  const steps = await query<RowDataPacket[]>('SELECT workflow_id, step_order, approver_type FROM approval_workflow_steps');
+  const m = new Map(steps.map(s => [`${clean(s.workflow_id)}:${Number(s.step_order)}`, s.approver_type]));
+  return (r: any) => (r.workflow_id ? m.get(`${clean(r.workflow_id)}:${Number(r.current_step)}`) || null : null);
+}
+async function employeesByCode(codes: string[]) {
+  const list = [...new Set(codes.map(clean).filter(Boolean))];
+  const rows = list.length ? await query<RowDataPacket[]>(`SELECT id, emp_code, full_name, manager_id FROM employees WHERE emp_code IN (${inList(list.length)})`, list) : [];
+  return new Map(rows.map(e => [clean(e.emp_code), e]));
+}
 
 async function GET_handler(req: NextRequest) {
   try {
@@ -26,40 +41,66 @@ async function GET_handler(req: NextRequest) {
 
     if (user.type === 'employee') {
       if (searchParams.get('team')) {
-        const rows = await query<RowDataPacket[]>(
-          `SELECT r.id, r.emp_code, e.full_name AS employee_name, DATE_FORMAT(r.attendance_date, '%Y-%m-%d') AS attendance_date, r.in_time, r.out_time, r.request_type, r.reason, r.status, r.applied_on
-           FROM attendance_regularizations r JOIN employees e ON e.emp_code = r.emp_code ${SELECT_STEP}
-           WHERE e.manager_id = ? AND r.status = 'Pending' AND ws.approver_type = 'MANAGER' ORDER BY r.applied_on DESC`, [user.id]);
+        const reports = await query<RowDataPacket[]>('SELECT emp_code, full_name FROM employees WHERE manager_id = ?', [user.id]);
+        const codes = reports.map(r => clean(r.emp_code)).filter(Boolean);
+        if (!codes.length) return jsonSuccess({ requests: [] });
+        const name = new Map(reports.map(r => [clean(r.emp_code), r.full_name]));
+        const stepOf = await stepTypes();
+        const regs = await query<RowDataPacket[]>(`SELECT * FROM attendance_regularizations WHERE emp_code IN (${inList(codes.length)}) AND status = 'Pending' ORDER BY applied_on DESC`, codes);
+        const rows = regs.filter(r => stepOf(r) === 'MANAGER').map(r => ({
+          id: r.id, emp_code: r.emp_code, employee_name: name.get(clean(r.emp_code)) || '', attendance_date: dayOf(r.attendance_date), in_time: r.in_time, out_time: r.out_time,
+          request_type: r.request_type, reason: r.reason, status: r.status, applied_on: r.applied_on,
+        }));
         return jsonSuccess({ requests: rows });
       }
-      const rows = await query<RowDataPacket[]>(
-        `SELECT r.id, DATE_FORMAT(r.attendance_date, '%Y-%m-%d') AS attendance_date, r.in_time, r.out_time, r.request_type, r.reason, r.status, r.applied_on, r.reviewed_by, r.reviewed_on, r.review_note,
-                ws.approver_type AS awaiting,
-                (NOT EXISTS (SELECT 1 FROM approval_actions aa WHERE aa.request_type='regularization' AND aa.request_id = r.id) AND r.status = 'Pending') AS can_edit
-         FROM attendance_regularizations r ${SELECT_STEP} WHERE r.emp_code = ? ORDER BY r.applied_on DESC LIMIT 100`, [user.emp_code]);
+      const stepOf = await stepTypes();
+      const regs = await query<RowDataPacket[]>('SELECT * FROM attendance_regularizations WHERE emp_code = ? ORDER BY applied_on DESC LIMIT 100', [user.emp_code]);
+      const ids = regs.map(r => clean(r.id));
+      const acted = ids.length ? await query<RowDataPacket[]>(`SELECT DISTINCT request_id FROM approval_actions WHERE request_type = 'regularization' AND request_id IN (${inList(ids.length)})`, ids) : [];
+      const hasAction = new Set(acted.map(a => clean(a.request_id)));
+      const rows = regs.map(r => ({
+        id: r.id, attendance_date: dayOf(r.attendance_date), in_time: r.in_time, out_time: r.out_time, request_type: r.request_type, reason: r.reason, status: r.status, applied_on: r.applied_on,
+        reviewed_by: r.reviewed_by, reviewed_on: r.reviewed_on, review_note: r.review_note, awaiting: stepOf(r),
+        can_edit: !hasAction.has(clean(r.id)) && clean(r.status) === 'Pending' ? 1 : 0,
+      }));
       return jsonSuccess({ requests: rows });
     }
 
     if (!(checkPermission(user, 'approve_regularization') || checkPermission(user, 'view_attendance'))) return jsonError('Insufficient permissions', 403);
-    let where = 'WHERE 1=1'; const params: any[] = [];
-    if (status) { where += ' AND r.status = ?'; params.push(status); }
-    const search = (searchParams.get('search') || '').trim();
-    if (search) { where += ' AND (e.full_name LIKE ? OR r.emp_code LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
-    const cnt = await query<RowDataPacket[]>(`SELECT COUNT(*) AS n FROM attendance_regularizations r LEFT JOIN employees e ON e.emp_code = r.emp_code ${where}`, params);
-    const rows = await query<RowDataPacket[]>(
-      `SELECT r.id, r.emp_code, e.full_name AS employee_name, DATE_FORMAT(r.attendance_date, '%Y-%m-%d') AS attendance_date, r.in_time, r.out_time, r.request_type, r.reason, r.status,
-              r.applied_on, r.reviewed_by, r.reviewed_on, r.review_note, ws.approver_type AS awaiting, m.full_name AS manager_name,
-              a.in_time AS cur_in, a.out_time AS cur_out, a.status AS cur_status
-       FROM attendance_regularizations r
-       LEFT JOIN employees e ON e.emp_code = r.emp_code
-       LEFT JOIN employees m ON m.id = e.manager_id
-       ${SELECT_STEP}
-       LEFT JOIN attendance a ON a.emp_code = r.emp_code AND a.attendance_date = r.attendance_date
-       ${where} ORDER BY (r.status = 'Pending') DESC, r.applied_on DESC LIMIT ${perPage} OFFSET ${offset}`, params);
-    const counts = await query<RowDataPacket[]>('SELECT status, COUNT(*) AS n FROM attendance_regularizations GROUP BY status');
+    const search = (searchParams.get('search') || '').trim().toLowerCase();
+    const stepOf = await stepTypes();
+    const regs = await query<RowDataPacket[]>('SELECT * FROM attendance_regularizations ORDER BY applied_on DESC LIMIT 3000');
+    const emps = await employeesByCode(regs.map(r => r.emp_code));
+    const mgrIds = [...new Set([...emps.values()].map(e => clean(e.manager_id)).filter(Boolean))];
+    const mgrs = mgrIds.length ? await query<RowDataPacket[]>(`SELECT id, full_name FROM employees WHERE id IN (${inList(mgrIds.length)})`, mgrIds) : [];
+    const mgrName = new Map(mgrs.map(m => [clean(m.id), m.full_name]));
+
     const by: Record<string, number> = {};
-    counts.forEach(c => { by[c.status] = Number(c.n); });
-    return jsonSuccess({ requests: rows, total: cnt[0].n, page, per_page: perPage, counts: by });
+    regs.forEach(r => { const k = clean(r.status); by[k] = (by[k] || 0) + 1; });
+    let list = regs.filter(r => {
+      if (status && clean(r.status) !== status) return false;
+      if (search) { const e = emps.get(clean(r.emp_code)); if (!`${e?.full_name || ''} ${r.emp_code || ''}`.toLowerCase().includes(search)) return false; }
+      return true;
+    });
+    list.sort((x, y) => (clean(y.status) === 'Pending' ? 1 : 0) - (clean(x.status) === 'Pending' ? 1 : 0) || new Date(y.applied_on).getTime() - new Date(x.applied_on).getTime());
+    const total = list.length;
+    const pageRows = list.slice(offset, offset + perPage);
+
+    // what the attendance says for those days now
+    const dates = [...new Set(pageRows.map(r => dayOf(r.attendance_date)))], codes = [...new Set(pageRows.map(r => clean(r.emp_code)))];
+    const cur = dates.length && codes.length
+      ? await query<RowDataPacket[]>(`SELECT emp_code, attendance_date, in_time, out_time, status FROM attendance WHERE emp_code IN (${inList(codes.length)}) AND attendance_date IN (${inList(dates.length)})`, [...codes, ...dates])
+      : [];
+    const curMap = new Map(cur.map(a => [`${clean(a.emp_code)}|${dayOf(a.attendance_date)}`, a]));
+    const rows = pageRows.map(r => {
+      const e = emps.get(clean(r.emp_code)); const a = curMap.get(`${clean(r.emp_code)}|${dayOf(r.attendance_date)}`);
+      return {
+        id: r.id, emp_code: r.emp_code, employee_name: e?.full_name || null, attendance_date: dayOf(r.attendance_date), in_time: r.in_time, out_time: r.out_time, request_type: r.request_type,
+        reason: r.reason, status: r.status, applied_on: r.applied_on, reviewed_by: r.reviewed_by, reviewed_on: r.reviewed_on, review_note: r.review_note,
+        awaiting: stepOf(r), manager_name: e ? mgrName.get(clean(e.manager_id)) || null : null, cur_in: a?.in_time ?? null, cur_out: a?.out_time ?? null, cur_status: a?.status ?? null,
+      };
+    });
+    return jsonSuccess({ requests: rows, total, page, per_page: perPage, counts: by });
   } catch (e: any) { return jsonError(e, 500); }
 }
 
@@ -115,6 +156,9 @@ async function POST_handler(req: NextRequest) {
       if (mgr) {
         sentTo = 'your reporting manager';
         createNotification(title, text + ' It needs your approval.', 'regularization', id, false, String(mgr.id));
+      } else if (workflowId && (await getStep(workflowId, startStep + 1))) {
+        // the reporting manager is set but cannot be found (removed): nobody is at the manager step, so the request goes straight to HR
+        await execute('UPDATE attendance_regularizations SET current_step=? WHERE id=?', [startStep + 1, id]);
       }
     }
     if (sentTo === 'HR') {

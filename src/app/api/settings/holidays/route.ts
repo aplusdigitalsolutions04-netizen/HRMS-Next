@@ -5,6 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission } from '@/lib/util
 import { query, execute } from '@/lib/db';
 import { ensureHolidaySchema } from '@/lib/holidays';
 import { auditFrom } from '@/lib/audit';
+import { refreshDayAfterHolidayRemoved } from '@/lib/holiday-attendance';
 
 // Fixed-date holidays that fall on the same day every year.
 const FIXED = [
@@ -107,7 +108,9 @@ async function DELETE_handler(req: NextRequest) {
     const was = await query('SELECT name, DATE_FORMAT(holiday_date, \'%Y-%m-%d\') AS d FROM holidays WHERE id = ?', [id]);
     await execute('DELETE FROM holidays WHERE id = ?', [id]);
     await auditFrom(user, 'holiday_removed', 'holiday', String(id), was[0] || null);
-    return jsonSuccess({ message: 'Holiday removed' });
+    // the attendance already saved for that day (Extra Work / Holiday) is worked out again as a normal day
+    const days = was[0]?.d ? await refreshDayAfterHolidayRemoved(String(was[0].d)).catch(() => 0) : 0;
+    return jsonSuccess({ message: days ? `Holiday removed. ${days} attendance record(s) of that day were updated.` : 'Holiday removed' });
   } catch (e: any) { return jsonError(e, 500); }
 }
 

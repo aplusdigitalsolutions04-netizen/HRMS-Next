@@ -22,6 +22,7 @@ export default function AttendanceCorrections() {
   const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState('');
+  const [loadErr, setLoadErr] = useState('');
   const ready = useRef(false);
 
   const load = useCallback((p = page, o = {}) => {
@@ -33,8 +34,8 @@ export default function AttendanceCorrections() {
     if (q.trim()) params.set('search', q.trim());
     fetch(`${API}/attendance/regularization?${params}`, { headers: auth() })
       .then(r => r.json())
-      .then(d => { setRows(d.requests || []); setTotal(d.total || 0); setCounts(d.counts || {}); setPage(d.page || 1); })
-      .catch(() => { setRows([]); setTotal(0); })
+      .then(d => { setLoadErr(d.requests ? '' : (d.detail || 'The requests could not be loaded.')); setRows(d.requests || []); setTotal(d.total || 0); setCounts(d.counts || {}); setPage(d.page || 1); })
+      .catch(() => { setLoadErr('The requests could not be loaded. Check the connection and press Reset.'); setRows([]); setTotal(0); })
       .finally(() => setLoading(false));
   }, [page, tab, search, pageSize]);
 
@@ -110,6 +111,7 @@ export default function AttendanceCorrections() {
         <button className="btn-reset" onClick={() => { setSearch(''); load(1, { search: '' }); }}>Reset</button>
       </div>
 
+      {loadErr && <div style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 13 }}>{loadErr}</div>}
       <div className="ac-card">
         <div style={{ overflowX: 'auto' }}>
           <table className="ac-t">

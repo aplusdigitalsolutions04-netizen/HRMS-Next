@@ -40,6 +40,16 @@ export default function EmployeeAttendance() {
   const [recordsPage, setRecordsPage] = useState(1);
   const [recordsPerPage, setRecordsPerPage] = useState(31);   // a whole month on one page
   const [corrDate, setCorrDate] = useState('');
+  // the correction requests the employee has made, by the day they are for (the latest one of a day): shown on that day's row
+  const [corrByDate, setCorrByDate] = useState({});
+  const loadCorrections = useCallback(() => {
+    fetch(`${API}/attendance/regularization`, { headers: auth() }).then(r => r.json()).then(d => {
+      const m = {};
+      (d.requests || []).forEach(x => { const k = String(x.attendance_date || '').slice(0, 10); if (k && !m[k]) m[k] = x; });
+      setCorrByDate(m);
+    }).catch(() => {});
+  }, []);
+  useEffect(() => { loadCorrections(); }, [loadCorrections, activeTab]);
   const [recordsSort, setRecordsSort] = useState('date');
   const [recordsOrder, setRecordsOrder] = useState('desc');
 
@@ -424,7 +434,23 @@ export default function EmployeeAttendance() {
                           <td>{r.in_time || '—'}</td>
                           <td>{r.out_time || '—'}</td>
                           <td>{hrsStr}</td>
-                          <td><button className="ea-page-btn" style={{ whiteSpace: 'nowrap' }} onClick={() => { setCorrDate(r.date_str || (r.date ? String(r.date).slice(0, 10) : '')); setActiveTab('corrections'); }}>Request correction</button></td>
+                          <td>{(() => {
+                            const dk = r.date_str || (r.date ? String(r.date).slice(0, 10) : '');
+                            const cr = corrByDate[dk];
+                            const stl = cr && ({ Pending: ['#b45309', '#fffbeb', 'Correction requested', 'Waiting for approval'], Approved: ['#15803d', '#f0fdf4', 'Correction approved', 'Your correction was approved'], Rejected: ['#b91c1c', '#fef2f2', 'Correction rejected', cr.review_note ? 'Rejected: ' + cr.review_note : 'Your correction was rejected'] })[cr.status];
+                            const waiting = cr && cr.status === 'Pending';
+                            return (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
+                                {stl && (
+                                  <span title={stl[3]} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 12, background: stl[1], color: stl[0], fontSize: 12, fontWeight: 600 }}>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                                    {stl[2]}
+                                  </span>
+                                )}
+                                {!waiting && <button className="ea-page-btn" style={{ whiteSpace: 'nowrap' }} onClick={() => { setCorrDate(dk); setActiveTab('corrections'); }}>{cr ? 'Request again' : 'Request correction'}</button>}
+                              </span>
+                            );
+                          })()}</td>
                         </tr>
                       );
                     }) : (
