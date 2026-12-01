@@ -5,6 +5,14 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission, parsePagination }
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 
+// Leave requests for HR: every request, each with the stage it is at (with_manager, manager_name), so the list always matches the counts
+// above it. A request that still waits for the reporting manager is shown as "With the manager" and cannot be decided here.
+// The tables are read one by one and put together here (not with JOINs), so a difference in the text rules (collation) between
+// the tables of an older and a newer database can never make this page fail or show nothing.
+const clean = (v: any) => String(v ?? '').trim();
+const p2 = (n: number) => String(n).padStart(2, '0');
+const day = (v: any) => (v instanceof Date ? `${v.getFullYear()}-${p2(v.getMonth() + 1)}-${p2(v.getDate())}` : clean(v).slice(0, 10));
+
 async function GET_handler(req: NextRequest) {
   try {
     const user = await getAuthUser(req);
@@ -13,32 +21,41 @@ async function GET_handler(req: NextRequest) {
     if (!checkPermission(user, 'view_leave')) return jsonError('Insufficient permissions', 403);
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status') || '';
-    const { page, perPage, offset } = parsePagination(searchParams, 20);
-    
-    // Hide requests still pending at the reporting-manager step - HR should
-    // only see them once the manager has approved (or if there's no
-    // workflow/manager step involved at all).
-    // An employee with no reporting manager has nobody at that step, so HR sees the request.
-    let where = `WHERE (NOT EXISTS (
-      SELECT 1 FROM approval_workflow_steps s
-      WHERE s.workflow_id = lr.workflow_id AND s.step_order = lr.current_step
-        AND s.approver_type = 'MANAGER' AND lr.status = 'Pending'
-    ) OR COALESCE(e.manager_id, '') = '')`;
-    const params = [];
-    if (status) { where += ' AND lr.status=?'; params.push(status); }
     const type = searchParams.get('type') || '';
     const dateFrom = searchParams.get('date_from') || '';
     const dateTo = searchParams.get('date_to') || '';
-    const search = (searchParams.get('search') || '').trim();
-    if (type) { where += ' AND lr.leave_type=?'; params.push(type); }
-    // a request matches the range when it overlaps it
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) { where += ' AND lr.end_date >= ?'; params.push(dateFrom); }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateTo)) { where += ' AND lr.start_date <= ?'; params.push(dateTo); }
-    if (search) { where += ' AND (e.full_name LIKE ? OR e.emp_code LIKE ?)'; params.push('%' + search + '%', '%' + search + '%'); }
+    const search = (searchParams.get('search') || '').trim().toLowerCase();
+    const { page, perPage, offset } = parsePagination(searchParams, 20);
 
-    const cnt = await query<RowDataPacket[]>(`SELECT COUNT(*) as cnt FROM leave_requests lr LEFT JOIN employees e ON lr.employee_id=e.id ${where}`, params);
-    const rows = await query<RowDataPacket[]>(`SELECT lr.*, e.full_name as emp_name, e.emp_code, e.profile_photo FROM leave_requests lr LEFT JOIN employees e ON lr.employee_id=e.id ${where} ORDER BY lr.applied_on DESC LIMIT ${perPage} OFFSET ${offset}`, params);
-    return jsonSuccess({ requests: rows, total: cnt[0].cnt, page, per_page: perPage });
+    const reqs = await query<RowDataPacket[]>('SELECT * FROM leave_requests ORDER BY applied_on DESC LIMIT 3000');
+    const ids = [...new Set(reqs.map(r => clean(r.employee_id)).filter(Boolean))];
+    const emps = ids.length
+      ? await query<RowDataPacket[]>(`SELECT id, full_name, emp_code, profile_photo, manager_id FROM employees WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
+      : [];
+    const byId = new Map(emps.map(e => [clean(e.id), e]));
+    const mgrIds = [...new Set(emps.map(e => clean(e.manager_id)).filter(Boolean))];
+    const mgrs = mgrIds.length
+      ? await query<RowDataPacket[]>(`SELECT id, full_name FROM employees WHERE id IN (${mgrIds.map(() => '?').join(',')})`, mgrIds)
+      : [];
+    const mgrName = new Map(mgrs.map(m => [clean(m.id), m.full_name]));
+    const steps = await query<RowDataPacket[]>('SELECT workflow_id, step_order, approver_type FROM approval_workflow_steps');
+    const stepType = new Map(steps.map(s => [`${clean(s.workflow_id)}:${Number(s.step_order)}`, s.approver_type]));
+
+    const rows = [];
+    for (const r of reqs) {
+      const e = byId.get(clean(r.employee_id));
+      if (!e) continue; // the employee was deleted
+      if (status && clean(r.status) !== status) continue;
+      if (type && clean(r.leave_type) !== type) continue;
+      // a request matches the range when it overlaps it
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) && day(r.end_date) < dateFrom) continue;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateTo) && day(r.start_date) > dateTo) continue;
+      if (search && !`${e.full_name || ''} ${e.emp_code || ''}`.toLowerCase().includes(search)) continue;
+      const stype = r.workflow_id ? stepType.get(`${clean(r.workflow_id)}:${Number(r.current_step)}`) || null : null;
+      const withManager = clean(r.status).toLowerCase() === 'pending' && stype === 'MANAGER' && !!clean(e.manager_id);
+      rows.push({ ...r, emp_name: e.full_name, emp_code: e.emp_code, profile_photo: e.profile_photo, step_type: stype, manager_name: mgrName.get(clean(e.manager_id)) || null, with_manager: withManager });
+    }
+    return jsonSuccess({ requests: rows.slice(offset, offset + perPage), total: rows.length, page, per_page: perPage });
   } catch (e: any) {
     return jsonError(e, 500);
   }

@@ -212,9 +212,9 @@ export default function AdminLeaveManagement() {
                           <td style={{ padding: '12px 16px', fontSize: 13, whiteSpace: 'nowrap', color: '#475569' }}>{formatDT(r.start_date)} - {formatDT(r.end_date)}</td>
                           <td style={{ padding: '12px 16px', fontSize: 13, whiteSpace: 'nowrap', color: '#475569' }}>{r.duration} day{r.duration > 1 ? 's' : ''}</td>
                           <td style={{ padding: '12px 16px', fontSize: 13, whiteSpace: 'nowrap', color: '#475569' }}>{formatDT(r.applied_on)}</td>
-                          <td style={{ padding: '12px 16px', fontSize: 13 }}>{statusBadge(r.status)}</td>
+                          <td style={{ padding: '12px 16px', fontSize: 13 }}>{statusBadge(r.status)}{r.with_manager ? <div style={{ fontSize: 11.5, color: '#b45309', marginTop: 4 }}>With the manager{r.manager_name ? ': ' + r.manager_name : ''}</div> : null}</td>
                           <td style={{ padding: '12px 16px' }}>
-                            {(r.status || '').toLowerCase() === 'pending' ? (
+                            {(r.status || '').toLowerCase() === 'pending' && !r.with_manager ? (
                               <button onClick={() => setReviewReq(r)} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: 'var(--brand)', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Review</button>
                             ) : (
                               <button onClick={() => setReviewReq(r)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}>View</button>
@@ -312,7 +312,8 @@ export default function AdminLeaveManagement() {
             </div>
             <h5 style={{ fontSize: 13, color: 'var(--brand)', fontWeight: 600, marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Reason</h5>
             <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: '#f8fafc', fontSize: 13, color: '#0f172a', lineHeight: 1.5 }}>{reviewReq.reason || 'No reason provided.'}{reviewReq.supporting_doc && (<div style={{ marginTop: 10 }}><a href="#" onClick={async (e) => { e.preventDefault(); try { const res = await fetch(`${API}/leave/${reviewReq.id}/document`, { headers: auth() }); if (!res.ok) throw new Error((await res.json()).detail || 'Could not open the document'); window.open(URL.createObjectURL(await res.blob()), '_blank'); } catch (err) { alert(err.message); } }} style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>View supporting document &darr;</a></div>)}</div>
-            {(reviewReq.status || '').toLowerCase() === 'pending' && (
+            {reviewReq.with_manager && <div style={{ marginBottom: 16, padding: '10px 14px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 13 }}>This request is with the reporting manager{reviewReq.manager_name ? ' (' + reviewReq.manager_name + ')' : ''}. It comes to HR after the manager approves it.</div>}
+            {(reviewReq.status || '').toLowerCase() === 'pending' && !reviewReq.with_manager && (
               <>
                 <h5 style={{ fontSize: 13, color: 'var(--brand)', fontWeight: 600, marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Leave Balance</h5>
                 <BalanceView employeeId={reviewReq.employee_id} />

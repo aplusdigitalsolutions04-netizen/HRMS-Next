@@ -298,10 +298,9 @@ export async function hrRecipients(excludeEmail?: string): Promise<{ to: string;
   const set = parseAddressList(await settingValue(REQ_TO));
   if (set.list.length) return { to: set.list.join(','), bcc: '' };
   const hr = await query<RowDataPacket[]>('SELECT DISTINCT email FROM hr_admins WHERE email IS NOT NULL AND is_active = 1');
-  const smtp = await query<RowDataPacket[]>('SELECT default_cc_emails, default_bcc_emails FROM smtp_settings LIMIT 1').catch(() => []);
-  const split = (s: string) => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
-  const to = [...new Set([...hr.map(r => r.email), ...split(smtp[0]?.default_cc_emails)])].filter(e => e && e !== excludeEmail);
-  return { to: to.join(','), bcc: split(smtp[0]?.default_bcc_emails).join(',') };
+  // only the HR admins: the default Cc / Bcc of the SMTP settings are for other mails, and are not added here (one mail, not copies to many)
+  const to = [...new Set(hr.map(r => r.email))].filter(e => e && e !== excludeEmail);
+  return { to: to.join(','), bcc: '' };
 }
 
 export async function managerOf(employeeId: string): Promise<{ id: string; email_id: string; full_name: string } | null> {

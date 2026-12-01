@@ -256,6 +256,8 @@ const UpdateAttendance = () => {
                 .ua-save:disabled { opacity:.6; cursor:not-allowed; }
                 .ua-t tr.edited-row td { background:#f0fdf4 !important; }
                 .ua-t tr.sun-row td { background:#fffbeb; }
+                html[data-theme="dark"] .ua-t tr.edited-row td { background:rgba(34,197,94,.14) !important; }
+                html[data-theme="dark"] .ua-t tr.sun-row td { background:rgba(245,158,11,.10); }
                 .ua-empty { text-align:center; padding:40px 16px; color:#94a3b8; }
                 .ua-empty b { display:block; color:#64748b; font-size:.95rem; margin-top:6px; }
             `}</style>
