@@ -45,8 +45,8 @@ async function GET_handler(req: NextRequest) {
     for (const r of reqs) {
       const e = byId.get(clean(r.employee_id));
       if (!e) continue; // the employee was deleted
-      if (status && clean(r.status) !== status) continue;
-      if (type && clean(r.leave_type) !== type) continue;
+      if (status && clean(r.status).toLowerCase() !== status.trim().toLowerCase()) continue;
+      if (type && clean(r.leave_type).toLowerCase() !== type.trim().toLowerCase()) continue;
       // a request matches the range when it overlaps it
       if (/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) && day(r.end_date) < dateFrom) continue;
       if (/^\d{4}-\d{2}-\d{2}$/.test(dateTo) && day(r.start_date) > dateTo) continue;
