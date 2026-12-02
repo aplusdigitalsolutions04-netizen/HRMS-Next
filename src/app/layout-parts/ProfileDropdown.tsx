@@ -61,7 +61,7 @@ export default function ProfileDropdown() {
     sessionStorage.removeItem('token');
     sessionStorage.removeItem('role');
     sessionStorage.removeItem('permissions');
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   return (

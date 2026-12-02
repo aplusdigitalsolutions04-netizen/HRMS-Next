@@ -50,7 +50,20 @@ export default function EmployeeDashboard() {
   const role = sessionStorage.getItem('role');
   const pathname = window.location.pathname;
   const initialMenu = pathname === '/profile' ? 'profile' : pathname === '/change-password' ? 'changePassword' : pathname === '/my-payslips' ? 'payslips' : pathname === '/my-attendance' ? 'attendance' : pathname === '/notifications' ? 'notifications' : pathname.startsWith('/employee-leave') ? 'leave' : pathname.startsWith('/wfh') ? 'wfh' : 'dashboard';
-  const [activeMenu, setActiveMenu] = useState(initialMenu);
+  // the open page is kept for the session, so a refresh stays on the same page instead of going back to the dashboard
+  const savedMenu = (() => { try { return sessionStorage.getItem('emp_active_menu'); } catch { return null; } })();
+  // the side menu: a slim strip that opens while the pointer is on it (closes again as soon as a page is picked), or kept open when My Preferences says so
+  const [railOpen, setRailOpen] = useState(() => { try { return localStorage.getItem('sidebar_open') === '1'; } catch { return false; } });
+  const [railHold, setRailHold] = useState(false);
+  useEffect(() => {
+    const read = () => { try { setRailOpen(localStorage.getItem('sidebar_open') === '1'); } catch { /* keep as it is */ } };
+    window.addEventListener('sidebar-pref', read);
+    const tok = sessionStorage.getItem('token');
+    if (tok) fetch('/api/preferences', { headers: { Authorization: 'Bearer ' + tok } }).then(r => r.json()).then(d => { if (d && d.prefs && typeof d.prefs.sidebar_open === 'boolean') { try { localStorage.setItem('sidebar_open', d.prefs.sidebar_open ? '1' : '0'); } catch { /* ok */ } setRailOpen(d.prefs.sidebar_open); } }).catch(() => {});
+    return () => window.removeEventListener('sidebar-pref', read);
+  }, []);
+  const [activeMenu, setActiveMenuRaw] = useState(initialMenu === 'dashboard' && savedMenu && menuItems.some(m => m.key === savedMenu) ? savedMenu : initialMenu);
+  const setActiveMenu = (k) => { try { sessionStorage.setItem('emp_active_menu', typeof k === 'function' ? k(activeMenu) : k); } catch { /* ignore */ } setActiveMenuRaw(k); };
   const [profile, setProfile] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -147,7 +160,7 @@ export default function EmployeeDashboard() {
 
   useEffect(() => {
     const token = sessionStorage.getItem('token');
-    if (!token) { navigate('/login'); return; }
+    if (!token) { navigate('/login', { replace: true }); return; }
     const mcp = sessionStorage.getItem('must_change_password');
     if (mcp === 'true') { navigate('/force-change-password', { replace: true }); return; }
     const role = sessionStorage.getItem('role');
@@ -196,7 +209,8 @@ export default function EmployeeDashboard() {
     sessionStorage.removeItem('role');
     sessionStorage.removeItem('must_change_password');
     sessionStorage.removeItem('permissions');
-    navigate('/login');
+    sessionStorage.removeItem('emp_active_menu');
+    navigate('/login', { replace: true });
   };
 
   const markRead = (id) => {
@@ -235,11 +249,11 @@ export default function EmployeeDashboard() {
   const maxAtt = Math.max(presentDays, absentDays, leaveDays, 1);
 
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: 'transparent' }}>
+    <div className={railOpen ? 'emp-layout-pinned' : ''} style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: 'transparent' }}>
       <style>{empDashboardStyles}</style>
 
       {/* Sidebar */}
-      <aside className="emp-sidebar">
+      <aside className={`emp-sidebar${railOpen ? ' pinned' : ''}${railHold && !railOpen ? ' hold' : ''}`} onMouseLeave={() => setRailHold(false)}>
         <div className="sidebar-brand" style={{ borderBottom: '1px solid #e5e7eb', marginBottom: '10px' }}>
           <div className="brand-logo">
             {companySettings?.company_logo ? (
@@ -263,7 +277,8 @@ export default function EmployeeDashboard() {
             <button
               key={item.key}
               className={`emp-sidebar-item${activeMenu === item.key ? ' active' : ''}`}
-              onClick={() => {
+              onClick={(e) => {
+                e.currentTarget.blur(); setRailHold(true);   // the strip closes at once, and opens again when the pointer comes back
                 setActiveMenu(item.key);
                 if (item.key === 'profile') navigate('/profile');
                 else if (item.key === 'settings') navigate('/settings/company');

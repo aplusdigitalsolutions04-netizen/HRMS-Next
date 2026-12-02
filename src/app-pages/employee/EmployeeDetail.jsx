@@ -423,8 +423,9 @@ const EmployeeDetail = () => {
                                         <tbody>
                                             {permDocs.map(d => {
                                                 const opt = DOC_OPTIONS.find(o => o.key === d.key) || {};
-                                                const onProfile = !!(employee && opt.column && employee[opt.column]);
                                                 const sent = uploads.find(u => u.document_type === d.key);
+                                                // a newer upload (waiting or approved) is shown instead of the old file on the profile
+                                                const onProfile = !!(employee && opt.column && employee[opt.column]) && !(sent && sent.status === 'pending');
                                                 return (
                                                     <tr key={d.key} style={{ background: d.permission === 'requested' ? 'var(--brand-soft)' : undefined }}>
                                                         <td style={{ fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap' }}>{d.label}</td>

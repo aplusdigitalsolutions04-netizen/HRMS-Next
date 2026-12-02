@@ -37,7 +37,7 @@ async function GET_handler(req: NextRequest) {
     if (!user) return jsonError('Not authenticated', 401);
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status') || '';
-    const { page, perPage, offset } = parsePagination(searchParams, 20);
+    const { page, perPage, offset } = parsePagination(searchParams, 20, 500);
 
     if (user.type === 'employee') {
       if (searchParams.get('team')) {
@@ -75,9 +75,21 @@ async function GET_handler(req: NextRequest) {
     const mgrs = mgrIds.length ? await query<RowDataPacket[]>(`SELECT id, full_name FROM employees WHERE id IN (${inList(mgrIds.length)})`, mgrIds) : [];
     const mgrName = new Map(mgrs.map(m => [clean(m.id), m.full_name]));
 
+    // ?month=YYYY-MM (the month the request is for) and ?emp_code= narrow the list; the counts of the tabs follow them
+    const monthQ = clean(searchParams.get('month')), codeQ = clean(searchParams.get('emp_code'));
+    const ymOf = (r: any) => dayOf(r.attendance_date).slice(0, 7);
+    const scoped = regs.filter(r => (!monthQ || ymOf(r) === monthQ) && (!codeQ || clean(r.emp_code) === codeQ));
     const by: Record<string, number> = {};
-    regs.forEach(r => { const k = clean(r.status); by[k] = (by[k] || 0) + 1; });
-    let list = regs.filter(r => {
+    scoped.forEach(r => { const k = clean(r.status); by[k] = (by[k] || 0) + 1; });
+    // what the month and employee pickers offer: every month / employee that has requests, with how many wait
+    const mm = new Map<string, { n: number; pending: number }>(), pp = new Map<string, { name: string; n: number; pending: number }>();
+    for (const r of regs) {
+      const k = ymOf(r); const m = mm.get(k) || { n: 0, pending: 0 }; m.n++; if (clean(r.status) === 'Pending') m.pending++; mm.set(k, m);
+      if (!monthQ || k === monthQ) { const c = clean(r.emp_code); const q = pp.get(c) || { name: emps.get(c)?.full_name || c, n: 0, pending: 0 }; q.n++; if (clean(r.status) === 'Pending') q.pending++; pp.set(c, q); }
+    }
+    const months = [...mm].filter(([k]) => /^\d{4}-\d{2}$/.test(k)).sort((x, y) => y[0].localeCompare(x[0])).map(([k, v]) => ({ ym: k, ...v }));
+    const people = [...pp].sort((x, y) => x[1].name.localeCompare(y[1].name)).map(([code, v]) => ({ emp_code: code, ...v }));
+    let list = scoped.filter(r => {
       if (status && clean(r.status) !== status) return false;
       if (search) { const e = emps.get(clean(r.emp_code)); if (!`${e?.full_name || ''} ${r.emp_code || ''}`.toLowerCase().includes(search)) return false; }
       return true;
@@ -100,7 +112,7 @@ async function GET_handler(req: NextRequest) {
         awaiting: stepOf(r), manager_name: e ? mgrName.get(clean(e.manager_id)) || null : null, cur_in: a?.in_time ?? null, cur_out: a?.out_time ?? null, cur_status: a?.status ?? null,
       };
     });
-    return jsonSuccess({ requests: rows, total, page, per_page: perPage, counts: by });
+    return jsonSuccess({ requests: rows, total, page, per_page: perPage, counts: by, months, people });
   } catch (e: any) { return jsonError(e, 500); }
 }
 

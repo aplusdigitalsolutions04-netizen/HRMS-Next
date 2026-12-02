@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useCompany } from '../shared/useCompany';
 
@@ -126,6 +126,10 @@ export default function HRLogin() {
     const [shaking, setShaking] = useState(false);
     const shake = () => { setShaking(false); requestAnimationFrame(() => { setShaking(true); setTimeout(() => setShaking(false), 500); }); };
     const [loading, setLoading] = useState(false);
+    // already signed in (for example after pressing Back): the login page is skipped
+    useEffect(() => {
+        if (sessionStorage.getItem('token')) navigate(sessionStorage.getItem('must_change_password') === 'true' ? '/force-change-password' : '/', { replace: true });
+    }, []);
     const [done, setDone] = useState(false);
     const [theme, setTheme] = useState(() => { try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
 
@@ -151,6 +155,7 @@ export default function HRLogin() {
             if (response.ok) {
                 // only the username is remembered, never the password
                 try { if (remember) localStorage.setItem(USER_KEY, email.trim()); else localStorage.removeItem(USER_KEY); } catch { /* ignore */ }
+                sessionStorage.removeItem('emp_active_menu');
                 sessionStorage.setItem('token', data.access_token);
                 sessionStorage.setItem('role', data.role || 'USER');
                 sessionStorage.setItem('permissions', JSON.stringify(data.permissions || {}));
@@ -162,7 +167,7 @@ export default function HRLogin() {
                 sessionStorage.setItem('must_change_password', mcp ? 'true' : 'false');
                 // a short "welcome" moment on the button, then the same destination as before
                 setDone(true);
-                setTimeout(() => { if (mcp) navigate('/force-change-password', { replace: true }); else navigate('/'); }, 650);
+                setTimeout(() => { if (mcp) navigate('/force-change-password', { replace: true }); else navigate('/', { replace: true }); }, 650);
             } else {
                 setError(data.detail || 'Invalid username or password');
                 shake();
@@ -175,9 +180,41 @@ export default function HRLogin() {
         }
     };
 
-    const forgot = () => (window.Swal
-        ? window.Swal.fire('Forgot Password', 'Please contact your HR administrator to reset your password.', 'info')
-        : alert('Please contact your HR administrator to reset your password.'));
+    // Forgot password: step 1 = email, step 2 = OTP from the mail + a new password
+    const [fp, setFp] = useState(null); // null = normal login; { step: 1 | 2, email, otp, pw, pw2, msg, err, busy }
+    const upFp = (o) => setFp(f => ({ ...f, ...o }));
+    // the eye on a password field of the forgot-password form: shows or hides what was typed
+    const eye = (key) => (
+        <button type="button" className="ap-eye" onClick={() => upFp({ [key]: !fp[key] })} aria-label={fp[key] ? 'Hide password' : 'Show password'} aria-pressed={!!fp[key]}>
+            {fp[key]
+                ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-6 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 5c6 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19M1 1l22 22" /></svg>
+                : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>}
+        </button>
+    );
+    const forgot = () => setFp({ step: 1, email: email.includes('@') ? email.trim() : '', otp: '', pw: '', pw2: '', msg: '', err: '', busy: false });
+    const fpPost = async (url, body) => {
+        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.detail || 'Something went wrong');
+        return d;
+    };
+    const sendOtp = async (e) => {
+        e && e.preventDefault();
+        upFp({ busy: true, err: '', msg: '' });
+        try { const d = await fpPost('/api/forgot-password/request', { email: fp.email }); upFp({ step: 2, msg: d.message, busy: false }); }
+        catch (x) { upFp({ err: x.message, busy: false }); }
+    };
+    const resetPw = async (e) => {
+        e.preventDefault();
+        if (fp.pw !== fp.pw2) { upFp({ err: 'The two passwords do not match' }); return; }
+        upFp({ busy: true, err: '' });
+        try {
+            await fpPost('/api/forgot-password/reset', { email: fp.email, otp: fp.otp, new_password: fp.pw });
+            setPassword(''); setEmail(fp.email); setError('');
+            setFp(null);
+            if (window.Swal) window.Swal.fire({ icon: 'success', title: 'Password changed', text: 'Please log in with your new password.', timer: 2600, showConfirmButton: false });
+        } catch (x) { upFp({ err: x.message, busy: false }); }
+    };
 
     const name = company.company_name || '';
     return (
@@ -212,6 +249,41 @@ export default function HRLogin() {
                 <div className="ap-main">
                     <div className={`ap-form${shaking ? ' ap-shaking' : ''}`}>
                         <div className="ap-mini"><img className="ap-logo-d" src="/api/company-logo?dark=1" alt={name} /><img className="ap-logo-l" src="/api/company-logo" alt={name} /></div>
+                        {fp ? (
+                            <>
+                                <h2>Reset password</h2>
+                                <p className="ap-sub">{fp.step === 1 ? 'Enter your registered email. We will send a 6-digit OTP to it.' : 'Enter the OTP from your email and choose a new password.'}</p>
+                                {fp.err && <div className="ap-err" role="alert"><span>{fp.err}</span></div>}
+                                {fp.step === 2 && fp.msg && <p className="ap-sub" style={{ marginTop: -10 }}>{fp.msg}</p>}
+                                <form onSubmit={fp.step === 1 ? sendOtp : resetPw}>
+                                    <div className="ap-field">
+                                        <label htmlFor="fpEmail">Email</label>
+                                        <div className="ap-in"><input type="email" id="fpEmail" value={fp.email} onChange={e => upFp({ email: e.target.value })} placeholder="Enter your email" required disabled={fp.step === 2} /></div>
+                                    </div>
+                                    {fp.step === 2 && (
+                                        <>
+                                            <div className="ap-field">
+                                                <label htmlFor="fpOtp">OTP</label>
+                                                <div className="ap-in"><input type="text" id="fpOtp" inputMode="numeric" maxLength={6} value={fp.otp} onChange={e => upFp({ otp: e.target.value.replace(/\D/g, '') })} placeholder="6-digit OTP" autoComplete="one-time-code" required /></div>
+                                            </div>
+                                            <div className="ap-field">
+                                                <label htmlFor="fpPw">New password</label>
+                                                <div className="ap-in"><input type={fp.show1 ? 'text' : 'password'} id="fpPw" value={fp.pw} onChange={e => upFp({ pw: e.target.value })} placeholder="New password" autoComplete="new-password" required />{eye('show1')}</div>
+                                            </div>
+                                            <div className="ap-field">
+                                                <label htmlFor="fpPw2">Confirm new password</label>
+                                                <div className="ap-in"><input type={fp.show2 ? 'text' : 'password'} id="fpPw2" value={fp.pw2} onChange={e => upFp({ pw2: e.target.value })} placeholder="Confirm new password" autoComplete="new-password" required />{eye('show2')}</div>
+                                            </div>
+                                        </>
+                                    )}
+                                    <button type="submit" className="ap-submit" disabled={fp.busy}>{fp.busy ? 'Please wait…' : fp.step === 1 ? 'Send OTP' : 'Change password'}</button>
+                                    <div className="ap-opts" style={{ justifyContent: 'space-between' }}>
+                                        <button type="button" className="ap-link" onClick={() => setFp(null)}>Back to login</button>
+                                        {fp.step === 2 && <button type="button" className="ap-link" onClick={sendOtp} disabled={fp.busy}>Resend OTP</button>}
+                                    </div>
+                                </form>
+                            </>
+                        ) : (<>
                         <h2>Sign in</h2>
                         <p className="ap-sub">Enter your credentials to continue to the HR Management Portal.</p>
 
@@ -256,6 +328,7 @@ export default function HRLogin() {
                                         : <>Log In<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></>}
                             </button>
                         </form>
+                        </>)}
                         <div className="ap-secure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="5" y="10" width="14" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>Protected workspace · Authorized users only</div>
                     </div>
                 </div>

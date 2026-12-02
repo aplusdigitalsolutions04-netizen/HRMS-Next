@@ -20,6 +20,8 @@ export function proxy(request: NextRequest) {
   if (pathname.startsWith('/api/')) {
     if (pathname === '/api/token' ||
         pathname === '/api/logout' ||
+        pathname === '/api/forgot-password/request' ||
+        pathname === '/api/forgot-password/reset' ||
         pathname === '/api/company-logo' ||
         pathname === '/api/company-public' ||
         pathname === '/api/app-config' ||

@@ -117,7 +117,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
      FROM employees e JOIN salary_structures ss ON e.emp_code = ss.emp_code
      LEFT JOIN el_frequencies ef ON ef.id = ss.el_frequency_id AND ef.is_active = 1
      WHERE e.status IN ${working.sql} AND e.is_deleted = 0 ${onlyEmpCode ? 'AND e.emp_code = ?' : ''}
-     ORDER BY e.full_name`,
+     ORDER BY LOWER(TRIM(e.full_name)), e.emp_code`,
     [...working.params, ...(onlyEmpCode ? [onlyEmpCode] : [])]
   );
 

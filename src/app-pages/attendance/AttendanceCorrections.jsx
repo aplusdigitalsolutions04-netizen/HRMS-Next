@@ -7,6 +7,7 @@ import { Tabs } from '@/lib/ui-motion';
 const API = '/api';
 import useLiveRefresh from '@/lib/live';
 const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token') });
+const monthLabel = (ym) => { const [y, m] = String(ym).split('-').map(Number); return y && m ? new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : ym; };
 const fmtDate = (d) => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
 
 // HR side of "I forgot to punch": employees raise a request from their portal; approving it fixes
@@ -22,6 +23,12 @@ export default function AttendanceCorrections() {
   const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState('');
+  // the requests by employee (default) or as one list; by month and by employee
+  const [view, setView] = useState('employee');
+  const [month, setMonth] = useState('');   // YYYY-MM, '' = every month
+  const [empCode, setEmpCode] = useState('');
+  const [months, setMonths] = useState([]);
+  const [people, setPeople] = useState([]);
   const [loadErr, setLoadErr] = useState('');
   const ready = useRef(false);
 
@@ -29,15 +36,20 @@ export default function AttendanceCorrections() {
     if (!o.silent) setLoading(true);
     const st = o.status !== undefined ? o.status : tab;
     const q = o.search !== undefined ? o.search : search;
-    const params = new URLSearchParams({ page: p, per_page: o.perPage || pageSize });
+    const vw = o.view !== undefined ? o.view : view;
+    const mo = o.month !== undefined ? o.month : month;
+    const ec = o.empCode !== undefined ? o.empCode : empCode;
+    const params = new URLSearchParams({ page: vw === 'employee' ? 1 : p, per_page: vw === 'employee' ? 500 : (o.perPage || pageSize) });
+    if (mo) params.set('month', mo);
+    if (ec) params.set('emp_code', ec);
     if (st && st !== 'All') params.set('status', st);
     if (q.trim()) params.set('search', q.trim());
     fetch(`${API}/attendance/regularization?${params}`, { headers: auth() })
       .then(r => r.json())
-      .then(d => { setLoadErr(d.requests ? '' : (d.detail || 'The requests could not be loaded.')); setRows(d.requests || []); setTotal(d.total || 0); setCounts(d.counts || {}); setPage(d.page || 1); })
+      .then(d => { setLoadErr(d.requests ? '' : (d.detail || 'The requests could not be loaded.')); setRows(d.requests || []); setTotal(d.total || 0); setCounts(d.counts || {}); setPage(d.page || 1); setMonths(d.months || []); setPeople(d.people || []); })
       .catch(() => { setLoadErr('The requests could not be loaded. Check the connection and press Reset.'); setRows([]); setTotal(0); })
       .finally(() => setLoading(false));
-  }, [page, tab, search, pageSize]);
+  }, [page, tab, search, pageSize, view, month, empCode]);
 
   useEffect(() => { load(1); }, []);
   useLiveRefresh(() => load(page, { silent: true }));
@@ -74,9 +86,26 @@ export default function AttendanceCorrections() {
   };
   const all = (counts.Pending || 0) + (counts.Approved || 0) + (counts.Rejected || 0);
 
+  // by employee: the requests of one person together (name, how many, how many wait), newest day first; the month of each day is on its row
+  const items = (() => {
+    if (view !== 'employee') return rows.map((r, i) => ({ r, n: (page - 1) * pageSize + i + 1 }));
+    const g = new Map();
+    rows.forEach(r => { const k = r.emp_code || r.employee_name || '-'; if (!g.has(k)) g.set(k, []); g.get(k).push(r); });
+    const out = []; let n = 0;
+    [...g.values()].sort((a, b) => String(a[0].employee_name || '').localeCompare(String(b[0].employee_name || ''))).forEach(list => {
+      list.sort((a, b) => String(b.attendance_date).localeCompare(String(a.attendance_date)));
+      out.push({ head: true, key: 'h' + list[0].emp_code, name: list[0].employee_name || '-', code: list[0].emp_code, n: list.length, pending: list.filter(x => x.status === 'Pending').length });
+      list.forEach(r => out.push({ r, n: ++n }));
+    });
+    return out;
+  })();
+
   return (
     <div>
       <style>{`
+        .ac-gh td { background:#faf6f2; font-weight:700; color:#0f172a; font-size:.82rem; border-top:1px solid #eadfd5; }
+        html[data-theme="dark"] .ac-gh td { background:var(--d-surface-2); color:var(--d-ink); border-top-color:var(--d-line); }
+        .ac-mo { display:block; font-size:.68rem; color:#94a3b8; font-weight:600; margin-top:1px; }
         .ac-t { width:100%; border-collapse:collapse; }
         .ac-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; white-space:nowrap; }
         .ac-t td { padding:9px 12px; font-size:.82rem; color:#334155; border-bottom:1px solid #f4f6fa; vertical-align:middle; }
@@ -108,7 +137,19 @@ export default function AttendanceCorrections() {
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
           <input type="text" placeholder="Search by employee name or code..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
-        <button className="btn-reset" onClick={() => { setSearch(''); load(1, { search: '' }); }}>Reset</button>
+        <select value={month} onChange={e => { setMonth(e.target.value); setEmpCode(''); setPage(1); load(1, { month: e.target.value, empCode: '' }); }} aria-label="Month">
+          <option value="">All months</option>
+          {months.map(m => <option key={m.ym} value={m.ym}>{monthLabel(m.ym)} ({m.n}{m.pending ? `, ${m.pending} pending` : ''})</option>)}
+        </select>
+        <select value={empCode} onChange={e => { setEmpCode(e.target.value); setPage(1); load(1, { empCode: e.target.value }); }} aria-label="Employee">
+          <option value="">All employees</option>
+          {people.map(pp => <option key={pp.emp_code} value={pp.emp_code}>{pp.name} ({pp.n})</option>)}
+        </select>
+        <select value={view} onChange={e => { setView(e.target.value); setPage(1); load(1, { view: e.target.value }); }} aria-label="View">
+          <option value="employee">Group by employee</option>
+          <option value="list">One list</option>
+        </select>
+        <button className="btn-reset" onClick={() => { setSearch(''); setMonth(''); setEmpCode(''); load(1, { search: '', month: '', empCode: '' }); }}>Reset</button>
       </div>
 
       {loadErr && <div style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 13 }}>{loadErr}</div>}
@@ -123,13 +164,17 @@ export default function AttendanceCorrections() {
                 <tr><td colSpan="9" style={{ textAlign: 'center', padding: 26, color: '#94a3b8' }}>Loading...</td></tr>
               ) : rows.length === 0 ? (
                 <tr><td colSpan="9" style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>No {tab === 'All' ? '' : tab.toLowerCase() + ' '}correction requests.</td></tr>
-              ) : rows.map((r, i) => {
+              ) : items.map((it) => {
+                if (it.head) return (
+                  <tr key={it.key} className="ac-gh"><td colSpan="9">{it.name} <span style={{ color: '#94a3b8', fontWeight: 500 }}>({it.code})</span> &middot; {it.n} request{it.n > 1 ? 's' : ''}{it.pending ? <span style={{ color: '#b45309' }}> &middot; {it.pending} pending</span> : null}</td></tr>
+                );
+                const r = it.r;
                 const st = r.cur_status ? sm.find('attendance', r.cur_status) : null;
                 return (
                   <tr key={r.id}>
-                    <td style={{ color: '#94a3b8' }}>{(page - 1) * pageSize + i + 1}</td>
+                    <td style={{ color: '#94a3b8' }}>{it.n}</td>
                     <td style={{ fontWeight: 600, color: '#0f172a' }}>{r.employee_name || '-'}<div style={{ fontSize: '.7rem', color: '#94a3b8', fontWeight: 500 }}>{r.emp_code}</div></td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.attendance_date)}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.attendance_date)}<span className="ac-mo">{monthLabel(String(r.attendance_date).slice(0, 7))}</span></td>
                     <td style={{ whiteSpace: 'nowrap' }}>{r.request_type || 'Missed punch'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{r.cur_in || '--:--'} - {r.cur_out || '--:--'}{st && <> <span style={pillStyle(st.color)}>{st.label}</span></>}</td>
                     <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{r.request_type === 'Late coming' ? `Arrived ${r.in_time}` : `${r.in_time} - ${r.out_time}`}</td>
@@ -151,9 +196,9 @@ export default function AttendanceCorrections() {
             </tbody>
           </table>
         </div>
-        <div style={{ padding: '0 14px 12px' }}>
+        {view !== 'employee' && <div style={{ padding: '0 14px 12px' }}>
           <Pagination page={page} totalItems={total} pageSize={pageSize} itemLabel="requests" onPageChange={p => load(p)} onPageSizeChange={n => { setPageSize(n); load(1, { perPage: n }); }} />
-        </div>
+        </div>}
       </div>
     </div>
   );

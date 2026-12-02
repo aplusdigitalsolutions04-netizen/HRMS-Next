@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import HomeWidgets from './HomeWidgets';
+import MonthCards, { useMonthCards, useClBalance } from './MonthCards';
 import useStatusMaster, { pillStyle } from '../../shared/useStatusMaster';
 
 const API = '/api';
@@ -133,6 +134,67 @@ function HolidaysCard() {
   );
 }
 
+// Days (before today) with one punch only: the check-in is there but the check-out is missing, or the other way round. A day that already has a
+// correction request (waiting or approved) is not listed. One press opens the correction form of that day, with the recorded time filled in.
+function MissingPunchAlert({ goTo }) {
+  const [days, setDays] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    const t = new Date();
+    const months = [[t.getMonth() + 1, t.getFullYear()]];
+    if (t.getDate() < 8) { const pm = new Date(t.getFullYear(), t.getMonth() - 1, 1); months.push([pm.getMonth() + 1, pm.getFullYear()]); }
+    const has = (v) => !!v && v !== '--:--';
+    Promise.all([
+      ...months.map(([m, y]) => fetch(`${API}/my-attendance/records?page=1&per_page=31&sort=date&order=desc&month=${m}&year=${y}`, { headers: auth() }).then(r => r.json()).catch(() => ({}))),
+      fetch(`${API}/attendance/regularization`, { headers: auth() }).then(r => r.json()).catch(() => ({})),
+    ]).then(parts => {
+      if (!alive) return;
+      const reqs = parts[parts.length - 1].requests || [];
+      const asked = new Set(reqs.filter(x => x.status === 'Pending' || x.status === 'Approved').map(x => String(x.attendance_date).slice(0, 10)));
+      const today = ymd(new Date());
+      const list = [];
+      parts.slice(0, -1).forEach(j => (j.records || []).forEach(r => {
+        const d = r.date_str; if (!d || d >= today || asked.has(d)) return;
+        if (has(r.in_time) !== has(r.out_time)) list.push({ date: d, missing: has(r.in_time) ? 'check-out' : 'check-in' });
+      }));
+      list.sort((a, b) => (a.date < b.date ? 1 : -1));
+      setDays(list);
+    });
+    return () => { alive = false; };
+  }, []);
+  if (days.length === 0) return null;
+  const fmt = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  const open = (d) => { try { sessionStorage.setItem('emp_corr_prefill', d); } catch { /* ignore */ } goTo('attendance'); };
+  return (
+    <div style={{ margin: '0 0 16px', padding: '12px 16px', borderRadius: 12, background: '#fffbeb', border: '1px solid #fde68a', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b45309" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+      <div style={{ flex: 1, minWidth: 220, fontSize: 13.5, color: '#78350f', lineHeight: 1.5 }}>
+        <b>{days.length === 1 ? 'A punch is missing' : `${days.length} days have a missing punch`}</b>
+        {' - '}
+        {days.slice(0, 3).map((x, i) => <span key={x.date}>{i > 0 ? ', ' : ''}{fmt(x.date)} ({x.missing})</span>)}
+        {days.length > 3 ? ` and ${days.length - 3} more` : ''}. Send a correction request so HR can fix it.
+      </div>
+      <button type="button" onClick={() => open(days[0].date)} style={{ border: 'none', background: '#b45309', color: '#fff', borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>Request correction</button>
+    </div>
+  );
+}
+
+// The cards of the home page in one grid: this month's five numbers, the Casual Leave that can still be taken, the documents and the notifications
+function MonthCardsRow({ goTo, docCount, notificationsCount }) {
+  const data = useMonthCards();
+  const bal = useClBalance();
+  const nf = (v) => (Number.isInteger(v) ? v : Number(v).toFixed(1));
+  const extra = [];
+  if (bal) extra.push({
+    label: 'CL Balance', color: '#f97316', value: bal.eligible ? `${nf(bal.available)} Day${bal.available === 1 ? '' : 's'}` : 'Not yet',
+    small: bal.eligible ? `${nf(bal.used_year)} taken in ${bal.year}` : `CL starts ${bal.after_months} months after joining`,
+    hint: 'Casual Leave you can take now, by the rules HR has set',
+  });
+  extra.push({ label: 'Documents', color: '#8a6a52', value: String(docCount ?? 0), small: 'available', hint: 'Your documents', onClick: () => goTo && goTo('documents') });
+  extra.push({ label: 'Notifications', color: '#ef4444', value: String(notificationsCount ?? 0), small: 'unread', hint: 'Your notifications', onClick: () => goTo && goTo('notifications') });
+  return <MonthCards data={data} extra={extra} />;
+}
+
 const homeStyles = `
 .td-row { display:grid; grid-template-columns: 3fr 2fr; gap:16px; margin-bottom:20px; }
 .td-card { margin-bottom:0 !important; }
@@ -175,44 +237,8 @@ export default function DashboardHome({ goTo, greeting, empName, presentDays, to
         <div className="emp-banner-waves" />
       </div>
 
-      <div className="emp-stats">
-        <div className="emp-stat-card">
-          <div className="emp-stat-header">
-            <div className="emp-stat-icon" style={{ background: 'var(--brand-soft)' }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6f4e37" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            </div>
-          </div>
-          <div className="emp-stat-value">{presentDays} / {totalAttDays} Days</div>
-          <div className="emp-stat-label">This Month</div>
-        </div>
-        <div className="emp-stat-card">
-          <div className="emp-stat-header">
-            <div className="emp-stat-icon" style={{ background: '#fef3c7' }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-            </div>
-          </div>
-          <div className="emp-stat-value">{leaveDays} Days</div>
-          <div className="emp-stat-label">Leave Taken</div>
-        </div>
-        <div className="emp-stat-card">
-          <div className="emp-stat-header">
-            <div className="emp-stat-icon" style={{ background: 'var(--brand-soft-2)' }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8a6a52" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            </div>
-          </div>
-          <div className="emp-stat-value">{docCount}</div>
-          <div className="emp-stat-label">Documents Available</div>
-        </div>
-        <div className="emp-stat-card">
-          <div className="emp-stat-header">
-            <div className="emp-stat-icon" style={{ background: '#fce4ec' }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
-            </div>
-          </div>
-          <div className="emp-stat-value">{notificationsCount}</div>
-          <div className="emp-stat-label">Notifications</div>
-        </div>
-      </div>
+      <MissingPunchAlert goTo={goTo} />
+      <MonthCardsRow goTo={goTo} docCount={docCount} notificationsCount={notificationsCount} />
 
       <style>{homeStyles}</style>
       <div className="td-row">

@@ -87,7 +87,7 @@ export default function Preferences() {
         </div>
       </div>
 
-      {!isEmployee && (
+      {(
         <div style={card}>
           <h3 style={{ margin: '0 0 4px', fontSize: '.95rem' }}>Side menu</h3>
           <p style={{ margin: '0 0 6px', fontSize: '.82rem', color: '#64748b' }}>The side menu is a slim strip that opens when the mouse is on it. Keep it open if you want to see the names of the pages all the time.</p>

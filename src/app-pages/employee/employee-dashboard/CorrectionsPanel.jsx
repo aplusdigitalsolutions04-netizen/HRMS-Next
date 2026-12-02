@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Swal from 'sweetalert2';
 
 const API = '/api';
@@ -12,7 +12,7 @@ const EMPTY = { request_type: 'Missed punch', attendance_date: '', in_time: '', 
 // Two kinds of request, both with a reason: "Missed punch" (the times you were in) and "Late coming" (the time you
 // arrived). The reporting manager approves first, then HR. Approved missed punches correct that day's attendance.
 // Managers also see their team's requests here.
-export default function CorrectionsPanel({ prefillDate }) {
+export default function CorrectionsPanel({ prefillDate, prefillNonce, dayTimes = {} }) {
   const [list, setList] = useState([]);
   const [team, setTeam] = useState([]);
   const [form, setForm] = useState({ ...EMPTY, attendance_date: prefillDate || '' });
@@ -27,7 +27,21 @@ export default function CorrectionsPanel({ prefillDate }) {
   }, []);
   useEffect(() => { load(); }, [load]);
   useLiveRefresh(load);
-  useEffect(() => { if (prefillDate) setForm(f => ({ ...f, attendance_date: prefillDate })); }, [prefillDate]);
+  // the times already recorded for a day are put in the form, so only what is missing has to be added (a day with the check-in only: add the out time)
+  const hm = (t) => (t && String(t) !== '--:--' ? String(t).slice(0, 5) : '');
+  const recorded = (date) => { const x = dayTimes[date]; return x ? { in_time: hm(x.in_time), out_time: hm(x.out_time) } : null; };
+  const withRecorded = (f, date) => { const r = recorded(date); return r ? { ...f, attendance_date: date, in_time: r.in_time, out_time: r.out_time } : { ...f, attendance_date: date }; };
+  useEffect(() => { if (prefillDate) setForm(f => withRecorded(f, prefillDate)); }, [prefillDate, prefillNonce]);
+  // the day's records can arrive after the form was opened (coming from the dashboard): fill the times once they are there, once for each day
+  const filledFor = useRef('');
+  useEffect(() => { filledFor.current = ''; }, [prefillDate, prefillNonce]);
+  useEffect(() => {
+    if (editId || !form.attendance_date || filledFor.current === form.attendance_date) return;
+    const r = recorded(form.attendance_date);
+    if (!r) return;
+    filledFor.current = form.attendance_date;
+    if ((r.in_time || r.out_time) && !form.in_time && !form.out_time) setForm(f => ({ ...f, in_time: r.in_time, out_time: r.out_time }));
+  });
 
   const submit = async (e) => {
     e.preventDefault();
@@ -36,7 +50,7 @@ export default function CorrectionsPanel({ prefillDate }) {
       const res = await fetch(editId ? `${API}/attendance/regularization/${editId}` : `${API}/attendance/regularization`, { method: editId ? 'PUT' : 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || 'Could not send the request');
-      Swal.fire({ icon: 'success', title: editId ? 'Request updated' : 'Request sent', text: editId ? 'Your changes were sent to the person who is reviewing it.' : d.message + ' You will get a notification.', timer: 2400, showConfirmButton: false });
+      Swal.fire({ icon: 'success', title: editId ? 'Request updated' : 'Request sent', text: editId ? 'Your changes were sent to the person who is reviewing it.' : d.message + ' (for ' + fmt(form.attendance_date) + ') You will get a notification.', timer: 2400, showConfirmButton: false });
       setEditId(null);
       setForm({ ...EMPTY, request_type: form.request_type });
       load();
@@ -126,7 +140,8 @@ export default function CorrectionsPanel({ prefillDate }) {
           <p style={{ margin: '0 0 12px', fontSize: 12.5, color: '#64748b' }}>
             {late ? 'Tell the day, the time you arrived and why. Your reporting manager approves first, then HR.' : 'Tell the day and the times you were in. Your reporting manager approves first, then HR. Once approved, that day\'s attendance is corrected.'}
           </p>
-          <div style={{ marginBottom: 10 }}><label style={lab}>Date</label><input type="date" style={inp} max={todayStr()} required value={form.attendance_date} onChange={e => setForm(f => ({ ...f, attendance_date: e.target.value }))} /></div>
+          <div style={{ marginBottom: 10 }}><label style={lab}>Date</label><input type="date" style={inp} max={todayStr()} required value={form.attendance_date} onChange={e => { const v = e.target.value; setForm(f => (editId ? { ...f, attendance_date: v } : withRecorded({ ...f, in_time: '', out_time: '' }, v))); }} />
+            {(() => { const r = recorded(form.attendance_date); return r ? <div style={{ fontSize: 12, color: '#64748b', marginTop: 5 }}>Recorded for this day: In <b>{r.in_time || 'missing'}</b> &middot; Out <b style={!r.out_time ? { color: '#b91c1c' } : undefined}>{r.out_time || 'missing'}</b></div> : null; })()}</div>
           <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
             <div style={{ flex: 1 }}><label style={lab}>{late ? 'Arrived at' : 'In time'}</label><input type="time" style={inp} required value={form.in_time} onChange={e => setForm(f => ({ ...f, in_time: e.target.value }))} /></div>
             {!late && <div style={{ flex: 1 }}><label style={lab}>Out time</label><input type="time" style={inp} required value={form.out_time} onChange={e => setForm(f => ({ ...f, out_time: e.target.value }))} /></div>}

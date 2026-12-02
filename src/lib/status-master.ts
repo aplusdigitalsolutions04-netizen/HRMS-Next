@@ -61,13 +61,13 @@ const DEFAULTS: Omit<StatusRow, 'id'>[] = [
     description: 'The employee worked on a week off or a holiday.', used_for: 'Each Extra Work day adds one day\'s pay (times the Extra Work rate in Payslip Settings) to the salary. Shown as its own count, not as a normal present day.',
     can_login: 0, is_working: 0, in_attendance: 0, is_system: 1, is_active: 1, sort_order: 70 },
 
-  { group_key: 'attendance', code: 'CL', label: 'Casual Leave', color: '#0d9488', behavior: 'other', present_weight: 0, unpaid_weight: 0, extra_pay: 0, source_codes: 'CL',
+  { group_key: 'attendance', code: 'CL', label: 'Casual Leave', color: '#f97316', behavior: 'other', present_weight: 0, unpaid_weight: 0, extra_pay: 0, source_codes: 'CL',
     description: 'A day of Casual Leave (1 day a month, see Attendance Settings).', used_for: 'A paid day: no salary is cut. Set automatically when a leave request is fully approved. Counted against the yearly CL days on the Salary Sheet.',
     can_login: 0, is_working: 0, in_attendance: 0, is_system: 0, is_active: 1, sort_order: 80 },
-  { group_key: 'attendance', code: 'CL/2', label: 'Half Casual Leave', color: '#14b8a6', behavior: 'other', present_weight: 0.5, unpaid_weight: 0, extra_pay: 0, source_codes: 'CL/2',
+  { group_key: 'attendance', code: 'CL/2', label: 'Half Casual Leave', color: '#fb923c', behavior: 'other', present_weight: 0.5, unpaid_weight: 0, extra_pay: 0, source_codes: 'CL/2',
     description: 'Half a day of Casual Leave (the other half the employee worked).', used_for: 'A paid day. Counts as half a CL day on the Salary Sheet.',
     can_login: 0, is_working: 0, in_attendance: 0, is_system: 0, is_active: 1, sort_order: 85 },
-  { group_key: 'attendance', code: 'UPL', label: 'Unpaid Leave', color: '#be123c', behavior: 'other', present_weight: 0, unpaid_weight: 1, extra_pay: 0, source_codes: 'UPL',
+  { group_key: 'attendance', code: 'UPL', label: 'Unpaid Leave', color: '#dc2626', behavior: 'other', present_weight: 0, unpaid_weight: 1, extra_pay: 0, source_codes: 'UPL',
     description: 'Leave beyond the month\'s Casual Leave.', used_for: 'The whole day is unpaid in the salary sheet (salary is cut for it). Set automatically when an approved leave goes past the CL of the month.',
     can_login: 0, is_working: 0, in_attendance: 0, is_system: 0, is_active: 1, sort_order: 90 },
 
@@ -123,6 +123,10 @@ async function ensureTable() {
   }
   // TeamOffice sends WFH days as "WFH"; an older Status Master left this empty, so those days were turned into Absent.
   await execute("UPDATE status_master SET source_codes = 'WFH' WHERE group_key = 'attendance' AND code = 'WFH' AND source_codes = ''");
+  // Casual Leave is orange and Unpaid Leave red (they were teal and dark rose); a colour HR picked on its own is not touched
+  await execute("UPDATE status_master SET color = '#f97316' WHERE group_key = 'attendance' AND code = 'CL' AND color = '#0d9488'");
+  await execute("UPDATE status_master SET color = '#fb923c' WHERE group_key = 'attendance' AND code = 'CL/2' AND color = '#14b8a6'");
+  await execute("UPDATE status_master SET color = '#dc2626' WHERE group_key = 'attendance' AND code = 'UPL' AND color = '#be123c'");
   tableReady = true;
 }
 

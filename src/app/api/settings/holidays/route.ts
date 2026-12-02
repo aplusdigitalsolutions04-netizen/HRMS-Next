@@ -5,7 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission } from '@/lib/util
 import { query, execute } from '@/lib/db';
 import { ensureHolidaySchema } from '@/lib/holidays';
 import { auditFrom } from '@/lib/audit';
-import { refreshDayAfterHolidayRemoved } from '@/lib/holiday-attendance';
+import { refreshDayAfterHolidayRemoved, refreshStaleHolidayDays } from '@/lib/holiday-attendance';
 
 // Fixed-date holidays that fall on the same day every year.
 const FIXED = [
@@ -35,6 +35,8 @@ async function GET_handler(req: NextRequest) {
     if (!user) return jsonError('Not authenticated', 401);
     await ensureHolidaySchema();
     const year = parseInt(new URL(req.url).searchParams.get('year') || '') || new Date().getFullYear();
+    // days of that year still saved as Extra Work / Holiday although the holiday is gone are worked out again (nothing happens when there are none)
+    await refreshStaleHolidayDays(year).catch(() => 0);
     const rows = await query(
       "SELECT id, DATE_FORMAT(holiday_date, '%Y-%m-%d') AS holiday_date, name, holiday_type, in_sandwich FROM holidays WHERE YEAR(holiday_date) = ? ORDER BY holiday_date",
       [year]

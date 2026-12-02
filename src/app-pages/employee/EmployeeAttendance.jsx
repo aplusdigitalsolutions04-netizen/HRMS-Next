@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useStatusMaster from '../shared/useStatusMaster';
 import CorrectionsPanel from './employee-dashboard/CorrectionsPanel';
+import MonthCards, { useMonthCards } from './employee-dashboard/MonthCards';
 import Pagination from '../shared/Pagination';
 import { appLocale } from '@/lib/app-config-client';
 
@@ -40,18 +41,33 @@ export default function EmployeeAttendance() {
   const [recordsPage, setRecordsPage] = useState(1);
   const [recordsPerPage, setRecordsPerPage] = useState(31);   // a whole month on one page
   const [corrDate, setCorrDate] = useState('');
+  const [corrNonce, setCorrNonce] = useState(0);
+  // coming from the dashboard alert: open the correction form of that day
+  useEffect(() => {
+    let d = ''; try { d = sessionStorage.getItem('emp_corr_prefill') || ''; sessionStorage.removeItem('emp_corr_prefill'); } catch { /* ignore */ }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) { setCorrDate(d); setCorrNonce(n => n + 1); setActiveTab('corrections'); setMonth(+d.slice(5, 7)); setYear(+d.slice(0, 4)); }
+  }, []);   // pressing the button for the same day again fills the form again
   // the correction requests the employee has made, by the day they are for (the latest one of a day): shown on that day's row
   const [corrByDate, setCorrByDate] = useState({});
+  const [corrList, setCorrList] = useState([]);
   const loadCorrections = useCallback(() => {
     fetch(`${API}/attendance/regularization`, { headers: auth() }).then(r => r.json()).then(d => {
       const m = {};
       (d.requests || []).forEach(x => { const k = String(x.attendance_date || '').slice(0, 10); if (k && !m[k]) m[k] = x; });
       setCorrByDate(m);
+      setCorrList(d.requests || []);
     }).catch(() => {});
   }, []);
   useEffect(() => { loadCorrections(); }, [loadCorrections, activeTab]);
+  // a day with only one punch: the other side is shown as Missing automatically
+  const hasPunch = (t) => !!t && t !== '--:--';
+  const punchCell = (r, side) => {
+    const mine = side === 'in' ? r.in_time : r.out_time, other = side === 'in' ? r.out_time : r.in_time;
+    if (hasPunch(mine)) return mine;
+    return hasPunch(other) ? <span style={{ color: '#b91c1c', fontWeight: 600 }}>Missing</span> : '—';
+  };
   const [recordsSort, setRecordsSort] = useState('date');
-  const [recordsOrder, setRecordsOrder] = useState('desc');
+  const [recordsOrder, setRecordsOrder] = useState('asc');
 
 
   const fetchAll = useCallback((silent = false) => {
@@ -132,14 +148,17 @@ export default function EmployeeAttendance() {
       .catch(e => alert("Export failed. Check server connection."));
   };
 
-  const pct = (val, total) => total > 0 ? ((val / total) * 100).toFixed(2) : '0.00';
-  const curMonth = monthly.find(m => m.month === month && m.year === year) || { present: 0, absent: 0, leave: 0, working_hours: 0 };
-  const summaryTotal = 22;
-  const attendancePct = summaryTotal > 0 ? ((curMonth.present / summaryTotal) * 100).toFixed(1) : '0.0';
-  const lastMonth = monthly[monthly.length - 2] || { present: 0, absent: 0, leave: 0 };
-  const lastTotal = (lastMonth.present || 0) + (lastMonth.absent || 0) + (lastMonth.leave || 0);
-  const prevPct = lastTotal > 0 ? ((lastMonth.present / lastTotal) * 100).toFixed(1) : '0.0';
+  // the picked month in numbers (the same as the cards of the dashboard): working days = days of the month - weekly offs - holidays; the percentage is
+  // worked out on the working days that have already come, so a month that has just begun is not shown as poor
+  const cards = useMonthCards(month, year);
+  const prevD = new Date(year, month - 2, 1);
+  const prevCards = useMonthCards(prevD.getMonth() + 1, prevD.getFullYear());
+  const curMonth = cards ? { present: cards.present, office: cards.office_present, absent: cards.absent, leave: cards.leave } : { present: 0, office: 0, absent: 0, leave: 0 };
+  const summaryTotal = cards ? cards.working_days : 0;
+  const attendancePct = cards ? Number(cards.attendance_pct).toFixed(1) : '0.0';
+  const prevPct = prevCards ? Number(prevCards.attendance_pct).toFixed(1) : '0.0';
   const improvement = (parseFloat(attendancePct) - parseFloat(prevPct)).toFixed(1);
+  const pct = (val, total) => total > 0 ? ((val / total) * 100).toFixed(2) : '0.00';
 
   const statusBadge = parseFloat(attendancePct) >= 95 ? 'Excellent Attendance'
     : parseFloat(attendancePct) >= 85 ? 'Good Attendance'
@@ -311,7 +330,7 @@ export default function EmployeeAttendance() {
           </div>
           <div className="ea-card"><div className="ea-skeleton" style={{ height: 200 }} /></div>
         </div>
-      ) : summaryTotal === 0 && activeTab === 'overview' ? (
+      ) : monthly.length === 0 && activeTab === 'overview' ? (
         <div className="ea-card ea-empty">
           <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           <h3>No attendance records available yet</h3>
@@ -329,26 +348,28 @@ export default function EmployeeAttendance() {
                 {statusBadge} — {attendancePct}%
               </div>
 
+              <MonthCards data={cards} />
+
               <div className="ea-grid-4">
                 <div className="ea-card">
                   <div className="ea-card-label">Present Days</div>
-                  <div className="ea-card-value" style={{ color: '#10b981' }}>{curMonth.present || 0}</div>
-                  <div className="ea-card-sub">{summaryTotal > 0 ? `${((curMonth.present / summaryTotal) * 100).toFixed(2)}% of working days` : 'No records'}</div>
+                  <div className="ea-card-value" style={{ color: '#10b981' }}>{curMonth.office || 0}</div>
+                  <div className="ea-card-sub">{summaryTotal > 0 ? `in the office, ${pct(curMonth.office, summaryTotal)}% of working days` : 'No records'}</div>
                 </div>
                 <div className="ea-card">
                   <div className="ea-card-label">Absent Days</div>
                   <div className="ea-card-value" style={{ color: '#ef4444' }}>{curMonth.absent || 0}</div>
-                  <div className="ea-card-sub">{summaryTotal > 0 ? `${((curMonth.absent / summaryTotal) * 100).toFixed(2)}% of working days` : 'No records'}</div>
+                  <div className="ea-card-sub">{summaryTotal > 0 ? `${pct(curMonth.absent, summaryTotal)}% of working days` : 'No records'}</div>
                 </div>
                 <div className="ea-card">
                   <div className="ea-card-label">Leave Days</div>
                   <div className="ea-card-value" style={{ color: '#f59e0b' }}>{curMonth.leave || 0}</div>
-                  <div className="ea-card-sub">{summaryTotal > 0 ? `${((curMonth.leave / summaryTotal) * 100).toFixed(2)}% of working days` : 'No records'}</div>
+                  <div className="ea-card-sub">Casual {cards ? cards.cl : 0} &middot; Unpaid {cards ? cards.upl : 0}</div>
                 </div>
                 <div className="ea-card">
                   <div className="ea-card-label">Total Working Days</div>
                   <div className="ea-card-value">{summaryTotal}</div>
-                  <div className="ea-card-sub">{monthNames[month - 1]} {year}</div>
+                  <div className="ea-card-sub">{cards ? `${cards.total_days} days - ${cards.week_off} weekly off${cards.week_off === 1 ? '' : 's'} - ${cards.holidays} holiday${cards.holidays === 1 ? '' : 's'}` : `${monthNames[month - 1]} ${year}`}</div>
                 </div>
               </div>
 
@@ -360,7 +381,7 @@ export default function EmployeeAttendance() {
                     <div className="ea-donut-label">Attendance Rate</div>
                     <div className="ea-donut-sub">{attendancePct}%</div>
                     <div className="ea-donut-legend">
-                      <div className="ea-donut-legend-item"><div className="ea-donut-dot" style={{ background: '#10b981' }} />Present ({curMonth.present})</div>
+                      <div className="ea-donut-legend-item"><div className="ea-donut-dot" style={{ background: '#10b981' }} />Present ({curMonth.present}{cards && cards.wfh ? `, ${cards.wfh} WFH` : ''})</div>
                       <div className="ea-donut-legend-item"><div className="ea-donut-dot" style={{ background: '#ef4444' }} />Absent ({curMonth.absent})</div>
                       <div className="ea-donut-legend-item"><div className="ea-donut-dot" style={{ background: '#f59e0b' }} />Leave ({curMonth.leave})</div>
                     </div>
@@ -376,11 +397,14 @@ export default function EmployeeAttendance() {
                     </div>
                     <div className="ea-insight-card">
                       <div className="ea-insight-label">Monthly Trend</div>
-                      <div className="ea-insight-value">{monthly.length > 1 ? `${monthly[monthly.length - 1].present} days` : '—'}</div>
+                      <div className="ea-insight-value">
+                        {cards ? `${curMonth.present} day${curMonth.present === 1 ? '' : 's'}` : '—'}
+                        {cards && prevCards && <span style={{ fontSize: 11, fontWeight: 400, color: '#94a3b8', marginLeft: 4 }}>{curMonth.present - prevCards.present >= 0 ? '+' : ''}{(curMonth.present - prevCards.present).toFixed(1).replace(/\.0$/, '')} vs last month</span>}
+                      </div>
                     </div>
                     <div className="ea-insight-card">
                       <div className="ea-insight-label">Consistency Score</div>
-                      <div className="ea-insight-value">{insights?.consistency_score || 0}%</div>
+                      <div className="ea-insight-value" title="Days present or on approved leave, out of the working days so far">{cards ? Number(cards.consistency_pct).toFixed(1) : '0.0'}%</div>
                     </div>
                     <div className="ea-insight-card">
                       <div className="ea-insight-label">Improvement</div>
@@ -431,8 +455,8 @@ export default function EmployeeAttendance() {
                           <td style={{ fontWeight: 500 }}>{new Date(r.date).toLocaleDateString(appLocale(), { day: '2-digit', month: 'short', year: 'numeric' })}</td>
                           <td style={{ color: '#64748b' }}>{r.day}</td>
                           <td><span className="ea-status" style={{ background: stBg, color: stColor }}>{stLabel}</span></td>
-                          <td>{r.in_time || '—'}</td>
-                          <td>{r.out_time || '—'}</td>
+                          <td>{punchCell(r, 'in')}</td>
+                          <td>{punchCell(r, 'out')}</td>
                           <td>{hrsStr}</td>
                           <td>{(() => {
                             const dk = r.date_str || (r.date ? String(r.date).slice(0, 10) : '');
@@ -447,7 +471,7 @@ export default function EmployeeAttendance() {
                                     {stl[2]}
                                   </span>
                                 )}
-                                {!waiting && <button className="ea-page-btn" style={{ whiteSpace: 'nowrap' }} onClick={() => { setCorrDate(dk); setActiveTab('corrections'); }}>{cr ? 'Request again' : 'Request correction'}</button>}
+                                {!waiting && <button className="ea-page-btn" style={{ whiteSpace: 'nowrap' }} onClick={() => { setCorrDate(dk); setCorrNonce(n => n + 1); setActiveTab('corrections'); }}>{cr ? 'Request again' : 'Request correction'}</button>}
                               </span>
                             );
                           })()}</td>
@@ -460,11 +484,35 @@ export default function EmployeeAttendance() {
                 </table>
               </div>
               {<Pagination page={records.page || 1} totalItems={records.total || 0} pageSize={recordsPerPage} itemLabel="records" onPageChange={setRecordsPage} onPageSizeChange={n => { setRecordsPerPage(n); setRecordsPage(1); }} />}
+              {corrList.length > 0 && (
+                <div style={{ marginTop: 18 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14, margin: '0 0 8px' }}>My correction requests</div>
+                  <div className="ea-table-wrap">
+                    <table className="ea-table">
+                      <thead><tr><th>For date</th><th>Type</th><th>Reason</th><th>Status</th></tr></thead>
+                      <tbody>
+                        {corrList.map(c => {
+                          const col = { Pending: ['#b45309', '#fffbeb'], Approved: ['#15803d', '#f0fdf4'], Rejected: ['#b91c1c', '#fef2f2'] }[c.status] || ['#475569', '#f1f5f9'];
+                          const dt = String(c.attendance_date || '').slice(0, 10);
+                          return (
+                            <tr key={c.id}>
+                              <td style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{dt ? new Date(dt + 'T00:00:00').toLocaleDateString(appLocale(), { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</td>
+                              <td>{c.request_type}</td>
+                              <td>{c.reason}{c.review_note && <div style={{ fontSize: 12, color: '#94a3b8' }}>Note: {c.review_note}</div>}</td>
+                              <td><span className="ea-status" style={{ background: col[1], color: col[0] }}>{c.status === 'Pending' ? (c.awaiting === 'MANAGER' ? 'With manager' : c.awaiting === 'HR' ? 'With HR' : 'Pending') : c.status}</span></td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {/* CORRECTION REQUESTS TAB */}
-          {activeTab === 'corrections' && <CorrectionsPanel prefillDate={corrDate} />}
+          {activeTab === 'corrections' && <CorrectionsPanel prefillDate={corrDate} prefillNonce={corrNonce} dayTimes={Object.fromEntries((records.records || []).map(r => [r.date_str || (r.date ? String(r.date).slice(0, 10) : ''), { in_time: r.in_time, out_time: r.out_time }]))} />}
 
           {/* PUNCH HISTORY TAB */}
           {activeTab === 'punch' && (
@@ -502,8 +550,8 @@ export default function EmployeeAttendance() {
                               <td style={{ color: '#94a3b8' }}>{idx + 1}</td>
                               <td style={{ fontWeight: 500 }}>{new Date(r.date).toLocaleDateString(appLocale(), { day: '2-digit', month: 'short', year: 'numeric' })}</td>
                               <td style={{ color: '#64748b' }}>{r.day}</td>
-                              <td>{r.in_time || '—'}</td>
-                              <td>{r.out_time || '—'}</td>
+                              <td>{punchCell(r, 'in')}</td>
+                              <td>{punchCell(r, 'out')}</td>
                               <td>{hrs > 0 ? `${Math.floor(hrs)}h ${Math.round((hrs % 1) * 60)}m` : '—'}</td>
                             </tr>
                           );

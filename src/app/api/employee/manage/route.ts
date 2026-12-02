@@ -37,7 +37,7 @@ async function GET_handler(req: NextRequest) {
       `SELECT e.*, (SELECT GROUP_CONCAT(DISTINCT dp2.name ORDER BY dp2.name SEPARATOR ', ') FROM designations de2 JOIN departments dp2 ON de2.department_id = dp2.id WHERE de2.name = e.designation AND COALESCE(de2.is_deleted, 0) = 0) AS department
        FROM employees e
        ${where}
-       ORDER BY e.created_on DESC LIMIT ${perPage} OFFSET ${offset}`,
+       ORDER BY LOWER(TRIM(e.full_name)) ASC, e.emp_code ASC LIMIT ${perPage} OFFSET ${offset}`,
       params
     );
     return jsonSuccess({ data: rows, total, page, per_page: perPage });

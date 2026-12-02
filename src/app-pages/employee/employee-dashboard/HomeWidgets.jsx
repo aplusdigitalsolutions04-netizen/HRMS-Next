@@ -152,7 +152,8 @@ export default function HomeWidgets({ goTo }) {
 }
 
 const css = `
-.hw-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:16px; margin-bottom:20px; align-items:start; }
+.hw-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:16px; margin-bottom:20px; align-items:stretch; }
+.hw-grid > .hw-card { height:100%; box-sizing:border-box; }
 .hw-card { margin-bottom:0 !important; }
 .hw-card.wide { margin-bottom:16px !important; }
 .hw-link { background:none; border:none; padding:0; color:var(--brand); font-size:.78rem; font-weight:600; cursor:pointer; font-family:inherit; }

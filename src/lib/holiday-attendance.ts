@@ -2,7 +2,8 @@
 import { query, execute } from './db';
 import { RowDataPacket } from 'mysql2';
 import { getStatuses } from './status-master';
-import { resolveAttendanceStatus, getHalfDayThreshold } from './teamoffice';
+import { resolveAttendanceStatus, getHalfDayThreshold, getWeeklyOffDays } from './teamoffice';
+import { getHolidayDates } from './holidays';
 import { recalcAttendanceSummary } from './attendance-summary';
 
 // When HR removes a day from the Holiday Calendar, the days already saved for it must stop being holiday days: people who came in were saved as
@@ -31,5 +32,25 @@ export async function refreshDayAfterHolidayRemoved(date: string): Promise<numbe
   }
   const d = new Date(date + 'T00:00:00Z');
   for (const code of touched) await recalcAttendanceSummary(code, d.getUTCMonth() + 1, d.getUTCFullYear()).catch(() => {});
+  return changed;
+}
+
+// Days saved as Extra Work / Holiday that are no longer a holiday or a weekly off (the holiday was removed earlier, or the weekly off days were changed):
+// worked out again as normal days. Cheap when there is nothing to do, so it can run whenever the Holiday Calendar is opened.
+export async function refreshStaleHolidayDays(year: number): Promise<number> {
+  const statuses = await getStatuses('attendance', true);
+  const codes = statuses.filter(s => s.behavior === 'extra_work' || s.behavior === 'holiday').map(s => s.code);
+  if (!codes.length || !year) return 0;
+  const days = await query<RowDataPacket[]>(
+    `SELECT DISTINCT DATE_FORMAT(attendance_date, '%Y-%m-%d') AS d FROM attendance WHERE YEAR(attendance_date) = ? AND status IN (${codes.map(() => '?').join(',')}) AND (remark IS NULL OR remark NOT LIKE 'Manual entry%')`,
+    [year, ...codes]);
+  if (!days.length) return 0;
+  const off = await getWeeklyOffDays();
+  const hol = await getHolidayDates(`${year}-01-01`, `${year}-12-31`);
+  let changed = 0;
+  for (const { d } of days) {
+    if (hol.has(d) || off.includes(new Date(d + 'T00:00:00Z').getUTCDay())) continue;
+    changed += await refreshDayAfterHolidayRemoved(d);
+  }
   return changed;
 }

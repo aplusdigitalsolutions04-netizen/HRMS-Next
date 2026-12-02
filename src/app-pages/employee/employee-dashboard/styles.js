@@ -525,8 +525,20 @@ export const empDashboardStyles = `
   .emp-sidebar:hover .brand-text, .emp-sidebar:focus-within .brand-text { display: flex; }
   .emp-sidebar-item { overflow: hidden; }
   .emp-sidebar:not(:hover):not(:focus-within) .emp-sidebar-item { gap: 0; font-size: 0; }
+  /* a page was just picked: the strip is closed even though the pointer is still on it, until the pointer leaves */
+  .emp-sidebar.hold, .emp-sidebar.hold:hover, .emp-sidebar.hold:focus-within { width: 64px; min-width: 64px; box-shadow: none; }
+  .emp-sidebar.hold .brand-text, .emp-sidebar.hold:hover .brand-text, .emp-sidebar.hold:focus-within .brand-text { display: none; opacity: 0; }
+  .emp-sidebar.hold .brand-logo, .emp-sidebar.hold:hover .brand-logo, .emp-sidebar.hold:focus-within .brand-logo { width: 36px; max-width: 36px; }
+  .emp-sidebar.hold .emp-sidebar-item, .emp-sidebar.hold:hover .emp-sidebar-item, .emp-sidebar.hold:focus-within .emp-sidebar-item { gap: 0; font-size: 0; }
+  /* My Preferences > Keep the side menu open: always the full menu */
+  .emp-sidebar.pinned, .emp-sidebar.pinned:hover, .emp-sidebar.pinned:focus-within { width: 240px; min-width: 240px; box-shadow: none; }
+  .emp-sidebar.pinned .brand-text, .emp-sidebar.pinned:hover .brand-text { display: flex; opacity: 1; }
+  .emp-sidebar.pinned .brand-logo, .emp-sidebar.pinned:hover .brand-logo { width: 140px; max-width: 140px; }
+  .emp-sidebar.pinned:not(:hover):not(:focus-within) .emp-sidebar-item, .emp-sidebar.pinned .emp-sidebar-item { gap: 10px; font-size: 0.88rem; }
+  .emp-layout-pinned .emp-main { margin-left: 240px; }
   .emp-bottombar { display: none; }
   @media (max-width: 768px) {
+    .emp-layout-pinned .emp-main { margin-left: 0; }
     .emp-sidebar { display: none; }
     .emp-main { margin-left: 0; padding-bottom: 64px; }
     .emp-bottombar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 120; height: 60px; background: var(--glass-solid, rgba(255,255,255,.94)); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid var(--glass-line); }

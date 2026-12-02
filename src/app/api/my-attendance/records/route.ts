@@ -12,7 +12,7 @@ async function GET_handler(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const { page, perPage, offset } = parsePagination(searchParams, 15);
     const sort = searchParams.get('sort') || 'date';
-    const order = searchParams.get('order') || 'DESC';
+    const order = searchParams.get('order') || 'ASC';
     const month = searchParams.get('month') || '';
     const year = searchParams.get('year') || '';
     
@@ -25,7 +25,7 @@ async function GET_handler(req: NextRequest) {
     
     const sortMap = { 'date': 'attendance_date', 'status': 'status', 'in_time': 'in_time', 'out_time': 'out_time' };
     const safeSort = sortMap[sort] || 'attendance_date';
-    const safeOrder = order === 'ASC' ? 'ASC' : 'DESC';
+    const safeOrder = String(order).toUpperCase() === 'DESC' ? 'DESC' : 'ASC';  // the month starts from day 1 unless the person asks for the latest first
     
     const cnt = await query<RowDataPacket[]>(`SELECT COUNT(*) as cnt FROM attendance ${where}`, params);
     const rows = await query<RowDataPacket[]>(
