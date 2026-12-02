@@ -77,6 +77,7 @@ const InternshipDurations = dynamic(() => import('@/app-pages/settings/Internshi
 const Assets = dynamic(() => import('@/app-pages/assets/Assets'), { ssr: false });
 const Reports = dynamic(() => import('@/app-pages/reports/Reports'), { ssr: false });
 const AttendanceCorrections = dynamic(() => import('@/app-pages/attendance/AttendanceCorrections'), { ssr: false });
+const AttendanceCorrectionEmployee = dynamic(() => import('@/app-pages/attendance/AttendanceCorrectionEmployee'), { ssr: false });
 const AttendanceTemplateManager = dynamic(() => import('@/app-pages/attendance/AttendanceTemplateManager'), { ssr: false });
 const Unauthorized = dynamic(() => import('@/app-pages/auth/Unauthorized'), { ssr: false });
 const EmployeeDashboard = dynamic(() => import('@/app-pages/employee/EmployeeDashboard'), { ssr: false });
@@ -221,6 +222,7 @@ function MainLayout() {
                   <Route path="/assets" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><Assets /></PrivateRoute>} />
                   <Route path="/reports" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><Reports /></PrivateRoute>} />
                   <Route path="/attendance/corrections" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><AttendanceCorrections /></PrivateRoute>} />
+                  <Route path="/attendance/corrections/:code" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><AttendanceCorrectionEmployee /></PrivateRoute>} />
                   <Route path="/attendance/templates" element={<PrivateRoute allowedRoles={ADMIN_HR}><AttendanceTemplateManager /></PrivateRoute>} />
                   <Route path="/employees/add" element={<PrivateRoute allowedRoles={ADMIN_HR}><EmployeeRegister /></PrivateRoute>} />
                   <Route path="/employees/invite" element={<PrivateRoute allowedRoles={ADMIN_HR}><InviteEmployee /></PrivateRoute>} />

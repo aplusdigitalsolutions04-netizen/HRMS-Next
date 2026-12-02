@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import Pagination from '../shared/Pagination';
 import useStatusMaster, { pillStyle } from '../shared/useStatusMaster';
@@ -14,6 +15,7 @@ const fmtDate = (d) => { try { return new Date(d + 'T00:00:00').toLocaleDateStri
 // that day's attendance (times, hours, status) straight away.
 export default function AttendanceCorrections() {
   const sm = useStatusMaster();
+  const navigate = useNavigate();
   const [tab, setTab] = useState('Pending');
   const [rows, setRows] = useState([]);
   const [counts, setCounts] = useState({});
@@ -41,8 +43,9 @@ export default function AttendanceCorrections() {
     const ec = o.empCode !== undefined ? o.empCode : empCode;
     const params = new URLSearchParams({ page: vw === 'employee' ? 1 : p, per_page: vw === 'employee' ? 500 : (o.perPage || pageSize) });
     if (mo) params.set('month', mo);
+    const byEmp = vw === 'employee';
     if (ec) params.set('emp_code', ec);
-    if (st && st !== 'All') params.set('status', st);
+    if (st && st !== 'All' && !byEmp) params.set('status', st);
     if (q.trim()) params.set('search', q.trim());
     fetch(`${API}/attendance/regularization?${params}`, { headers: auth() })
       .then(r => r.json())
@@ -86,6 +89,19 @@ export default function AttendanceCorrections() {
   };
   const all = (counts.Pending || 0) + (counts.Approved || 0) + (counts.Rejected || 0);
 
+  // one line for each employee (what is asked from HR); the open tab keeps the people who have a request of that status. A press opens the employee's own page.
+  const summary = (() => {
+    const g = new Map();
+    rows.forEach(r => {
+      const k = r.emp_code || r.employee_name || '-';
+      const x = g.get(k) || { code: r.emp_code, name: r.employee_name || '-', Pending: 0, Approved: 0, Rejected: 0, total: 0, months: new Set(), latest: '' };
+      x[r.status] = (x[r.status] || 0) + 1; x.total++; x.months.add(String(r.attendance_date).slice(0, 7));
+      if (String(r.attendance_date) > x.latest) x.latest = String(r.attendance_date);
+      g.set(k, x);
+    });
+    return [...g.values()].filter(x => tab === 'All' || x[tab] > 0).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  })();
+
   // by employee: the requests of one person together (name, how many, how many wait), newest day first; the month of each day is on its row
   const items = (() => {
     if (view !== 'employee') return rows.map((r, i) => ({ r, n: (page - 1) * pageSize + i + 1 }));
@@ -103,6 +119,8 @@ export default function AttendanceCorrections() {
   return (
     <div>
       <style>{`
+        .ac-emp:hover td { background:#faf6f2; }
+        html[data-theme="dark"] .ac-emp:hover td { background:var(--d-surface-2); }
         .ac-gh td { background:#faf6f2; font-weight:700; color:#0f172a; font-size:.82rem; border-top:1px solid #eadfd5; }
         html[data-theme="dark"] .ac-gh td { background:var(--d-surface-2); color:var(--d-ink); border-top-color:var(--d-line); }
         .ac-mo { display:block; font-size:.68rem; color:#94a3b8; font-weight:600; margin-top:1px; }
@@ -155,6 +173,31 @@ export default function AttendanceCorrections() {
       {loadErr && <div style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 13 }}>{loadErr}</div>}
       <div className="ac-card">
         <div style={{ overflowX: 'auto' }}>
+          {view === 'employee' ? (
+            <table className="ac-t">
+              <thead>
+                <tr><th style={{ width: 40 }}>#</th><th>Employee</th><th style={{ textAlign: 'center' }}>Pending</th><th style={{ textAlign: 'center' }}>Approved</th><th style={{ textAlign: 'center' }}>Rejected</th><th>Months</th><th>Latest day</th><th></th></tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr><td colSpan="8" style={{ textAlign: 'center', padding: 26, color: '#94a3b8' }}>Loading...</td></tr>
+                ) : summary.length === 0 ? (
+                  <tr><td colSpan="8" style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>No {tab === 'All' ? '' : tab.toLowerCase() + ' '}correction requests.</td></tr>
+                ) : summary.map((x, i) => (
+                  <tr key={x.code || x.name} onClick={() => navigate('/attendance/corrections/' + encodeURIComponent(x.code))} style={{ cursor: 'pointer' }} className="ac-emp">
+                    <td style={{ color: '#94a3b8' }}>{i + 1}</td>
+                    <td style={{ fontWeight: 600, color: '#0f172a' }}>{x.name}<div style={{ fontSize: '.7rem', color: '#94a3b8', fontWeight: 500 }}>{x.code}</div></td>
+                    <td style={{ textAlign: 'center' }}>{x.Pending ? <span style={{ background: '#fffbeb', color: '#b45309', padding: '2px 10px', borderRadius: 20, fontWeight: 700, fontSize: 12 }}>{x.Pending}</span> : <span style={{ color: '#cbd5e1' }}>0</span>}</td>
+                    <td style={{ textAlign: 'center', color: x.Approved ? '#15803d' : '#cbd5e1', fontWeight: 600 }}>{x.Approved || 0}</td>
+                    <td style={{ textAlign: 'center', color: x.Rejected ? '#b91c1c' : '#cbd5e1', fontWeight: 600 }}>{x.Rejected || 0}</td>
+                    <td style={{ color: '#64748b' }}>{[...x.months].sort().reverse().map(monthLabel).join(', ')}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(x.latest)}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}><span style={{ color: 'var(--brand)', fontWeight: 600, fontSize: '.8rem' }}>View corrections &rarr;</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
           <table className="ac-t">
             <thead>
               <tr><th style={{ width: 40 }}>#</th><th>Employee</th><th>Date</th><th>Type</th><th>Recorded now</th><th>Requested</th><th>Reason</th><th>Status</th><th>Action</th></tr>
@@ -195,6 +238,7 @@ export default function AttendanceCorrections() {
               })}
             </tbody>
           </table>
+          )}
         </div>
         {view !== 'employee' && <div style={{ padding: '0 14px 12px' }}>
           <Pagination page={page} totalItems={total} pageSize={pageSize} itemLabel="requests" onPageChange={p => load(p)} onPageSizeChange={n => { setPageSize(n); load(1, { perPage: n }); }} />
