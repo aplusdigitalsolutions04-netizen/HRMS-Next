@@ -48,6 +48,8 @@ export default function AttendanceCorrectionEmployee() {
     return [...g];
   }, [shown]);
 
+  const numberOf = (() => { const m = new Map(); let n = 0; groups.forEach(([, list]) => list.forEach(r => m.set(r.id, ++n))); return m; })();
+
   const decide = async (r, action) => {
     let note = '';
     if (action === 'reject') {
@@ -93,6 +95,15 @@ export default function AttendanceCorrectionEmployee() {
         .ce-ok:disabled, .ce-no:disabled { opacity:.6; cursor:not-allowed; }
         .ce-back { background:none; border:none; color:var(--brand); font-weight:600; font-size:.85rem; cursor:pointer; padding:0; font-family:inherit; margin-bottom:6px; }
         .ce-back:hover { text-decoration:underline; }
+        .ce-date { font-weight:600; color:#0f172a; } .ce-date div { font-size:.7rem; color:#94a3b8; font-weight:500; }
+        html[data-theme="dark"] .ce-card { background:var(--d-surface); border-color:var(--d-line); }
+        html[data-theme="dark"] .ce-t th { background:var(--d-surface-2); color:var(--d-ink-3); border-bottom-color:var(--d-line); }
+        html[data-theme="dark"] .ce-t td { color:var(--d-ink-2); border-bottom-color:var(--d-line); }
+        html[data-theme="dark"] .ce-date { color:var(--d-ink); }
+        html[data-theme="dark"] .ce-from { color:var(--d-ink-3); }
+        html[data-theme="dark"] .ce-ok { color:#fff; }
+        html[data-theme="dark"] .ce-no { background:transparent; color:#f87171; border-color:rgba(248,113,113,.4); }
+        html[data-theme="dark"] .ce-no:hover:not(:disabled) { background:rgba(248,113,113,.12); }
         html[data-theme="dark"] .ce-mh td { background:var(--d-surface-2); color:var(--d-ink); border-top-color:var(--d-line); }
         html[data-theme="dark"] .ce-to { color:var(--d-ink); }
       `}</style>
@@ -126,22 +137,23 @@ export default function AttendanceCorrectionEmployee() {
         <div style={{ overflowX: 'auto' }}>
           <table className="ce-t">
             <thead>
-              <tr><th>Date</th><th>Type</th><th>What to correct</th><th>Reason</th><th>Status</th><th>Action</th></tr>
+              <tr><th style={{ width: 40 }}>#</th><th>Date</th><th>Type</th><th>What to correct</th><th>Reason</th><th>Status</th><th>Action</th></tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan="6" style={{ textAlign: 'center', padding: 26, color: '#94a3b8' }}>Loading...</td></tr>
+                <tr><td colSpan="7" style={{ textAlign: 'center', padding: 26, color: '#94a3b8' }}>Loading...</td></tr>
               ) : groups.length === 0 ? (
-                <tr><td colSpan="6" style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>No {tab === 'All' ? '' : tab.toLowerCase() + ' '}correction requests{month ? ' for this month' : ''}.</td></tr>
+                <tr><td colSpan="7" style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>No {tab === 'All' ? '' : tab.toLowerCase() + ' '}correction requests{month ? ' for this month' : ''}.</td></tr>
               ) : groups.map(([ym, list]) => (
                 <React.Fragment key={ym}>
-                  <tr className="ce-mh"><td colSpan="6">{monthLabel(ym)} <span style={{ color: '#94a3b8', fontWeight: 500 }}>&middot; {list.length} request{list.length > 1 ? 's' : ''}{list.filter(x => x.status === 'Pending').length ? ` · ${list.filter(x => x.status === 'Pending').length} pending` : ''}</span></td></tr>
+                  <tr className="ce-mh"><td colSpan="7">{monthLabel(ym)} <span style={{ color: '#94a3b8', fontWeight: 500 }}>&middot; {list.length} request{list.length > 1 ? 's' : ''}{list.filter(x => x.status === 'Pending').length ? ` · ${list.filter(x => x.status === 'Pending').length} pending` : ''}</span></td></tr>
                   {list.map(r => {
                     const st = r.cur_status ? sm.find('attendance', r.cur_status) : null;
                     const late = r.request_type === 'Late coming';
                     return (
                       <tr key={r.id}>
-                        <td style={{ whiteSpace: 'nowrap', fontWeight: 600, color: '#0f172a' }}>{fmtDate(r.attendance_date)}<div style={{ fontSize: '.7rem', color: '#94a3b8', fontWeight: 500 }}>{dayName(r.attendance_date)}</div></td>
+                        <td style={{ color: '#94a3b8' }}>{numberOf.get(r.id)}</td>
+                        <td className="ce-date" style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.attendance_date)}<div>{dayName(r.attendance_date)}</div></td>
                         <td style={{ whiteSpace: 'nowrap' }}>{r.request_type || 'Missed punch'}</td>
                         <td>
                           <div className="ce-chg">
