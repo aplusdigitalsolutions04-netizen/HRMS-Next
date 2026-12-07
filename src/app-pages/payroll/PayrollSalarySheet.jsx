@@ -100,6 +100,18 @@ export default function PayrollSalarySheet() {
     finally { setSyncing(false); }
   };
 
+  // The salary slip of one employee for the month, made from the numbers on the sheet (nothing is saved): opens in a new tab
+  const viewSlip = async (code) => {
+    const w = window.open('', '_blank');   // opened first, so the browser does not block it
+    try {
+      const res = await fetch(`${API}/payroll/salary-sheet/slip?emp_code=${encodeURIComponent(code)}&month=${month}&year=${year}`, { headers: auth() });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'Could not open the salary slip');
+      const url = URL.createObjectURL(await res.blob());
+      if (w) w.location.href = url; else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+    } catch (e) { if (w) w.close(); Swal.fire({ icon: 'error', title: 'Salary slip', text: e.message }); }
+  };
+
   const exportExcel = async () => {
     setExporting(true);
     try {
@@ -127,7 +139,7 @@ export default function PayrollSalarySheet() {
       <style>{styles}</style>
       <div className="ph">
         <div>
-          <h1>Payroll</h1>
+          <h1>Salary Sheet</h1>
           <p>Month days: {modeLabel || '-'}. Paid/Unpaid days come from TeamOffice attendance, pulled automatically{syncedAt ? ` (last at ${new Date(syncedAt).toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit' })})` : ''}. Fix any day in <Link to="/attendance/daily">Daily Attendance</Link> and this sheet updates.</p>
         </div>
         <div className="ph-actions">
@@ -161,7 +173,7 @@ export default function PayrollSalarySheet() {
       <div className="ss-card">
         <div className="ss-toolbar">
           <input className="ss-search" placeholder="Search employee..." value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
-          <span className="ss-hint">Variable Pay, Incentive, EL Days and Extra Work Days can be typed here for this month. Green = changed from the default (↺ resets it).</span>
+          <span className="ss-hint">Insurance, Other Ded., Statutory Ded., Variable Pay, Incentive, EL Days and Extra Work Days can be typed here for this month. Green = changed from the default (↺ resets it).</span>
         </div>
         <div className="ss-wrap">
           <table className="ss-table">
@@ -189,13 +201,14 @@ export default function PayrollSalarySheet() {
                 <th className="n" title="Casual Leave days taken this year (CL = 1 day, CL/2 = half a day)">CL Used</th>
                 <th className="n" title="Yearly CL quota (Settings → Attendance Settings) minus CL Used">CL Left</th>
                 <th className="n final">Final Salary Transfer</th>
+                <th className="n">Action</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={22} className="ss-empty">Loading...</td></tr>
+                <tr><td colSpan={23} className="ss-empty">Loading...</td></tr>
               ) : pageRows.length === 0 ? (
-                <tr><td colSpan={22} className="ss-empty">No employees with a salary structure found.</td></tr>
+                <tr><td colSpan={23} className="ss-empty">No employees with a salary structure found.</td></tr>
               ) : pageRows.map((r, idx) => (
                 <tr key={r.emp_code}>
                   <td className="sn">{(page - 1) * pageSize + idx + 1}</td>
@@ -205,9 +218,9 @@ export default function PayrollSalarySheet() {
                   <td className="n" style={{ color: r.unpaid_days > 0 ? '#b91c1c' : undefined, fontWeight: r.unpaid_days > 0 ? 700 : 400 }}>{days(r.unpaid_days)}</td>
                   <td className="n">{money(r.per_day_salary)}</td>
                   <td className="n">{money(r.net_payable)}</td>
-                  <td className="n">{r.insurance ? '- ' + money(r.insurance) : money(0)}</td>
-                  <td className="n">{r.other_deductions ? '- ' + money(r.other_deductions) : money(0)}</td>
-                  <td className="n" title={(r.statutory || []).map(s => `${s.name}: ${s.employee}${s.employer ? ' (company ' + s.employer + ')' : ''}`).join('\n')}>{r.statutory_total ? '- ' + money(r.statutory_total) : money(0)}</td>
+                  <td className="n"><NumberCell value={r.insurance} overridden={r.insurance_overridden} width={84} onSave={v => save(r.emp_code, { insurance: v })} /></td>
+                  <td className="n"><NumberCell value={r.other_deductions} overridden={r.other_deductions_overridden} width={84} onSave={v => save(r.emp_code, { other_deductions: v })} /></td>
+                  <td className="n" title={(r.statutory || []).map(s => `${s.name}: ${s.employee}${s.employer ? ' (company ' + s.employer + ')' : ''}`).join('\n')}><NumberCell value={r.statutory_total} overridden={r.statutory_overridden} width={84} onSave={v => save(r.emp_code, { statutory: v })} /></td>
                   <td className="n"><NumberCell value={r.variable_pay || ""} placeholder="0" onSave={v => save(r.emp_code, { variable_pay: v })} /></td>
                   <td className="n"><NumberCell value={r.incentive} overridden={r.incentive_overridden} onSave={v => save(r.emp_code, { incentive: v })} /></td>
                   <td className="n"><NumberCell value={r.el_days} overridden={r.el_days !== null} placeholder="auto" width={70} onSave={v => save(r.emp_code, { el_days: v })} /></td>
@@ -220,6 +233,7 @@ export default function PayrollSalarySheet() {
                   <td className="n">{r.cl_used || 0}</td>
                   <td className="n" style={r.cl_left < 0 ? { color: '#dc2626', fontWeight: 700 } : undefined}>{r.cl_left}</td>
                   <td className="n final">{money(r.final_salary)}</td>
+                  <td className="n"><button type="button" className="btn-o" style={{ height: 30, padding: '0 10px', fontSize: 12, whiteSpace: 'nowrap' }} onClick={() => viewSlip(r.emp_code)} title="The salary slip of this month, made from the numbers on this row">View salary slip</button></td>
                 </tr>
               ))}
             </tbody>
@@ -241,6 +255,7 @@ export default function PayrollSalarySheet() {
                   <td className="n">{money(total('extra_work_pay'))}</td>
                   <td className="n">{total('el_earned')}</td><td className="n">{total('el_credited')}</td><td></td><td></td><td></td>
                   <td className="n final">{money(total('final_salary'))}</td>
+                  <td></td>
                 </tr>
               </tfoot>
             )}

@@ -74,13 +74,17 @@ let payslipColumnsReady = false;
 export async function ensurePayslipColumns() {
   if (payslipColumnsReady) return;
   const cols = await query<RowDataPacket[]>(
-    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payslips' AND COLUMN_NAME IN ('extra_work_days','extra_work_pay','variable_pay','extra_components')"
+    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payslips' AND COLUMN_NAME IN ('extra_work_days','extra_work_pay','variable_pay','extra_components','el_balance','cl_left','leave_info_set')"
   );
   const have = new Set(cols.map(c => c.COLUMN_NAME));
   if (!have.has('extra_work_days')) await execute('ALTER TABLE payslips ADD COLUMN extra_work_days FLOAT NOT NULL DEFAULT 0');
   if (!have.has('extra_work_pay')) await execute('ALTER TABLE payslips ADD COLUMN extra_work_pay FLOAT NOT NULL DEFAULT 0');
   if (!have.has('variable_pay')) await execute('ALTER TABLE payslips ADD COLUMN variable_pay FLOAT NOT NULL DEFAULT 0');
   if (!have.has('extra_components')) await execute('ALTER TABLE payslips ADD COLUMN extra_components TEXT NULL');
+  // the leave lines of the payslip (from the Salary Sheet): EL balance, CL left this year; leave_info_set = 1 once the leave lines were filled when it was made
+  if (!have.has('el_balance')) await execute('ALTER TABLE payslips ADD COLUMN el_balance FLOAT NULL');
+  if (!have.has('cl_left')) await execute('ALTER TABLE payslips ADD COLUMN cl_left FLOAT NULL');
+  if (!have.has('leave_info_set')) await execute('ALTER TABLE payslips ADD COLUMN leave_info_set TINYINT NOT NULL DEFAULT 0');
   payslipColumnsReady = true;
 }
 

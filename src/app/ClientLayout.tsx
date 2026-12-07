@@ -86,6 +86,7 @@ const OnboardingGate = dynamic(() => import('@/app-pages/employee/onboarding/Onb
 const ForceChangePassword = dynamic(() => import('@/app-pages/auth/ForceChangePassword'), { ssr: false });
 const AdminLeaveManagement = dynamic(() => import('@/app-pages/leave/AdminLeaveManagement'), { ssr: false });
 const AdminWFHManagement = dynamic(() => import('@/app-pages/leave/AdminWFHManagement'), { ssr: false });
+const RequestEmployeePage = dynamic(() => import('@/app-pages/leave/RequestEmployeePage'), { ssr: false });
 const UserPermissionEditor = dynamic(() => import('@/app-pages/settings/UserPermissionEditor'), { ssr: false });
 const PayrollSalaryStructures = dynamic(() => import('@/app-pages/payroll/PayrollSalaryStructures'), { ssr: false });
 const PayrollSalarySheet = dynamic(() => import('@/app-pages/payroll/PayrollSalarySheet'), { ssr: false });
@@ -235,6 +236,8 @@ function MainLayout() {
                   <Route path="/employees/manage" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><EmployeeManagement /></PrivateRoute>} />
                   <Route path="/leave/manage" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><AdminLeaveManagement /></PrivateRoute>} />
                   <Route path="/wfh/manage" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><AdminWFHManagement /></PrivateRoute>} />
+                  <Route path="/leave/manage/employee/:code" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><RequestEmployeePage kind="leave" /></PrivateRoute>} />
+                  <Route path="/wfh/manage/employee/:code" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><RequestEmployeePage kind="wfh" /></PrivateRoute>} />
                   <Route path="/masters/departments" element={<PrivateRoute allowedRoles={ADMIN_HR}><ManageDepartments /></PrivateRoute>} />
                   <Route path="/masters/designations" element={<PrivateRoute allowedRoles={ADMIN_HR}><ManageDesignations /></PrivateRoute>} />
                   <Route path="/masters/departments/add" element={<PrivateRoute allowedRoles={ADMIN_HR}><AddDepartment /></PrivateRoute>} />

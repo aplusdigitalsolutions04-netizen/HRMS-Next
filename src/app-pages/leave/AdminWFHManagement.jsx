@@ -1,3 +1,4 @@
+import RequestEmployeeSummary from './RequestEmployeeSummary';
 import React, { useState, useEffect, useRef } from 'react';
 import Pagination from '../shared/Pagination';
 import { appLocale } from '@/lib/app-config-client';
@@ -28,6 +29,8 @@ export default function AdminWFHManagement() {
   const [perPage, setPerPage] = useState(10);
   const perPageRef = useRef(10);
   const [scope, setScope] = useState(''); // '' = waiting for HR, 'all' = every request
+  // Employee-wise (one line for each employee, a press opens that employee's requests) or all the requests in one list
+  const [view, setView] = useState('employee');
 
   const [loadErr, setLoadErr] = useState('');
   const scopeRef = useRef('');
@@ -85,6 +88,26 @@ export default function AdminWFHManagement() {
     btnOutline: { padding: '8px 16px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
   };
 
+  if (view === 'employee') {
+    return (
+      <div style={s.container}>
+        <div className="ph">
+          <div>
+            <h1>WFH Management</h1>
+            <p>Every employee who applied for work from home. Press an employee to see everything they applied for.</p>
+          </div>
+          <div className="ph-actions">
+            <div className="re-seg" role="group" aria-label="View">
+          <button type="button" className={view === 'employee' ? 'on' : ''} onClick={() => setView('employee')}>Employee-wise</button>
+          <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>All requests</button>
+        </div>
+          </div>
+        </div>
+        <RequestEmployeeSummary kind="wfh" />
+      </div>
+    );
+  }
+
   return (
     <div style={s.container}>
       <style>{`.alm-tw{overflow-x:auto}.alm-t{width:100%;border-collapse:collapse}.alm-t tbody tr:hover{background:#f8fafc}`}</style>
@@ -95,6 +118,10 @@ export default function AdminWFHManagement() {
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
           </div>
           <div><h4 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#0f172a' }}>WFH Management</h4><p style={{ margin: '2px 0 0', fontSize: 13, color: '#94a3b8' }}>Manage employee work from home requests and HR approvals.</p></div>
+        </div>
+        <div className="re-seg" role="group" aria-label="View">
+          <button type="button" className={view === 'employee' ? 'on' : ''} onClick={() => setView('employee')}>Employee-wise</button>
+          <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>All requests</button>
         </div>
         <select value={scope} onChange={e => setScope(e.target.value)} aria-label="Which requests" style={{ height: 38, padding: '0 12px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, color: '#334155', background: '#fff' }}>
           <option value="">Waiting for HR</option>

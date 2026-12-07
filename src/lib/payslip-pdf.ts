@@ -37,7 +37,19 @@ function numberToWords(num: number): string {
   return parts.join(' ');
 }
 
+// A payslip made before the leave lines were kept (leave_info_set is 0) gets them from the Salary Sheet of its month when it is drawn; nothing is saved.
+async function withLeaveInfo(p: any) {
+  if (Number(p.leave_info_set) === 1) return p;
+  try {
+    const { computeSalarySheet } = await import('./salary-sheet');
+    const [r] = await computeSalarySheet(Number(p.month), Number(p.year), String(p.emp_code));
+    if (!r) return p;
+    return { ...p, leave_availed: Math.round((r.cl_month + r.upl_month) * 100) / 100, casual_leave: r.cl_month, earned_leave: r.el_earned, el_balance: r.el_balance, cl_left: r.cl_left };
+  } catch { return p; }
+}
+
 export interface PayslipData {
+  el_balance?: number; cl_left?: number; leave_info_set?: number;  // the leave lines: EL balance, CL left this year
   emp_code: string; month: number; year: number;
   basic_pay: number; hra: number; conveyance_allowance: number; food_vouchers: number;
   medical_insurance: number; other_deductions: number; incentives: number; el_encashment: number;
@@ -51,7 +63,8 @@ export interface PayslipData {
   prepared_by?: string; authorised_by?: string; prepared_signature?: string; authorised_signature?: string;
 }
 
-export async function generatePDF(p: PayslipData): Promise<Buffer> {
+export async function generatePDF(p0: PayslipData): Promise<Buffer> {
+  const p: any = await withLeaveInfo(p0);
   const monthLabel = (monthNames[p.month - 1] || String(p.month)).toUpperCase();
   const net = Number(p.net_salary || 0);
   const netWords = net > 0 ? numberToWords(net) + ' Rupees Only' : '---';
@@ -168,6 +181,7 @@ export async function generatePDF(p: PayslipData): Promise<Buffer> {
       <div class="attendance">
         <div class="ip-row">${row('No of Paid Days', p.paid_days ?? 30)}${row('Leave Availed', p.leave_availed ?? 0)}</div>
         <div class="ip-row">${row('Casual Leave', p.casual_leave ?? 0)}${row('Earned Leave', p.earned_leave ?? 0)}</div>
+        <div class="ip-row">${row('EL Balance', p.el_balance ?? 0)}${row('CL Left (this year)', p.cl_left ?? 0)}</div>
       </div>
 
       <table class="main">
@@ -314,6 +328,7 @@ async function drawPayslipWithPdfKit(p: PayslipData, t: { earnings: [string, str
   // attendance
   infoRow('No of Paid Days', p.paid_days ?? 30, 'Leave Availed', p.leave_availed ?? 0, y, '#f8fafc'); y += 22;
   infoRow('Casual Leave', p.casual_leave ?? 0, 'Earned Leave', p.earned_leave ?? 0, y, '#f8fafc'); y += 22;
+  infoRow('EL Balance', p.el_balance ?? 0, 'CL Left (this year)', p.cl_left ?? 0, y, '#f8fafc'); y += 22;
 
   // earnings / deductions / adjustments
   const gw = W / 3, aw = 56;

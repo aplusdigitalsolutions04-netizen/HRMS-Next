@@ -1,3 +1,4 @@
+import RequestEmployeeSummary from './RequestEmployeeSummary';
 import React, { useState, useEffect, useRef } from 'react';
 import Pagination from '../shared/Pagination';
 import { Tabs } from '@/lib/ui-motion';
@@ -26,6 +27,8 @@ const Icon = ({ name, size = 18, color = 'currentColor' }) => {
 
 export default function AdminLeaveManagement() {
   const [activeTab, setActiveTab] = useState('requests');
+  // Employee-wise (one line for each employee, a press opens that employee's requests) or all the requests in one list
+  const [view, setView] = useState('employee');
   const [leaveTypes, setLeaveTypes] = useState([]);
   useEffect(() => {
     fetch(`${API}/leave-types`, { headers: auth() }).then(r => r.json()).then(d => setLeaveTypes(d.all || d.types || [])).catch(() => {});
@@ -136,6 +139,26 @@ export default function AdminLeaveManagement() {
     btnOutline: { padding: '8px 16px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
   };
 
+  if (view === 'employee') {
+    return (
+      <div style={s.container}>
+        <div className="ph">
+          <div>
+            <h1>Leave Management</h1>
+            <p>Every employee who applied for leave. Press an employee to see everything they applied for.</p>
+          </div>
+          <div className="ph-actions">
+            <div className="re-seg" role="group" aria-label="View">
+          <button type="button" className={view === 'employee' ? 'on' : ''} onClick={() => setView('employee')}>Employee-wise</button>
+          <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>All requests</button>
+        </div>
+          </div>
+        </div>
+        <RequestEmployeeSummary kind="leave" />
+      </div>
+    );
+  }
+
   return (
     <div style={s.container}>
       <style>{`.alm-r{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:20px}.alm-c{flex:1;min-width:160px}.alm-f{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:16px}.alm-tw{overflow-x:auto}.alm-t{width:100%;border-collapse:collapse}.alm-t tbody tr:hover{background:#f8fafc}`}</style>
@@ -146,6 +169,10 @@ export default function AdminLeaveManagement() {
           <p>Manage employee leave requests, approvals and balances.</p>
         </div>
         <div className="ph-actions">
+          <div className="re-seg" role="group" aria-label="View">
+          <button type="button" className={view === 'employee' ? 'on' : ''} onClick={() => setView('employee')}>Employee-wise</button>
+          <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>All requests</button>
+        </div>
           <button onClick={() => { fetchStats(); fetchRequests(page); }} className="btn-o"><Icon name="refresh" size={14} /> Refresh</button>
         </div>
       </div>

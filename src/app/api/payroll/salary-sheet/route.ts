@@ -24,7 +24,7 @@ async function GET_handler(req: NextRequest) {
   } catch (e: any) { return jsonError(e, 500); }
 }
 
-// Body: { emp_code, month, year, incentive?, el_days?, variable_pay?, ew_days? } (each number, or null to clear)
+// Body: { emp_code, month, year, incentive?, el_days?, variable_pay?, ew_days?, insurance?, other_deductions?, statutory? } (each number, or null to clear)
 // null clears the override for that month.
 async function PUT_handler(req: NextRequest) {
   try {
@@ -39,7 +39,7 @@ async function PUT_handler(req: NextRequest) {
     if (!empCode || !(month >= 1 && month <= 12) || !year) return jsonError('emp_code, month and year are required', 422);
 
     const patch: Record<string, number | null> = {};
-    for (const key of ['incentive', 'el_days', 'variable_pay', 'ew_days']) {
+    for (const key of ['incentive', 'el_days', 'variable_pay', 'ew_days', 'insurance', 'other_deductions', 'statutory']) {
       if (!(key in body)) continue;
       if (body[key] === null || body[key] === '') { patch[key] = null; continue; }
       const v = Number(body[key]);

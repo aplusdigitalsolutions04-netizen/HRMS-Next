@@ -11,6 +11,8 @@ import { departmentsByDesignation, deptOf } from '@/lib/emp-dept';
 // The tables are read one by one and put together here (not with JOINs), so a difference in the text rules (collation) between
 // the tables of an older and a newer database can never make this page fail or show nothing.
 const clean = (v: any) => String(v ?? '').trim();
+const p2 = (n: number) => String(n).padStart(2, '0');
+const day = (v: any) => (v instanceof Date ? `${v.getFullYear()}-${p2(v.getMonth() + 1)}-${p2(v.getDate())}` : clean(v).slice(0, 10));
 
 async function GET_handler(req: NextRequest) {
   try {
@@ -21,7 +23,8 @@ async function GET_handler(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const { page, perPage, offset } = parsePagination(searchParams);
+    const { page, perPage, offset } = parsePagination(searchParams, 10, 500);
+    const empQ = clean(searchParams.get('emp_code'));
     const all = searchParams.get('scope') === 'all';
 
     const reqs = await query<RowDataPacket[]>('SELECT * FROM wfh_requests ORDER BY applied_on DESC LIMIT 3000');
@@ -49,8 +52,24 @@ async function GET_handler(req: NextRequest) {
       const withManager = pending && type === 'MANAGER' && hasManager;
       // the same rule as before: HR sees what waits for HR, what has no workflow, what is decided, and what has nobody at the manager step
       const forHr = type === 'HR' || !r.workflow_id || !pending || !hasManager;
+      if (empQ && clean(e.emp_code) !== empQ) continue;
       if (!all && !forHr) continue;
       rows.push({ ...r, full_name: e.full_name, emp_code: e.emp_code, designation: e.designation || '', emp_dept: deptOf(deptMap, e.designation), step_type: type, manager_name: mgrName.get(clean(e.manager_id)) || null, with_manager: withManager });
+    }
+    // ?summary=1: one line for each employee (how many requests, in which state) - the Employee-wise view; ?emp_code= : the requests of one employee
+    if (searchParams.get('summary')) {
+      const g = new Map<string, any>();
+      for (const r of rows) {
+        const k = clean(r.emp_code);
+        const x = g.get(k) || { emp_code: k, name: r.full_name || k, designation: r.designation || '', emp_dept: r.emp_dept || '', pending: 0, with_manager: 0, approved: 0, rejected: 0, cancelled: 0, total: 0, latest: '' };
+        const st = clean(r.status).toLowerCase();
+        if (st === 'pending') { if (r.with_manager) x.with_manager++; else x.pending++; } else if (st === 'approved') x.approved++; else if (st === 'rejected') x.rejected++; else if (st === 'cancelled') x.cancelled++;
+        x.total++;
+        const d = day(r.start_date); if (d > x.latest) x.latest = d;
+        g.set(k, x);
+      }
+      const list = [...g.values()].sort((a, b) => String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()));
+      return jsonSuccess({ summary: list, total: list.length });
     }
     return jsonSuccess({ data: rows.slice(offset, offset + perPage), total: rows.length, page, per_page: perPage });
   } catch (e: any) {

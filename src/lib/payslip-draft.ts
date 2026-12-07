@@ -9,16 +9,21 @@ import { computeSalarySheet } from './salary-sheet';
 // APPROVED ones. Numbers always come from the Salary Sheet calculation, so a draft equals what the
 // sheet showed when it was made.
 
+const n0 = (v: any) => Number(v) || 0;
+const r2n = (v: number) => Math.round(v * 100) / 100;
+
 export async function insertPayslipRow(r: any, month: number, year: number, generatedBy: string, status: 'DRAFT' | 'APPROVED' = 'DRAFT'): Promise<string> {
   const id = uuidv4();
   await execute(
-    `INSERT INTO payslips (id, emp_code, month, year, basic_pay, hra, conveyance_allowance, food_vouchers, medical_insurance, other_deductions, incentives, el_encashment, gross_salary, total_deductions, total_adjustments, net_salary, paid_days, extra_work_days, extra_work_pay, variable_pay, extra_components, leave_availed, casual_leave, earned_leave, generated_by, generated_at, email_sent_at, status)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,0,?,NOW(),NULL,?)`,
+    `INSERT INTO payslips (id, emp_code, month, year, basic_pay, hra, conveyance_allowance, food_vouchers, medical_insurance, other_deductions, incentives, el_encashment, gross_salary, total_deductions, total_adjustments, net_salary, paid_days, extra_work_days, extra_work_pay, variable_pay, extra_components, leave_availed, casual_leave, earned_leave, el_balance, cl_left, leave_info_set, generated_by, generated_at, email_sent_at, status)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,NOW(),NULL,?)`,
     [id, r.emp_code, month, year, r.basic_pay, r.hra, r.conveyance_allowance, r.food_vouchers, r.insurance, r.other_deductions, r.incentive, r.el_pay, r.net_payable, r.total_deductions, r.total_adjustments, r.final_salary, r.paid_days, r.extra_work_days, r.extra_work_pay, r.variable_pay,
       (() => {
         const lines = [...(r.extra_components || []), ...(r.statutory || []).map((s: any) => ({ label: s.name, amount: s.employee, type: 'deduction' }))];
         return lines.length ? JSON.stringify(lines.map((x: any) => ({ label: x.label, amount: x.amount, type: x.type }))) : null;
       })(),
+      // Leave Availed (Casual + Unpaid Leave of the month), Casual Leave (taken this month), Earned Leave (EL earned this month), then the EL balance and the CL left
+      r2n(n0(r.cl_month) + n0(r.upl_month)), n0(r.cl_month), n0(r.el_earned), n0(r.el_balance), n0(r.cl_left),
       generatedBy, status]
   );
   return id;

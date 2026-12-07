@@ -26,7 +26,8 @@ async function GET_handler(req: NextRequest) {
     const dateFrom = searchParams.get('date_from') || '';
     const dateTo = searchParams.get('date_to') || '';
     const search = (searchParams.get('search') || '').trim().toLowerCase();
-    const { page, perPage, offset } = parsePagination(searchParams, 20);
+    const { page, perPage, offset } = parsePagination(searchParams, 20, 500);
+    const empQ = clean(searchParams.get('emp_code'));
 
     const reqs = await query<RowDataPacket[]>('SELECT * FROM leave_requests ORDER BY applied_on DESC LIMIT 3000');
     const ids = [...new Set(reqs.map(r => clean(r.employee_id)).filter(Boolean))];
@@ -47,6 +48,7 @@ async function GET_handler(req: NextRequest) {
     for (const r of reqs) {
       const e = byId.get(clean(r.employee_id));
       if (!e) continue; // the employee was deleted
+      if (empQ && clean(e.emp_code) !== empQ) continue;
       if (status && clean(r.status).toLowerCase() !== status.trim().toLowerCase()) continue;
       if (type && clean(r.leave_type).toLowerCase() !== type.trim().toLowerCase()) continue;
       // a request matches the range when it overlaps it
@@ -56,6 +58,21 @@ async function GET_handler(req: NextRequest) {
       const stype = r.workflow_id ? stepType.get(`${clean(r.workflow_id)}:${Number(r.current_step)}`) || null : null;
       const withManager = clean(r.status).toLowerCase() === 'pending' && stype === 'MANAGER' && !!clean(e.manager_id);
       rows.push({ ...r, emp_name: e.full_name, emp_code: e.emp_code, profile_photo: e.profile_photo, designation: e.designation || '', emp_dept: deptOf(deptMap, e.designation), step_type: stype, manager_name: mgrName.get(clean(e.manager_id)) || null, with_manager: withManager });
+    }
+    // ?summary=1: one line for each employee (how many requests, in which state) - the Employee-wise view; ?emp_code= : the requests of one employee
+    if (searchParams.get('summary')) {
+      const g = new Map<string, any>();
+      for (const r of rows) {
+        const k = clean(r.emp_code);
+        const x = g.get(k) || { emp_code: k, name: r.emp_name || k, designation: r.designation || '', emp_dept: r.emp_dept || '', pending: 0, with_manager: 0, approved: 0, rejected: 0, cancelled: 0, total: 0, latest: '' };
+        const st = clean(r.status).toLowerCase();
+        if (st === 'pending') { if (r.with_manager) x.with_manager++; else x.pending++; } else if (st === 'approved') x.approved++; else if (st === 'rejected') x.rejected++; else if (st === 'cancelled') x.cancelled++;
+        x.total++;
+        const d = day(r.start_date); if (d > x.latest) x.latest = d;
+        g.set(k, x);
+      }
+      const list = [...g.values()].sort((a, b) => String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()));
+      return jsonSuccess({ summary: list, total: list.length });
     }
     return jsonSuccess({ requests: rows.slice(offset, offset + perPage), total: rows.length, page, per_page: perPage });
   } catch (e: any) {
