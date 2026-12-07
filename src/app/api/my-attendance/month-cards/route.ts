@@ -6,6 +6,7 @@ import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { monthFigures, monthSettings } from '@/lib/attendance-month';
 import { getHolidayDates } from '@/lib/holidays';
+import { getLeaveCodes } from '@/lib/leave-codes';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 
@@ -37,9 +38,10 @@ async function GET_handler(req: NextRequest) {
     }
     const f = await monthFigures(month, year);
     const x = f.byCode.get(emp.emp_code);
+    const lc = await getLeaveCodes();
     const rows = await query<RowDataPacket[]>(
-      "SELECT status, COUNT(*) AS n FROM attendance WHERE emp_code = ? AND MONTH(attendance_date) = ? AND YEAR(attendance_date) = ? AND status IN ('CL', 'CL/2', 'UPL') GROUP BY status",
-      [emp.emp_code, month, year]);
+      "SELECT status, COUNT(*) AS n FROM attendance WHERE emp_code = ? AND MONTH(attendance_date) = ? AND YEAR(attendance_date) = ? AND status IN (?, ?, ?) GROUP BY status",
+      [emp.emp_code, month, year, lc.paid, lc.paidHalf, lc.unpaid]);
     const n = (st: string) => Number(rows.find(r => r.status === st)?.n) || 0;
     const r1 = (v: number) => Math.round(v * 100) / 100;
 
@@ -57,7 +59,7 @@ async function GET_handler(req: NextRequest) {
     const absent = r1(x ? x.absent : 0);
     return jsonSuccess({
       month, year, total_days: last, working_days: last - weekOff - holidays, working_days_so_far: soFar, week_off: weekOff, holidays,
-      cl: r1(n('CL') + n('CL/2') * 0.5), upl: n('UPL'), wfh: x ? x.wfh : 0, present, office_present: r1(x ? x.present : 0), absent, leave,
+      cl: r1(n(lc.paid) + n(lc.paidHalf) * 0.5), upl: n(lc.unpaid), wfh: x ? x.wfh : 0, present, office_present: r1(x ? x.present : 0), absent, leave,
       attendance_pct: soFar > 0 ? Math.round(Math.min(100, (present / soFar) * 100) * 10) / 10 : 0,
       // present or on a leave that was approved, out of the working days so far: how steady the month was
       consistency_pct: soFar > 0 ? Math.round(Math.min(100, ((present + leave) / soFar) * 100) * 10) / 10 : 0,

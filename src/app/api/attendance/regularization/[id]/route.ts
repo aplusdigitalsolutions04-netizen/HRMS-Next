@@ -61,7 +61,7 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
       await auditFrom(user, 'attendance_request_rejected', 'attendance', r.emp_code, { type: r.request_type, date: r.d, note });
       if (emp) {
         createNotification(`${label} rejected`, `Your ${label.toLowerCase()} request for ${r.d} was rejected: ${note}`, 'regularization', id, false, String(emp.id));
-        await mailRequestDecision({ kind, event: 'rejected', employeeEmail: emp.email_id, vars });
+        void mailRequestDecision({ kind, event: 'rejected', employeeEmail: emp.email_id, vars });
       }
       return jsonSuccess({ message: 'Rejected.' });
     }
@@ -108,7 +108,7 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
         late ? `Your late coming on ${r.d} was approved.` : `Your attendance for ${r.d} was corrected (${r.in_time} - ${r.out_time}).`,
         'regularization', id, false, String(emp.id)
       );
-      await mailRequestDecision({ kind, event: 'approved', employeeEmail: emp.email_id, vars });
+      void mailRequestDecision({ kind, event: 'approved', employeeEmail: emp.email_id, vars });
     }
     return jsonSuccess({ message: late ? 'Approved.' : 'Approved - attendance corrected.' });
   } catch (e: any) { return jsonError(e, 500); }
@@ -144,7 +144,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
 
     await execute('UPDATE attendance_regularizations SET attendance_date=?, in_time=?, out_time=?, reason=? WHERE id=?', [date, inTime, late ? null : outTime, reason, id]);
     const who = (await query<RowDataPacket[]>('SELECT full_name FROM employees WHERE id = ?', [user.id]))[0]?.full_name || user.emp_code;
-    await mailApproverOfUpdate({
+    void mailApproverOfUpdate({
       kind: late ? 'late_coming' : 'missed_punch', workflowId: r.workflow_id, currentStep: r.current_step, employeeId: String(user.id), asUser: { id: user.id, type: user.type },
       vars: { employee_name: who, emp_code: user.emp_code, request_type: r.request_type, date, in_time: inTime, out_time: late ? '' : outTime, reason },
       category: 'regularization', refId: String(id), title: `${r.request_type} request changed`,

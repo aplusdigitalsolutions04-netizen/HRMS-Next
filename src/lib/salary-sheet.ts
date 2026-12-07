@@ -5,6 +5,7 @@ import { getHolidayDates } from './holidays';
 import { employeeCodes, inList, attendanceWeights } from './status-master';
 import { applyStructureHistory } from './salary-history';
 import { loadStatutoryRules, computeStatutory } from './statutory';
+import { getLeaveCodes } from './leave-codes';
 
 const n = (v: any) => Number(v) || 0;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -177,12 +178,13 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
   // CL (1) and CL/2 (half) in attendance from January to this month. Shown on the sheet; it does not change anyone's pay.
   const clQuotaRow = await query<RowDataPacket[]>("SELECT setting_value FROM system_settings WHERE setting_key = 'cl_yearly_days'");
   const clQuota = Number(clQuotaRow[0]?.setting_value) >= 0 && clQuotaRow[0]?.setting_value !== undefined && clQuotaRow[0]?.setting_value !== '' ? Number(clQuotaRow[0].setting_value) : 12;
+  const clCodes = await getLeaveCodes();
   const clRows = await query<RowDataPacket[]>(
-    "SELECT emp_code, status, COUNT(*) AS c FROM attendance WHERE status IN ('CL', 'CL/2') AND attendance_date BETWEEN ? AND ? GROUP BY emp_code, status",
-    [`${year}-01-01`, to]
+    "SELECT emp_code, status, COUNT(*) AS c FROM attendance WHERE status IN (?, ?) AND attendance_date BETWEEN ? AND ? GROUP BY emp_code, status",
+    [clCodes.paid, clCodes.paidHalf, `${year}-01-01`, to]
   );
   const clUsedBy = new Map<string, number>();
-  for (const c of clRows) clUsedBy.set(String(c.emp_code), (clUsedBy.get(String(c.emp_code)) || 0) + n(c.c) * (c.status === 'CL/2' ? 0.5 : 1));
+  for (const c of clRows) clUsedBy.set(String(c.emp_code), (clUsedBy.get(String(c.emp_code)) || 0) + n(c.c) * (c.status === clCodes.paidHalf ? 0.5 : 1));
   const earnedIn = (code: string, y: number, m: number) => earnedBy.get(`${code}|${y}|${m}`) || 0;
   const creditedIn = (code: string, y: number, m: number, period: number) => {
     if (m % period !== 0) return 0;

@@ -177,7 +177,7 @@ async function POST_handler(req: NextRequest) {
       createNotification(title, text, 'regularization_request', id, true, null);
     }
     // the mails: HR is told and the employee gets a mail that says what they applied for (from the HR mailbox of the requests)
-    await mailRequestApplied({ kind, employeeEmail: user.email, vars, hrLink: `${appUrl()}/attendance/corrections` });
+    void mailRequestApplied({ kind, employeeEmail: user.email, vars, hrLink: `${appUrl()}/attendance/corrections` });
     const mailSent = await requestsMailReady();
     return jsonSuccess({ id, message: `Request sent to ${sentTo}.`, mail_sent: mailSent }, 201);
   } catch (e: any) { return jsonError(e, 500); }

@@ -95,7 +95,7 @@ async function POST_handler(req: NextRequest) {
     }
 
     // the mails: HR is told (the address(es) HR set) and the employee gets a mail that says what they applied for; both from the HR mailbox of the requests
-    await mailRequestApplied({ kind: 'leave', employeeEmail: user.email, vars, hrLink: `${appUrl()}/leave/manage` });
+    void mailRequestApplied({ kind: 'leave', employeeEmail: user.email, vars, hrLink: `${appUrl()}/leave/manage` });
 
     return jsonSuccess({ success: true, message: 'Leave applied', mail_sent: await requestsMailReady() }, 201);
   } catch (e: any) {

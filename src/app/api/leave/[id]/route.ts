@@ -31,7 +31,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
 
     await execute('UPDATE leave_requests SET leave_type=?, start_date=?, end_date=?, duration=?, reason=? WHERE id=?', [type, start, end, duration, reason, id]);
     const emp = (await query<RowDataPacket[]>('SELECT full_name, emp_code FROM employees WHERE id = ?', [user.id]))[0];
-    await mailApproverOfUpdate({
+    void mailApproverOfUpdate({
       kind: 'leave', workflowId: lr.workflow_id, currentStep: lr.current_step, employeeId: String(user.id), asUser: { id: user.id, type: user.type },
       vars: { employee_name: emp?.full_name || user.name, emp_code: emp?.emp_code || '', request_type: type, from_date: start, to_date: end, duration, reason, message: String(b.mail_message || '').slice(0, 4000) },
       category: 'leave_apply', refId: String(id), title: `Leave request changed: ${type}`,

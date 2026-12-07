@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, requireRole, checkPermission, createNotification } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
-import { unmarkLeaveDays } from '@/lib/leave-attendance';
+import { applyCancelledLeave } from '@/lib/leave-attendance';
 import { logAudit } from '@/lib/audit';
 
 const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -37,7 +37,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
       let reason = '';
       try { reason = String((await req.json())?.reason || '').trim(); } catch { /* no body */ }
       await execute("UPDATE leave_requests SET status='Cancelled' WHERE id=?", [id]);
-      const removed = await unmarkLeaveDays(lr.employee_id, lr.start_date, lr.end_date).catch(e => { console.error('[leave] could not undo attendance:', e?.message); return 0; });
+      const removed = await applyCancelledLeave(lr.employee_id, lr.start_date, lr.end_date, user.email || String(user.id)).catch(e => { console.error('[leave] could not undo attendance:', e?.message); return 0; });
       if (isHr && String(lr.employee_id) !== String(user.id)) {
         await createNotification(
           `Leave Cancelled: ${lr.leave_type}`,

@@ -44,6 +44,7 @@ const PAGES = [
   ['Statutory Deductions', '/payroll/statutory', 'pf esi tds professional tax statutory deduction provident fund income tax'],
   ['Asset Types', '/masters/asset-types', 'asset type master laptop id card'],
   ['Leave Types', '/masters/leave-types', 'master leave type annual sick casual'],
+  ['Leave Allocation', '/masters/leave-allocation', 'master casual leave unpaid leave cl upl order which leave first paid leave rules half day sandwich'],
   ['Template Categories', '/masters/template-categories', 'master email template category leave interview'],
   ['Internship Durations', '/masters/internship-durations', 'master internship duration letter month'],
   ['Request Types', '/masters/request-types', 'master request type leave wfh work from home missed punch late coming mail'],

@@ -55,7 +55,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     );
 
     // the employee is told, and HR gets the mail that it was done (from the HR mailbox of the requests)
-    await mailRequestDecision({
+    void mailRequestDecision({
       kind: 'leave', event: 'rejected', employeeEmail: lr.email_id,
       vars: { employee_name: lr.full_name, request_type: lr.leave_type, from_date: fd(lr.start_date), to_date: fd(lr.end_date), duration: lr.duration, reason: lr.reason || '-', remarks: reason || 'Not specified' },
     });

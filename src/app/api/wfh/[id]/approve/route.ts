@@ -100,7 +100,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
       String(lr.employee_id)
     );
 
-    await mailRequestDecision({ kind: 'wfh', event: 'approved', employeeEmail: lr.email_id, vars: mailVars });
+    void mailRequestDecision({ kind: 'wfh', event: 'approved', employeeEmail: lr.email_id, vars: mailVars });
 
     await logAudit({
       action: 'wfh_fully_approved',

@@ -54,7 +54,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     );
 
     const fd = ymd;
-    await mailRequestDecision({
+    void mailRequestDecision({
       kind: 'wfh', event: 'rejected', employeeEmail: lr.email_id,
       vars: { employee_name: lr.full_name, request_type: 'Work From Home', from_date: fd(lr.start_date), to_date: fd(lr.end_date), reason: lr.reason || '-', remarks: reason },
     });

@@ -5,6 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess } from '@/lib/utils';
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { getClRules } from '@/lib/leave-attendance';
+import { getLeaveCodes } from '@/lib/leave-codes';
 
 // Casual Leave of the employee under HR's rules (Settings > Attendance Settings): how much can still be taken now, how much was taken this month and this year.
 //   monthly   days earned in a month          yearly   most days in a year (0 = no limit)
@@ -17,10 +18,11 @@ async function GET_handler(req: NextRequest) {
     const emp = (await query<RowDataPacket[]>("SELECT emp_code, DATE_FORMAT(date_of_joining, '%Y-%m-%d') AS joined FROM employees WHERE email_id = ?", [user.email || user.id]))[0];
     if (!emp) return jsonError('Employee not found', 404);
     const rules = await getClRules();
+    const lc = await getLeaveCodes();
     const now = new Date(); const y = now.getFullYear(), m = now.getMonth() + 1;
     const used = await query<RowDataPacket[]>(
-      "SELECT MONTH(attendance_date) AS m, status, COUNT(*) AS n FROM attendance WHERE emp_code = ? AND YEAR(attendance_date) = ? AND status IN ('CL', 'CL/2') GROUP BY MONTH(attendance_date), status", [emp.emp_code, y]);
-    const w = (r: any) => Number(r.n) * (r.status === 'CL/2' ? 0.5 : 1);
+      "SELECT MONTH(attendance_date) AS m, status, COUNT(*) AS n FROM attendance WHERE emp_code = ? AND YEAR(attendance_date) = ? AND status IN (?, ?) GROUP BY MONTH(attendance_date), status", [emp.emp_code, y, lc.paid, lc.paidHalf]);
+    const w = (r: any) => Number(r.n) * (r.status === lc.paidHalf ? 0.5 : 1);
     let usedYear = 0, usedMonth = 0, usedYtd = 0;
     for (const r of used) { usedYear += w(r); if (Number(r.m) === m) usedMonth += w(r); if (Number(r.m) <= m) usedYtd += w(r); }
 

@@ -19,8 +19,11 @@ const UpdateAttendance = () => {
     const [pageSize, setPageSize] = useState(31);
     const [searchParams, setSearchParams] = useSearchParams();
     const now0 = new Date();
-    const [month, setMonth] = useState(now0.getMonth() + 1);
-    const [year, setYear] = useState(now0.getFullYear());
+    // the month picked on the Attendance Summary comes with the link (?month=&year=); this month otherwise
+    const qm = parseInt(searchParams.get('month') || ''), qy = parseInt(searchParams.get('year') || '');
+    const okQ = qm >= 1 && qm <= 12 && qy >= 2000 && qy <= 2100;
+    const [month, setMonth] = useState(okQ ? qm : now0.getMonth() + 1);
+    const [year, setYear] = useState(okQ ? qy : now0.getFullYear());
     const [figures, setFigures] = useState(null);
     
     const [searchInput, setSearchInput] = useState(searchParams.get('emp_code') || searchParams.get('empCode') || '');
@@ -287,7 +290,7 @@ const UpdateAttendance = () => {
                     <>
                         {figures && (
                             <div className="ua-figs">
-                                {[['Total days', figures.total_days], ['Working days', figures.working_days], ['Absent', figures.absent], ['Work from home', figures.wfh], ['Leave', figures.leave], [`Hours expected (${figures.working_days} x ${figures.daily_hours})`, figures.expected_hours], ['Hours worked', figures.worked_hours]].map(([l, v]) => (
+                                {[['Total days', figures.total_days], ['Working days', figures.working_days], ['Absent', figures.absent], ['Work from home', figures.wfh], ['Leave', figures.leave], ['Casual leave', figures.cl], ['Unpaid leave', figures.upl], [`Hours expected (${figures.working_days} x ${figures.daily_hours})`, figures.expected_hours], ['Hours worked', figures.worked_hours]].map(([l, v]) => (
                                     <div key={l} className="ua-fig"><span>{l}</span><b>{Number.isInteger(Number(v)) ? v : Number(v).toFixed(1)}</b></div>
                                 ))}
                             </div>
@@ -307,7 +310,7 @@ const UpdateAttendance = () => {
                                     } catch (e) { Swal.fire('No PDF', e.message, 'error'); }
                                 }}>Download PDF</button>
                                 <button type="button" className="btn-p" onClick={saveAll} disabled={savingAll || changedDays.length === 0} title="Saves every day that was changed on this page">{savingAll ? 'Saving...' : `Update all${changedDays.length ? ` (${changedDays.length} changed)` : ''}`}</button>
-                                <button type="button" className="btn-o" onClick={() => navigate('/attendance/result')}>&larr; Back to Summary</button>
+                                <button type="button" className="btn-o" onClick={() => navigate(`/attendance/result?month=${month}&year=${year}`)}>&larr; Back to Summary</button>
                             </div>
                         </div>
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import Pagination, { paginate } from '../shared/Pagination';
 
@@ -31,6 +31,7 @@ const cols = {
 
 const AttendanceResult = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();   // ?month=&year= : the month the person was looking at (coming back from Update Attendance)
   const [summary, setSummary] = useState([]);
   const [availableMonths, setAvailableMonths] = useState([1,2,3,4,5,6,7,8,9,10,11,12]);
   const [availableYears, setAvailableYears] = useState([new Date().getFullYear(), new Date().getFullYear() - 1, new Date().getFullYear() - 2]);
@@ -67,7 +68,12 @@ const AttendanceResult = () => {
   }, []);
 
   // the page opens on the current month, so the month in numbers (days, working days, absent, WFH, leave, hours) is there at once
-  useEffect(() => { const n = new Date(); fetchAttendanceData({ month: n.getMonth() + 1, year: n.getFullYear() }); }, []);
+  useEffect(() => {
+    const n = new Date();
+    const qm = parseInt(searchParams.get('month') || ''), qy = parseInt(searchParams.get('year') || '');
+    const okQ = qm >= 1 && qm <= 12 && qy >= 2000 && qy <= 2100;
+    fetchAttendanceData({ month: okQ ? qm : n.getMonth() + 1, year: okQ ? qy : n.getFullYear() });
+  }, []);
 
   const fetchAttendanceData = (o = {}) => {
     const month = o && o.month !== undefined ? o.month : selectedMonth;
@@ -241,6 +247,8 @@ const AttendanceResult = () => {
                 <th style={{ textAlign: 'center' }}>Absent</th>
                 <th style={{ textAlign: 'center' }}>WFH</th>
                 <th style={{ textAlign: 'center' }}>Weekly Off</th>
+                <th style={{ textAlign: 'center' }} title="Casual Leave days">CL</th>
+                <th style={{ textAlign: 'center' }} title="Unpaid Leave days">UPL</th>
                 <th style={{ textAlign: 'center' }}>Hours</th>
                 <th style={{ width: 270 }}>Action</th>
               </tr>
@@ -260,6 +268,8 @@ const AttendanceResult = () => {
                     <td style={{ textAlign: 'center', fontWeight: 700, color: '#dc2626' }}>{row.total_absent_days ?? 0}</td>
                     <td style={{ textAlign: 'center', fontWeight: 700, color: '#b45309' }}>{row.m_wfh ?? '—'}</td>
                     <td style={{ textAlign: 'center', fontWeight: 700, color: '#4f46e5' }}>{row.m_week_off ?? '—'}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#f97316' }}>{row.m_cl ?? '—'}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#dc2626' }}>{row.m_upl ?? '—'}</td>
                     <td style={{ textAlign: 'center', fontFamily: 'monospace', fontWeight: 600, color: 'var(--brand)' }}>{fmtNum(row.total_working_hours)}</td>
                     <td>
                       {(row.is_verified || row.isVerified || row.IsVerified) ? (
@@ -271,7 +281,7 @@ const AttendanceResult = () => {
                         </div>
                       ) : (
                         <div style={{ display: 'flex', gap: 5 }}>
-                          <button style={s.btnAct} onClick={() => navigate(`/attendance/update?empCode=${row.employee_code || row.emp_code}`)}>Update</button>
+                          <button style={s.btnAct} onClick={() => navigate(`/attendance/update?empCode=${row.employee_code || row.emp_code}${selectedMonth && selectedYear ? `&month=${selectedMonth}&year=${selectedYear}` : ''}`)}>Update</button>
                           <button style={s.btnAct} onClick={() => downloadEmpPdf(row.employee_code || row.emp_code)} title="This employee's month as a PDF">PDF</button>
                           <button style={s.btnVfy} onClick={() => verifyAttendance((row.summary_ids || '').split(',')[0] || row.id || row.attendanceSummaryId)}>Verify</button>
                         </div>
@@ -280,7 +290,7 @@ const AttendanceResult = () => {
                   </tr>
                 ))
               ) : (
-                <tr className="ar-nr"><td colSpan="11">No attendance records found for the selected period.</td></tr>
+                <tr className="ar-nr"><td colSpan="13">No attendance records found for the selected period.</td></tr>
               )}
             </tbody>
           </table>

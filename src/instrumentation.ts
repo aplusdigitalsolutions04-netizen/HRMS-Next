@@ -5,6 +5,8 @@ export async function register() {
   const { encryptStoredSecrets } = await import('./lib/secure-migrate');
   // runs a little after start, when the database tables are ready
   setTimeout(() => { encryptStoredSecrets(); }, 15000);
+  const { runLeaveAllocationOnce } = await import('./lib/leave-attendance');
+  setTimeout(() => { runLeaveAllocationOnce(); }, 25000);
   const { startAttendanceAutoSync } = await import('./lib/attendance-auto-sync');
   startAttendanceAutoSync();
   const { startPayslipAutoDraft } = await import('./lib/payslip-auto-draft');

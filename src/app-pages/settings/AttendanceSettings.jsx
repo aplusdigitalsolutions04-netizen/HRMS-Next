@@ -24,7 +24,7 @@ function Switch({ on, onChange, disabled }) {
 }
 
 export default function AttendanceSettings({ saving, setSaving }) {
-  const [form, setForm] = useState({ office_start_time: '09:00', office_end_time: '18:00', grace_period: '15', half_day_threshold: '4', overtime_threshold: '8', attendance_auto_sync: '1', attendance_sync_interval_minutes: '5', attendance_weekly_off_days: '0,6', attendance_daily_hours: '8.5', cl_yearly_days: '12', cl_monthly_days: '1', sandwich_leave_on: '1', sandwich_min_days: '3', sandwich_weekoff: '1', sandwich_holiday: '1', cl_carry_forward: '0', cl_half_day_rule: 'cl', cl_after_months: '0', cl_max_per_leave: '0', cl_sandwich_uses_cl: '1' });
+  const [form, setForm] = useState({ office_start_time: '09:00', office_end_time: '18:00', grace_period: '15', half_day_threshold: '4', overtime_threshold: '8', attendance_auto_sync: '1', attendance_sync_interval_minutes: '5', attendance_weekly_off_days: '0,6', attendance_daily_hours: '8.5', sandwich_leave_on: '1', sandwich_min_days: '3', sandwich_weekoff: '1', sandwich_holiday: '1', });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const [loading, setLoading] = useState(true);
   const [lastSync, setLastSync] = useState({ at: '', result: '' });
@@ -36,14 +36,7 @@ export default function AttendanceSettings({ saving, setSaving }) {
         ...(d.office_start_time ? { office_start_time: d.office_start_time, office_end_time: d.office_end_time, grace_period: d.grace_period || '15', half_day_threshold: d.half_day_threshold || '4', overtime_threshold: d.overtime_threshold || '8' } : {}),
         attendance_auto_sync: d.attendance_auto_sync === '0' ? '0' : '1',
         attendance_sync_interval_minutes: d.attendance_sync_interval_minutes || '5',
-        cl_yearly_days: d.cl_yearly_days !== undefined && d.cl_yearly_days !== '' ? String(d.cl_yearly_days) : '12',
-        cl_monthly_days: d.cl_monthly_days !== undefined && d.cl_monthly_days !== '' ? String(d.cl_monthly_days) : '1',
         sandwich_leave_on: d.sandwich_leave_on === '0' ? '0' : '1',
-        cl_carry_forward: d.cl_carry_forward === '1' ? '1' : '0',
-        cl_half_day_rule: d.cl_half_day_rule === 'unpaid' ? 'unpaid' : 'cl',
-        cl_after_months: d.cl_after_months !== undefined && d.cl_after_months !== '' ? String(d.cl_after_months) : '0',
-        cl_max_per_leave: d.cl_max_per_leave !== undefined && d.cl_max_per_leave !== '' ? String(d.cl_max_per_leave) : '0',
-        cl_sandwich_uses_cl: d.cl_sandwich_uses_cl === '0' ? '0' : '1',
         sandwich_weekoff: d.sandwich_weekoff === '0' ? '0' : '1',
         sandwich_holiday: d.sandwich_holiday === '0' ? '0' : '1',
         sandwich_min_days: d.sandwich_min_days !== undefined && d.sandwich_min_days !== '' ? String(d.sandwich_min_days) : '3',
@@ -120,17 +113,9 @@ export default function AttendanceSettings({ saving, setSaving }) {
       </div>
 
       <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1.5px solid #e2e8f0' }}>
-        <h4 style={{ margin: '0 0 2px', fontSize: 15 }}>Casual Leave (CL)</h4>
-        <p style={{ margin: '0 0 12px', fontSize: 13, color: '#64748b' }}>When a leave is approved, its days use CL (paid) first and the rest become Unpaid Leave (UPL). For example with 1 CL a month, a 3-day leave is 1 CL + 2 UPL. These rules apply to leaves approved from now on; leaves already approved are not changed.</p>
-        <div className="rule-grid">
-          <Rule label="CL days in a month" hint="Earned every calendar month."><input type="number" min="0" max="31" step="0.5" className="settings-input" value={form.cl_monthly_days} onChange={e => set('cl_monthly_days', e.target.value)} /></Rule>
-          <Rule label="CL days in a year" hint="Most CL in January to December. 0 means no yearly limit."><input type="number" min="0" max="366" step="0.5" className="settings-input" value={form.cl_yearly_days} onChange={e => set('cl_yearly_days', e.target.value)} /></Rule>
-          <Rule label="CL can be used after (months from joining)" hint="0 means from the first day."><input type="number" min="0" max="60" className="settings-input" value={form.cl_after_months} onChange={e => set('cl_after_months', e.target.value)} /></Rule>
-          <Rule label="Most CL days one leave can use" hint="The rest of the days become Unpaid Leave. 0 means no limit."><input type="number" min="0" max="366" step="0.5" className="settings-input" value={form.cl_max_per_leave} onChange={e => set('cl_max_per_leave', e.target.value)} /></Rule>
-          <Rule label="Carry unused CL to later months" hint="On: with 1 CL a month and none used, March has 3 CL. Off: a month's CL is only for that month."><Switch on={form.cl_carry_forward === '1'} onChange={v => set('cl_carry_forward', v ? '1' : '0')} /></Rule>
-          <Rule label="Half-day leave uses half a CL" hint="On: half CL when there is one, otherwise an unpaid Half Day. Off: always an unpaid Half Day."><Switch on={form.cl_half_day_rule === 'cl'} onChange={v => set('cl_half_day_rule', v ? 'cl' : 'unpaid')} /></Rule>
-          <Rule label="Sandwich days can use CL" hint="On: CL first, then Unpaid Leave. Off: sandwich days are always Unpaid Leave."><Switch on={form.cl_sandwich_uses_cl === '1'} onChange={v => set('cl_sandwich_uses_cl', v ? '1' : '0')} /></Rule>
-        </div>
+        <h4 style={{ margin: '0 0 2px', fontSize: 15 }}>Casual Leave (CL) and Unpaid Leave</h4>
+        <p style={{ margin: '0 0 8px', fontSize: 13, color: '#64748b' }}>Which leave a leave day gets and when (CL days a month, carry forward, half day, sandwich days, which day takes the CL) is set in <b>Masters &gt; Leave Allocation</b>.</p>
+        <a href="/masters/leave-allocation" style={{ color: 'var(--brand)', fontWeight: 600, fontSize: 13 }}>Open Leave Allocation &rarr;</a>
       </div>
       <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1.5px solid #e2e8f0' }}>
         <h4 style={{ margin: '0 0 4px', fontSize: 15 }}>Auto-sync check-in / check-out</h4>

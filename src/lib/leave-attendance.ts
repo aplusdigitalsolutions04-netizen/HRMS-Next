@@ -4,6 +4,7 @@ import { uuidv4 } from './utils';
 import { getWeeklyOffDays } from './teamoffice';
 import { getHolidayDates, getNoSandwichHolidayDates } from './holidays';
 import { attendanceByBehavior, attendanceCodesByBehavior } from './status-master';
+import { getLeaveCodes, getLeaveAllocOrder } from './leave-codes';
 
 const pad = (v: number) => String(v).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -86,6 +87,7 @@ export async function markLeaveDays(employeeId: string, start: any, end: any, du
   const keepCodes = await attendanceCodesByBehavior('week_off', 'holiday', 'extra_work');
   const halfDayCode = (await attendanceByBehavior('half_day'))?.code || 'HD';
   const rules = await getClRules();
+  const codes = await getLeaveCodes();   // the statuses a leave day is saved with (Masters > Leave Allocation)
   const jm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(emps[0].joined || ''));
   const joinedAt = jm ? new Date(+jm[1], +jm[2] - 1, +jm[3]) : null;
   const halfLeave = fromD.getTime() === toD.getTime() && Number(duration) > 0 && Number(duration) < 1;
@@ -98,10 +100,10 @@ export async function markLeaveDays(employeeId: string, start: any, end: any, du
     if (loaded.has(y)) return;
     loaded.add(y);
     const rows = await query<RowDataPacket[]>(
-      "SELECT DATE_FORMAT(attendance_date, '%Y-%m') AS ym, status, COUNT(*) AS c FROM attendance WHERE emp_code = ? AND status IN ('CL', 'CL/2') AND YEAR(attendance_date) = ? AND NOT (attendance_date BETWEEN ? AND ?) GROUP BY ym, status",
-      [empCode, y, ymd(fromD), ymd(toD)]
+      "SELECT DATE_FORMAT(attendance_date, '%Y-%m') AS ym, status, COUNT(*) AS c FROM attendance WHERE emp_code = ? AND status IN (?, ?) AND YEAR(attendance_date) = ? AND NOT (attendance_date BETWEEN ? AND ?) GROUP BY ym, status",
+      [empCode, codes.paid, codes.paidHalf, y, ymd(fromD), ymd(toD)]
     );
-    rows.forEach(r => monthUsed.set(r.ym, (monthUsed.get(r.ym) || 0) + Number(r.c) * (r.status === 'CL/2' ? 0.5 : 1)));
+    rows.forEach(r => monthUsed.set(r.ym, (monthUsed.get(r.ym) || 0) + Number(r.c) * (r.status === codes.paidHalf ? 0.5 : 1)));
   };
   // CL a day can still use under HR's rules
   const clAvailable = async (d: Date): Promise<number> => {
@@ -148,9 +150,9 @@ export async function markLeaveDays(employeeId: string, start: any, end: any, du
     let status: string, kind: 'cl' | 'upl' | 'half';
     const clAllowed = !(sandwiched && !rules.sandwichUsesCl) && !(halfLeave && rules.halfRule === 'unpaid')
       && (rules.maxPerLeave === 0 || clWeightThisLeave + weight <= rules.maxPerLeave + 1e-9);
-    if (clAllowed && (await clAvailable(d)) >= weight - 1e-9) { status = halfLeave ? 'CL/2' : 'CL'; kind = 'cl'; monthUsed.set(ym(d), (monthUsed.get(ym(d)) || 0) + weight); clWeightThisLeave += weight; }
+    if (clAllowed && (await clAvailable(d)) >= weight - 1e-9) { status = halfLeave ? codes.paidHalf : codes.paid; kind = 'cl'; monthUsed.set(ym(d), (monthUsed.get(ym(d)) || 0) + weight); clWeightThisLeave += weight; }
     else if (halfLeave) { status = halfDayCode; kind = 'half'; }
-    else { status = 'UPL'; kind = 'upl'; }
+    else { status = codes.unpaid; kind = 'upl'; }
 
     const remark = `Manual entry: Leave approved (${status}${sandwiched ? ', sandwich' : ''})`;
     if (existing.length > 0) {
@@ -165,4 +167,100 @@ export async function markLeaveDays(employeeId: string, start: any, end: any, du
     if (sandwiched) out.sandwich++;
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Which leave day gets the paid leave (Masters > Leave Allocation).
+//   'approval'  the leave approved first takes the month's Casual Leave (the way it always was)
+//   'date'      the earliest leave day of the year takes it, whenever the leave was approved: after an approval or a cancellation every approved
+//               leave of that year is taken out of attendance and put back, earliest first
+// HR's own entries (Manual entry other than "Leave approved"), punched days, week offs and holidays are never touched (see markLeaveDays).
+// ---------------------------------------------------------------------------------------------------------------------------------
+type Marked = { cl: number; upl: number; half: number; skipped: number; sandwich: number };
+const NONE: Marked = { cl: 0, upl: 0, half: 0, skipped: 0, sandwich: 0 };
+const yearsOf = (start: any, end: any) => { const a = new Date(start).getFullYear(), b = new Date(end).getFullYear(); const out: number[] = []; for (let y = a; y <= b; y++) out.push(y); return out; };
+
+// every approved leave of the employee that touches the years, put back in date order; returns what the leave `onlyId` got (when given)
+export async function rebalanceLeaveYears(employeeId: string, years: number[], by: string, onlyId?: any): Promise<Marked> {
+  const ys = [...new Set(years)].filter(y => y > 1990 && y < 2200);
+  if (!ys.length) return NONE;
+  const leaves = await query<RowDataPacket[]>(
+    `SELECT id, start_date, end_date, duration FROM leave_requests WHERE employee_id = ? AND status = 'Approved' AND YEAR(start_date) <= ? AND YEAR(end_date) >= ? ORDER BY start_date, id`,
+    [employeeId, Math.max(...ys), Math.min(...ys)]);
+  for (const l of leaves) await unmarkLeaveDays(employeeId, l.start_date, l.end_date);
+  let mine: Marked = NONE;
+  for (const l of leaves) {
+    const m = await markLeaveDays(employeeId, l.start_date, l.end_date, l.duration, by);
+    if (onlyId !== undefined && String(l.id) === String(onlyId)) mine = m;
+  }
+  return mine;
+}
+
+// a leave was fully approved: its days go into attendance
+export async function applyApprovedLeave(employeeId: string, leaveId: any, start: any, end: any, duration: any, by: string): Promise<Marked> {
+  if ((await getLeaveAllocOrder()) === 'approval') return markLeaveDays(employeeId, start, end, duration, by);
+  return rebalanceLeaveYears(employeeId, yearsOf(start, end), by, leaveId);
+}
+
+// an approved leave was cancelled: its days go back, and the paid leave it held can go to another leave
+export async function applyCancelledLeave(employeeId: string, start: any, end: any, by: string): Promise<number> {
+  const removed = await unmarkLeaveDays(employeeId, start, end);
+  if ((await getLeaveAllocOrder()) === 'date') await rebalanceLeaveYears(employeeId, yearsOf(start, end), by);
+  return removed;
+}
+
+// all the leave saved so far, for everybody, in date order (the "Apply to what is already saved" button): how many days changed
+export async function rebalanceAllLeaves(by: string, onlyYear?: number): Promise<{ employees: number; days_changed: number; days_total: number }> {
+  await ensureLeaveAllocationLog();
+  const codes = await getLeaveCodes();
+  const people = await query<RowDataPacket[]>(
+    `SELECT DISTINCT employee_id, YEAR(start_date) AS y1, YEAR(end_date) AS y2 FROM leave_requests WHERE status = 'Approved' ${onlyYear ? 'AND YEAR(start_date) <= ? AND YEAR(end_date) >= ?' : ''}`,
+    onlyYear ? [onlyYear, onlyYear] : []);
+  const byEmp = new Map<string, Set<number>>();
+  for (const p of people) { const set = byEmp.get(String(p.employee_id)) || new Set<number>(); for (let y = Number(p.y1); y <= Number(p.y2); y++) set.add(y); byEmp.set(String(p.employee_id), set); }
+  let changed = 0, total = 0;
+  for (const [empId, ys] of byEmp) {
+    const emp = (await query<RowDataPacket[]>('SELECT emp_code FROM employees WHERE id = ?', [empId]))[0];
+    if (!emp) continue;
+    const snap = async () => {
+      const rows = await query<RowDataPacket[]>(
+        "SELECT DATE_FORMAT(attendance_date, '%Y-%m-%d') AS d, status FROM attendance WHERE emp_code = ? AND remark LIKE 'Manual entry: Leave approved%' AND status IN (?, ?, ?)",
+        [emp.emp_code, codes.paid, codes.paidHalf, codes.unpaid]);
+      return new Map<string, string>(rows.map(r => [r.d, r.status]));
+    };
+    const before = await snap();
+    await rebalanceLeaveYears(empId, [...ys], by);
+    const after = await snap();
+    total += after.size;
+    for (const [d, st] of after) {
+      if (before.get(d) === st) continue;
+      changed++;
+      await execute('INSERT INTO leave_allocation_log (emp_code, attendance_date, old_status, new_status, changed_by) VALUES (?,?,?,?,?)', [emp.emp_code, d, before.get(d) || null, st, by]).catch(() => {});
+    }
+  }
+  return { employees: byEmp.size, days_changed: changed, days_total: total };
+}
+
+// the days changed by "Apply to the leave already saved" (what they were and what they became)
+export async function ensureLeaveAllocationLog() {
+  await execute(`CREATE TABLE IF NOT EXISTS leave_allocation_log (
+    id INT AUTO_INCREMENT PRIMARY KEY, emp_code VARCHAR(50) NOT NULL, attendance_date DATE NOT NULL, old_status VARCHAR(20) NULL, new_status VARCHAR(20) NULL,
+    changed_by VARCHAR(190) NULL, changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY ix_lal_emp (emp_code, attendance_date)
+  )`);
+}
+
+// Once, the first time the server runs with the date order: the leave that was already saved is put in date order too, so the days already in
+// attendance are right without anybody pressing a button. The flag is set first, so two server processes never do it twice.
+export async function runLeaveAllocationOnce() {
+  const FLAG = 'leave_alloc_migrated_v1';
+  try {
+    await ensureLeaveAllocationLog();
+    const done = await query<RowDataPacket[]>('SELECT id FROM system_settings WHERE setting_key = ?', [FLAG]);
+    if (done.length > 0) return;
+    await execute('INSERT INTO system_settings (setting_key, setting_value, updated_on) VALUES (?, ?, NOW())', [FLAG, 'started']);
+    if ((await getLeaveAllocOrder()) !== 'date') { await execute("UPDATE system_settings SET setting_value = 'skipped (approval order)' WHERE setting_key = ?", [FLAG]); return; }
+    const r = await rebalanceAllLeaves('system');
+    await execute('UPDATE system_settings SET setting_value = ? WHERE setting_key = ?', [`done: ${r.days_changed} of ${r.days_total} leave days changed for ${r.employees} employees`, FLAG]);
+    console.log(`[leave-allocation] the saved leave was put in date order: ${r.days_changed} of ${r.days_total} days changed (${r.employees} employees)`);
+  } catch (e: any) { console.error('[leave-allocation] could not put the saved leave in order:', e?.message || e); }
 }

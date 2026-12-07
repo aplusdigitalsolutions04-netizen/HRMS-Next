@@ -27,7 +27,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     const start = chk.start, end = chk.end, reason = chk.reason;
 
     await execute('UPDATE wfh_requests SET start_date=?, end_date=?, reason=? WHERE id=?', [start, end, reason, id]);
-    await mailApproverOfUpdate({
+    void mailApproverOfUpdate({
       kind: 'wfh', workflowId: wr.workflow_id, currentStep: wr.current_step, employeeId: String(user.id), asUser: { id: user.id, type: user.type },
       vars: { employee_name: user.name, emp_code: user.emp_code || '', request_type: 'Work From Home', from_date: start, to_date: end, reason, message: String(b.mail_message || '').slice(0, 4000) },
       category: 'wfh_apply', refId: String(id), title: `WFH request changed: ${user.name}`,

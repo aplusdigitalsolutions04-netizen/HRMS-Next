@@ -60,7 +60,7 @@ async function POST_handler(req: NextRequest) {
 
     // the mails: HR is told (the address(es) HR set) and the employee gets a mail that says what they applied for; both from the HR mailbox of the requests
     const mailVars = { employee_name: user.name, emp_code: user.emp_code || '', request_type: 'Work From Home', from_date: String(start_date).slice(0, 10), to_date: String(end_date).slice(0, 10), reason };
-    await mailRequestApplied({ kind: 'wfh', employeeEmail: user.email, vars: mailVars, hrLink: `${appUrl()}/wfh/manage` });
+    void mailRequestApplied({ kind: 'wfh', employeeEmail: user.email, vars: mailVars, hrLink: `${appUrl()}/wfh/manage` });
 
     return jsonSuccess({ message: 'WFH applied successfully', id: requestId, mail_sent: await requestsMailReady() });
   } catch (e: any) {
