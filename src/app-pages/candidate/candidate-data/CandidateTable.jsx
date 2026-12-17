@@ -11,13 +11,31 @@ const BADGE_MAP = {
     email_sent: { bg: '#dcfce7', c: '#166534', label: 'Email Sent' },
 };
 
+const STATUS_CHIPS = ['Scheduled', 'Completed', 'On Hold', 'Rejected'];
+const CHIP_COLORS = { Scheduled: '#2563eb', Completed: '#16a34a', 'On Hold': '#d97706', Rejected: '#dc2626' };
+const slug = v => String(v).toLowerCase().replace(/\s+/g, '-');
+
 const CandidateTable = ({
-    candidates, emailStatuses, loadingCandidates, fetchError, formatDate,
+    candidates: allCandidates, emailStatuses, loadingCandidates, fetchError, formatDate,
     onRefresh, onAdd, onEdit, onView, onEmailAction, onDelete, onNoResponse,
 }) => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_SIZE);
-    useEffect(() => { setPage(1); }, [candidates.length]);
+    // the chosen status lives in the URL (?status=on-hold) so a link can open the list already filtered
+    const [statusFilter, setStatusFilter] = useState(() => {
+        const q = new URLSearchParams(window.location.search).get('status');
+        return STATUS_CHIPS.find(x => slug(x) === String(q || '').toLowerCase()) || '';
+    });
+    const pickStatus = v => {
+        setStatusFilter(v);
+        const u = new URL(window.location.href);
+        if (v) u.searchParams.set('status', slug(v)); else u.searchParams.delete('status');
+        window.history.replaceState({}, '', u.pathname + u.search);
+    };
+    const counts = {};
+    allCandidates.forEach(c => { counts[c.status] = (counts[c.status] || 0) + 1; });
+    const candidates = statusFilter ? allCandidates.filter(c => c.status === statusFilter) : allCandidates;
+    useEffect(() => { setPage(1); }, [candidates.length, statusFilter]);
     const pageItems = paginate(candidates, page, pageSize);
 
     return (
@@ -28,6 +46,20 @@ const CandidateTable = ({
                 <button onClick={onRefresh} title="Refresh" style={{ background: 'transparent', border: '1.5px solid #e2e8f0', borderRadius: '8px', padding: '7px 14px', cursor: 'pointer', fontSize: '.82rem', fontWeight: 600, color: '#64748b' }}>🔄 Refresh</button>
                 <button className="btn" onClick={onAdd}>➕ Add Candidate</button>
             </div>
+        </div>
+
+        <div className="status-chips" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '4px 0 14px' }}>
+            {[['', 'All', allCandidates.length], ...STATUS_CHIPS.map(x => [x, x, counts[x] || 0])].map(([val, label, n]) => {
+                const on = statusFilter === val;
+                const col = CHIP_COLORS[val] || 'var(--brand)';
+                return (
+                    <button key={label} type="button" onClick={() => pickStatus(val)}
+                        style={{ border: `1.5px solid ${on ? col : '#e2e8f0'}`, background: on ? col : 'transparent', color: on ? '#fff' : '#475569', borderRadius: 50, padding: '6px 14px', fontSize: '.8rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                        {label}
+                        <span style={{ background: on ? 'rgba(255,255,255,.25)' : '#f1f5f9', color: on ? '#fff' : '#64748b', borderRadius: 50, padding: '0 8px', fontSize: '.72rem' }}>{n}</span>
+                    </button>
+                );
+            })}
         </div>
 
         <div style={{ width: '100%', overflowX: 'auto', paddingBottom: 14 }}>
@@ -99,8 +131,8 @@ const CandidateTable = ({
                         <tr><td colSpan={11}>
                             <div style={{ textAlign: 'center', padding: '36px 15px', color: '#94a3b8' }}>
                                 <div style={{ fontSize: '2.8rem', marginBottom: '10px' }}>📬</div>
-                                <div style={{ fontWeight: 700, fontSize: '1rem', color: '#475569' }}>No candidates found.</div>
-                                <div style={{ fontSize: '.85rem', marginTop: '6px' }}>Add a new candidate using the button above.</div>
+                                <div style={{ fontWeight: 700, fontSize: '1rem', color: '#475569' }}>{statusFilter ? `No ${statusFilter} candidates.` : 'No candidates found.'}</div>
+                                <div style={{ fontSize: '.85rem', marginTop: '6px' }}>{statusFilter ? 'Pick another status above or choose All.' : 'Add a new candidate using the button above.'}</div>
                             </div>
                         </td></tr>
                     )}
