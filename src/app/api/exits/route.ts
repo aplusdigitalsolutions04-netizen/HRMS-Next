@@ -3,6 +3,7 @@ import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, checkPermission, parsePagination } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
+import { randomUUID } from 'crypto';
 import { RowDataPacket } from 'mysql2';
 import { exitReasons, EXIT_STATUSES, exitChecklist, parseJson } from '@/lib/exits';
 import { getFnfSettings } from '@/lib/fnf';
@@ -26,7 +27,7 @@ async function GET_handler(req: NextRequest) {
     const from = 'FROM employee_exits x JOIN employees e ON e.id = x.employee_id';
     const total = (await query<RowDataPacket[]>(`SELECT COUNT(*) AS n ${from} ${where}`, params))[0].n;
     const rows = await query<RowDataPacket[]>(
-      `SELECT x.id, x.employee_id, x.emp_code, e.full_name, e.designation, DATE_FORMAT(x.resignation_date, '%Y-%m-%d') AS resignation_date, DATE_FORMAT(x.last_working_day, '%Y-%m-%d') AS last_working_day,
+      `SELECT x.guid AS id, x.employee_id, x.emp_code, e.full_name, e.designation, DATE_FORMAT(x.resignation_date, '%Y-%m-%d') AS resignation_date, DATE_FORMAT(x.last_working_day, '%Y-%m-%d') AS last_working_day,
               x.reason, x.status, x.fnf_total, x.checklist ${from} ${where} ORDER BY x.last_working_day ASC, x.id DESC LIMIT ${perPage} OFFSET ${offset}`, params);
     const counts = await query<RowDataPacket[]>('SELECT status, COUNT(*) AS n FROM employee_exits GROUP BY status');
     const c: Record<string, number> = {}; for (const r of counts) c[r.status] = Number(r.n);
@@ -55,11 +56,12 @@ async function POST_handler(req: NextRequest) {
     const reasons = await exitReasons();
     const reason = reasons.includes(b.reason) ? b.reason : reasons[0];
     const checklist = (await exitChecklist()).map(label => ({ label, done: false, done_on: null, by: null }));
-    const r = await execute(
-      'INSERT INTO employee_exits (employee_id, emp_code, resignation_date, last_working_day, notice_days, reason, status, checklist, created_by) VALUES (?,?,?,?,?,?,?,?,?)',
-      [emp.id, emp.emp_code, b.resignation_date, b.last_working_day, notice, reason, 'In Progress', JSON.stringify(checklist), user.email || String(user.id)]);
+    const guid = randomUUID();
+    await execute(
+      'INSERT INTO employee_exits (guid, employee_id, emp_code, resignation_date, last_working_day, notice_days, reason, status, checklist, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [guid, emp.id, emp.emp_code, b.resignation_date, b.last_working_day, notice, reason, 'In Progress', JSON.stringify(checklist), user.email || String(user.id)]);
     await auditFrom(user, 'exit_started', 'employee', String(emp.id), { emp_code: emp.emp_code, last_working_day: b.last_working_day });
-    return jsonSuccess({ id: r.insertId, message: `Exit started for ${emp.full_name}.` }, 201);
+    return jsonSuccess({ id: guid, message: `Exit started for ${emp.full_name}.` }, 201);
   } catch (e: any) { return jsonError(e, 500); }
 }
 

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { publicLeave } from '@/lib/public-id';
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, checkPermission, parsePagination } from '@/lib/utils';
@@ -29,7 +30,7 @@ async function GET_handler(req: NextRequest) {
     const { page, perPage, offset } = parsePagination(searchParams, 20, 500);
     const empQ = clean(searchParams.get('emp_code'));
 
-    const reqs = await query<RowDataPacket[]>('SELECT * FROM leave_requests ORDER BY applied_on DESC LIMIT 3000');
+    const reqs = publicLeave(await query<RowDataPacket[]>('SELECT * FROM leave_requests ORDER BY applied_on DESC LIMIT 3000'));
     const ids = [...new Set(reqs.map(r => clean(r.employee_id)).filter(Boolean))];
     const emps = ids.length
       ? await query<RowDataPacket[]>(`SELECT id, full_name, emp_code, profile_photo, designation, manager_id FROM employees WHERE id IN (${ids.map(() => '?').join(',')})`, ids)

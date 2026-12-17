@@ -4,6 +4,7 @@ import { uuidv4 } from './utils';
 import { getWeeklyOffDays } from './teamoffice';
 import { getHolidayDates, getNoSandwichHolidayDates } from './holidays';
 import { attendanceByBehavior, attendanceCodesByBehavior } from './status-master';
+import { getLeaveYearStart, fyOf, idxOf, fyMonths, startIndexOf, getOpening } from './leave-year';
 import { getLeaveCodes, getLeaveAllocOrder } from './leave-codes';
 
 const pad = (v: number) => String(v).padStart(2, '0');
@@ -25,15 +26,19 @@ export async function getClPerMonth(): Promise<number> {
 //   afterMonths  CL can be used only after this many months from the joining date (0 = from the first day)
 //   maxPerLeave  most CL days one leave request can use; the rest of its days are Unpaid Leave (0 = no limit)
 //   sandwichUsesCl  weekly offs / holidays that count as leave because of the sandwich rule may use CL (off: they are always Unpaid Leave)
-export interface ClRules { monthly: number; yearly: number; carry: boolean; halfRule: 'cl' | 'unpaid'; afterMonths: number; maxPerLeave: number; sandwichUsesCl: boolean }
+export interface ClRules { monthly: number; yearly: number; carry: boolean; halfRule: 'cl' | 'unpaid'; afterMonths: number; maxPerLeave: number; sandwichUsesCl: boolean; countFrom: string }
+
+// The year of leave starts in the month HR set (Masters > Leave Year & Opening Balance, January unless changed); the first month that earns
+// leave is the joining month or the "Count leave from" month (Masters > Leave Allocation), whichever is later: see startIndexOf in leave-year.ts.
 export async function getClRules(): Promise<ClRules> {
-  const keys = ['cl_monthly_days', 'cl_yearly_days', 'cl_carry_forward', 'cl_half_day_rule', 'cl_after_months', 'cl_max_per_leave', 'cl_sandwich_uses_cl'];
+  const keys = ['cl_monthly_days', 'cl_yearly_days', 'cl_carry_forward', 'cl_half_day_rule', 'cl_after_months', 'cl_max_per_leave', 'cl_sandwich_uses_cl', 'leave_count_from'];
   const r = await query<RowDataPacket[]>(`SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN (${keys.map(() => '?').join(',')})`, keys);
   const m: Record<string, string> = {}; r.forEach(x => { m[x.setting_key] = x.setting_value; });
   const num = (k: string, d: number, lo: number, hi: number) => { const v = m[k]; if (v === undefined || v === null || v === '') return d; const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : d; };
   return {
     monthly: num('cl_monthly_days', 1, 0, 31), yearly: num('cl_yearly_days', 12, 0, 366), carry: m.cl_carry_forward === '1',
     halfRule: m.cl_half_day_rule === 'unpaid' ? 'unpaid' : 'cl', afterMonths: Math.floor(num('cl_after_months', 0, 0, 60)), maxPerLeave: num('cl_max_per_leave', 0, 0, 366), sandwichUsesCl: m.cl_sandwich_uses_cl !== '0',
+    countFrom: /^\d{4}-\d{2}-\d{2}$/.test(String(m.leave_count_from || '')) ? String(m.leave_count_from) : '',
   };
 }
 
@@ -106,17 +111,22 @@ export async function markLeaveDays(employeeId: string, start: any, end: any, du
     rows.forEach(r => monthUsed.set(r.ym, (monthUsed.get(r.ym) || 0) + Number(r.c) * (r.status === codes.paidHalf ? 0.5 : 1)));
   };
   // CL a day can still use under HR's rules
+  const yearStart = await getLeaveYearStart();
+  const openingOf = new Map<number, number>();   // CL already taken before the portal, by year (Masters > Leave Year & Opening Balance)
   const clAvailable = async (d: Date): Promise<number> => {
     const y = d.getFullYear(), m = d.getMonth() + 1;
-    await loadYear(y);
-    let usedMonth = 0, usedYtd = 0, usedYear = 0;
-    for (let i = 1; i <= 12; i++) { const v = monthUsed.get(`${y}-${pad(i)}`) || 0; usedYear += v; if (i <= m) usedYtd += v; if (i === m) usedMonth = v; }
+    const fy = fyOf(y, m, yearStart), cur = idxOf(m, yearStart), pairs = fyMonths(fy, yearStart);
+    for (const cy of new Set(pairs.map(p => p[0]))) await loadYear(cy);
+    if (!openingOf.has(fy)) openingOf.set(fy, (await getOpening(fy, empCode)).get(String(empCode))?.cl_used || 0);
+    const opening = openingOf.get(fy) || 0;
+    let usedMonth = 0, usedYtd = opening, usedYear = opening;
+    pairs.forEach(([py, pm], k) => { const v = monthUsed.get(`${py}-${pad(pm)}`) || 0; usedYear += v; if (k + 1 <= cur) usedYtd += v; if (k + 1 === cur) usedMonth = v; });
     if (rules.afterMonths > 0 && joinedAt) {
       const since = (y - joinedAt.getFullYear()) * 12 + (m - 1 - joinedAt.getMonth()) - (d.getDate() < joinedAt.getDate() ? 1 : 0);
       if (since < rules.afterMonths) return 0;
     }
-    const startMonth = joinedAt && joinedAt.getFullYear() === y ? joinedAt.getMonth() + 1 : 1;
-    let avail = rules.carry ? rules.monthly * Math.max(1, m - startMonth + 1) - usedYtd : rules.monthly - usedMonth;
+    const startMonth = startIndexOf(rules, joinedAt, fy, yearStart);
+    let avail = rules.carry ? rules.monthly * Math.max(1, cur - startMonth + 1) - usedYtd : rules.monthly - usedMonth;
     if (rules.yearly > 0) avail = Math.min(avail, rules.yearly - usedYear);
     return avail;
   };

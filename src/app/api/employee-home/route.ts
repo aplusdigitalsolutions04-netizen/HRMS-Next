@@ -67,7 +67,7 @@ async function GET_handler(req: NextRequest) {
       `SELECT a.asset_type, a.name, a.asset_tag, DATE_FORMAT(s.assigned_on, '%Y-%m-%d') AS assigned_on FROM asset_assignments s JOIN assets a ON a.id = s.asset_id WHERE s.employee_id = ? AND s.returned_on IS NULL ORDER BY s.assigned_on DESC`, [me.id]);
 
     const tickets = await query<RowDataPacket[]>(
-      `SELECT t.id, t.ticket_no, t.subject, t.status, (SELECT m.author_type FROM help_ticket_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1) AS last_from
+      `SELECT t.guid AS id, t.ticket_no, t.subject, t.status, (SELECT m.author_type FROM help_ticket_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1) AS last_from
        FROM help_tickets t WHERE t.employee_id = ? AND t.status NOT IN ('Resolved','Closed') ORDER BY t.updated_at DESC LIMIT 4`, [String(me.id)]);
 
     const missing = PROFILE.filter(([k]) => { const v = me[k]; return v === null || v === undefined || String(v).trim() === ''; }).map(([, l]) => l);

@@ -245,6 +245,35 @@ const REQUIRED_TABLES: string[] = [
     user_key VARCHAR(120) PRIMARY KEY, prefs TEXT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`,
 ];
 
+// Public ids. These tables count their rows 1, 2, 3 ..., and that number was used in the address bar and in the API (/leave/12, /letters/7).
+// Anyone can guess the next one, and it tells how many requests there are. Each of them now also has a "guid" (a random id like
+// 5b1c...-...), which is what the app shows and accepts from outside. The number id stays as the table's own key inside the database,
+// so nothing that points to it (messages of a ticket, the leave approval steps) has to change. Additive only: a column, a unique key, and a
+// random id for the rows that have none.
+const PUBLIC_ID_TABLES = ['announcements', 'employee_exits', 'letters_issued', 'help_tickets', 'leave_requests'];
+async function ensurePublicIds(p: Pool): Promise<void> {
+  const { randomUUID } = await import('crypto');
+  for (const table of PUBLIC_ID_TABLES) {
+    try {
+      const [cols] = await p.query<RowDataPacket[]>("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN ('id', 'guid')", [table]);
+      if (!cols.some(c => c.COLUMN_NAME === 'id')) continue; // the table is not there (yet)
+      if (!cols.some(c => c.COLUMN_NAME === 'guid')) {
+        await p.query(`ALTER TABLE \`${table}\` ADD COLUMN guid CHAR(36) NULL`);
+        console.log(`[schema] added ${table}.guid`);
+      }
+      const [[todo]] = await p.query<RowDataPacket[]>(`SELECT COUNT(*) AS n FROM \`${table}\` WHERE guid IS NULL`);
+      if (Number(todo.n) > 0) {
+        // one random id per row; done here and not with UUID() in SQL, which some servers refuse to run in an UPDATE (statement based logging)
+        const [rows] = await p.query<RowDataPacket[]>(`SELECT id FROM \`${table}\` WHERE guid IS NULL`);
+        for (const r of rows) await p.query(`UPDATE \`${table}\` SET guid = ? WHERE id = ? AND guid IS NULL`, [randomUUID(), r.id]);
+        console.log(`[schema] gave ${rows.length} ${table} row(s) a guid`);
+      }
+      const [[ix]] = await p.query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = 'uq_guid'", [table]);
+      if (Number(ix.n) === 0) await p.query(`ALTER TABLE \`${table}\` ADD UNIQUE KEY uq_guid (guid)`);
+    } catch (e: any) { console.error(`[schema] could not set up the guid of ${table}:`, e?.message || e); }
+  }
+}
+
 async function syncSchema(p: Pool): Promise<void> {
   try {
     for (const [table, cols] of Object.entries(REQUIRED_COLUMNS)) {
@@ -303,6 +332,7 @@ async function syncSchema(p: Pool): Promise<void> {
         console.log('[schema] notifications.user_id is now text');
       }
     } catch (e: any) { console.error('[schema] could not change notifications.user_id:', e?.message || e); }
+    await ensurePublicIds(p);
   } catch (e: any) {
     console.error('[schema] check skipped:', e?.message || e);
   }

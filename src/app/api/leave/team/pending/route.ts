@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { publicLeave } from '@/lib/public-id';
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess } from '@/lib/utils';
@@ -22,7 +23,7 @@ async function GET_handler(req: NextRequest) {
        ORDER BY lr.applied_on DESC`,
       [user.id]
     );
-    return jsonSuccess({ requests: rows });
+    return jsonSuccess({ requests: publicLeave(rows) });
   } catch (e: any) {
     return jsonError(e, 500);
   }

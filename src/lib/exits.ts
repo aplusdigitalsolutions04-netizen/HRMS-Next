@@ -15,7 +15,7 @@ export async function loadExit(id: any) {
   return (await query<RowDataPacket[]>(
     `SELECT x.*, DATE_FORMAT(x.resignation_date, '%Y-%m-%d') AS resignation, DATE_FORMAT(x.last_working_day, '%Y-%m-%d') AS lwd,
             e.full_name, e.designation, e.email_id, e.status AS employee_status, DATE_FORMAT(e.date_of_joining, '%Y-%m-%d') AS joined
-     FROM employee_exits x JOIN employees e ON e.id = x.employee_id WHERE x.id = ?`, [id]))[0];
+     FROM employee_exits x JOIN employees e ON e.id = x.employee_id WHERE x.guid = ?`, [String(id)]))[0];
 }
 
 // lines sent by the browser: only the known shape, sane amounts

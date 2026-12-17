@@ -199,7 +199,7 @@ export default function PayrollSalarySheet() {
                 <th className="n" title="EL days given this month by the EL period. With Quarterly / Half Yearly / Yearly all the days of the period are given together in its last month">EL Given</th>
                 <th className="n" title="All EL earned up to this month (every Extra Work day). It is only shown and saved; nothing uses it up">EL Balance</th>
                 <th className="n" title="Casual Leave days taken this year (CL = 1 day, CL/2 = half a day)">CL Used</th>
-                <th className="n" title="Yearly CL quota (Settings → Attendance Settings) minus CL Used">CL Left</th>
+                <th className="n" title="Casual Leave that can still be taken, by the rules of Masters → Leave Allocation (the days earned so far minus the days used)">CL Left</th>
                 <th className="n final">Final Salary Transfer</th>
                 <th className="n">Action</th>
               </tr>

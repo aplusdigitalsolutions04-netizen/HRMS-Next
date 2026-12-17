@@ -232,6 +232,9 @@ export default function Navigation({ collapsed, onToggleCollapse, pathname }) {
                 {navLink('/masters/asset-types', null, 'Asset Types', 'view_assets', true)}
                 {navLink('/masters/leave-types', null, 'Leave Types', 'view_leave', true)}
                 {navLink('/masters/leave-allocation', null, 'Leave Allocation', 'view_leave', true)}
+                {navLink('/masters/correction-types', null, 'Correction Types', 'view_attendance', true)}
+                {navLink('/masters/leave-opening', null, 'Leave Year & Opening', 'view_leave', true)}
+                {navLink('/masters/payslip-layout', null, 'Payslip Layout', 'view_payroll', true)}
                 {navLink('/masters/template-categories', null, 'Template Categories', 'settings_templates', true)}
                 {navLink('/masters/request-types', null, 'Request Types', 'settings_templates', true)}
                 {navLink('/masters/internship-durations', null, 'Internship Durations', 'edit_employee', true)}

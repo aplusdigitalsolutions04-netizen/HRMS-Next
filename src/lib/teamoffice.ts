@@ -3,6 +3,7 @@ import { calcHours, uuidv4 } from './utils';
 import { isHoliday } from './holidays';
 import { attendanceByBehavior, matchSourceCode, getStatuses } from './status-master';
 import { RowDataPacket } from 'mysql2';
+import { getHourRules, dayKindByHours } from './attendance-rules';
 
 async function getTeamOfficeSettings(): Promise<Record<string, string>> {
   const rows = await query<RowDataPacket[]>(
@@ -48,10 +49,9 @@ export async function getWeeklyOffDays(): Promise<number[]> {
   return String(rows[0].setting_value).split(',').map(x => parseInt(x.trim())).filter(n => n >= 0 && n <= 6);
 }
 
+// Hours needed for a Half day (Attendance Settings > Half day hours). Below this a day gives no attendance; from the Full day hours up it is a full day.
 export async function getHalfDayThreshold(): Promise<number> {
-  const rows = await query<RowDataPacket[]>("SELECT setting_value FROM system_settings WHERE setting_key = 'half_day_threshold'");
-  const v = parseFloat(rows[0]?.setting_value);
-  return v > 0 ? v : 4;
+  return (await getHourRules()).half;
 }
 
 // The status code to save for a day, decided from the Status Master (Settings > Status
@@ -61,7 +61,7 @@ export async function getHalfDayThreshold(): Promise<number> {
 //   raw status from TeamOffice -> mapped through each status's "TeamOffice codes"
 //   punched on a week off / holiday          -> the Extra Work status
 //   holiday (Holiday Calendar) and nobody in -> the Holiday status, not an absence
-//   Present with both punches under the Half Day threshold -> the Half Day status
+//   Present with both punches: Full day hours or more -> Present, Half day hours or more -> Half Day, less -> Absent (Attendance Settings)
 //   no usable raw status                     -> Present if both punches exist, else Absent
 //
 // live = true is for a day still in progress: an IN punch alone is already Present
@@ -101,8 +101,12 @@ export async function resolveAttendanceStatus(o: {
   if (weeklyOff && !o.isHoliday) return { status: await code('week_off', 'WO'), recognized };
   if (o.isHoliday && behavior === 'absent') return { status: await code('holiday', 'HOL'), recognized };
   if (behavior === 'present') {
-    const half = complete && o.hours > 0 && o.hours < o.threshold;
-    return { status: await code(half ? 'half_day' : 'present', half ? 'HD' : 'P'), recognized };
+    if (complete && o.hours > 0) {
+      const kind = dayKindByHours(o.hours, await getHourRules());
+      if (kind === 'none') return { status: await code('absent', 'A'), recognized };
+      return { status: await code(kind === 'half' ? 'half_day' : 'present', kind === 'half' ? 'HD' : 'P'), recognized };
+    }
+    return { status: await code('present', 'P'), recognized };
   }
   if (row && behavior === row.behavior) return { status: row.code, recognized };
   return { status: await code(behavior, behavior === 'absent' ? 'A' : 'P'), recognized };

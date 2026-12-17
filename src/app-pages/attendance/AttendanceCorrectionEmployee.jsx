@@ -4,6 +4,7 @@ import Swal from 'sweetalert2';
 import useStatusMaster, { pillStyle } from '../shared/useStatusMaster';
 import { Tabs } from '@/lib/ui-motion';
 import useLiveRefresh from '@/lib/live';
+import CorrectionChange from './CorrectionChange';
 
 const API = '/api';
 const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token') });
@@ -24,6 +25,8 @@ export default function AttendanceCorrectionEmployee() {
   const [tab, setTab] = useState('Pending');
   const [month, setMonth] = useState('');
   const [busy, setBusy] = useState('');
+  const [rules, setRules] = useState(null);
+  useEffect(() => { fetch(`${API}/my-attendance/correction-window`, { headers: auth() }).then(r => r.json()).then(d => setRules(d.full_day_hours ? d : null)).catch(() => {}); }, []);
 
   const load = useCallback(() => {
     fetch(`${API}/attendance/regularization?emp_code=${encodeURIComponent(code)}&per_page=500`, { headers: auth() })
@@ -57,7 +60,7 @@ export default function AttendanceCorrectionEmployee() {
       if (!x.isConfirmed) return;
       note = x.value.trim();
     } else {
-      const x = await Swal.fire({ icon: 'question', title: 'Approve?', html: r.request_type === 'Late coming' ? `Late coming of <b>${r.employee_name}</b> on <b>${fmtDate(r.attendance_date)}</b> (arrived ${r.in_time}) will be marked approved.` : `Attendance for <b>${r.employee_name}</b> on <b>${fmtDate(r.attendance_date)}</b> will be corrected to <b>${r.in_time} - ${r.out_time}</b>.`, showCancelButton: true, confirmButtonText: 'Approve', confirmButtonColor: 'var(--brand)' });
+      const x = await Swal.fire({ icon: 'question', title: 'Approve?', html: r.mode === 'single' ? `${r.request_type} of <b>${r.employee_name}</b> on <b>${fmtDate(r.attendance_date)}</b> (${String(r.time_label || 'time').toLowerCase()} ${r.in_time}) will be marked approved.` : `Attendance for <b>${r.employee_name}</b> on <b>${fmtDate(r.attendance_date)}</b> will be corrected to <b>${r.in_time} - ${r.out_time}</b>.`, showCancelButton: true, confirmButtonText: 'Approve', confirmButtonColor: 'var(--brand)' });
       if (!x.isConfirmed) return;
     }
     setBusy(r.id);
@@ -137,35 +140,23 @@ export default function AttendanceCorrectionEmployee() {
         <div style={{ overflowX: 'auto' }}>
           <table className="ce-t">
             <thead>
-              <tr><th style={{ width: 40 }}>#</th><th>Date</th><th>Type</th><th>What to correct</th><th>Reason</th><th>Status</th><th>Action</th></tr>
+              <tr><th style={{ width: 40 }}>#</th><th>Date</th><th>What to correct</th><th>Reason</th><th>Status</th><th>Action</th></tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan="7" style={{ textAlign: 'center', padding: 26, color: '#94a3b8' }}>Loading...</td></tr>
+                <tr><td colSpan="6" style={{ textAlign: 'center', padding: 26, color: '#94a3b8' }}>Loading...</td></tr>
               ) : groups.length === 0 ? (
-                <tr><td colSpan="7" style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>No {tab === 'All' ? '' : tab.toLowerCase() + ' '}correction requests{month ? ' for this month' : ''}.</td></tr>
+                <tr><td colSpan="6" style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>No {tab === 'All' ? '' : tab.toLowerCase() + ' '}correction requests{month ? ' for this month' : ''}.</td></tr>
               ) : groups.map(([ym, list]) => (
                 <React.Fragment key={ym}>
-                  <tr className="ce-mh"><td colSpan="7">{monthLabel(ym)} <span style={{ color: '#94a3b8', fontWeight: 500 }}>&middot; {list.length} request{list.length > 1 ? 's' : ''}{list.filter(x => x.status === 'Pending').length ? ` · ${list.filter(x => x.status === 'Pending').length} pending` : ''}</span></td></tr>
+                  <tr className="ce-mh"><td colSpan="6">{monthLabel(ym)} <span style={{ color: '#94a3b8', fontWeight: 500 }}>&middot; {list.length} request{list.length > 1 ? 's' : ''}{list.filter(x => x.status === 'Pending').length ? ` · ${list.filter(x => x.status === 'Pending').length} pending` : ''}</span></td></tr>
                   {list.map(r => {
                     const st = r.cur_status ? sm.find('attendance', r.cur_status) : null;
-                    const late = r.request_type === 'Late coming';
                     return (
                       <tr key={r.id}>
                         <td style={{ color: '#94a3b8' }}>{numberOf.get(r.id)}</td>
                         <td className="ce-date" style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.attendance_date)}<div>{dayName(r.attendance_date)}</div></td>
-                        <td style={{ whiteSpace: 'nowrap' }}>{r.request_type || 'Missed punch'}</td>
-                        <td>
-                          <div className="ce-chg">
-                            <span style={{ color: '#94a3b8', fontSize: '.72rem', minWidth: 78 }}>Recorded now</span>
-                            <span className="ce-from">{hm(r.cur_in)} &ndash; {hm(r.cur_out)}</span>
-                            {st && <span style={pillStyle(st.color)}>{st.label}</span>}
-                          </div>
-                          <div className="ce-chg" style={{ marginTop: 4 }}>
-                            <span style={{ color: '#94a3b8', fontSize: '.72rem', minWidth: 78 }}>{late ? 'Arrived at' : 'Correct to'}</span>
-                            <span className="ce-to">{late ? hm(r.in_time) : `${hm(r.in_time)} – ${hm(r.out_time)}`}</span>
-                          </div>
-                        </td>
+                        <td><CorrectionChange r={r} rules={rules} />{st && <div style={{ fontSize: '.7rem', marginTop: 3, opacity: .8 }}>Day now: <span style={pillStyle(st.color)}>{st.label}</span></div>}</td>
                         <td style={{ maxWidth: 280 }}>{r.reason}{r.review_note && <div style={{ fontSize: '.7rem', color: '#94a3b8' }}>Note: {r.review_note}</div>}</td>
                         <td>{pill(r.status)}</td>
                         <td>

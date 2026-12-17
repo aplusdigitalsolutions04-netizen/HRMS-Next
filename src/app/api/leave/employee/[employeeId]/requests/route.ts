@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { publicLeave } from '@/lib/public-id';
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, parsePagination, checkPermission } from '@/lib/utils';
@@ -14,7 +15,7 @@ async function GET_handler(req: NextRequest, { params }: { params: Promise<{ emp
     const { searchParams } = new URL(req.url);
     const { perPage } = parsePagination(searchParams, 5);
     const rows = await query<RowDataPacket[]>(`SELECT * FROM leave_requests WHERE employee_id=? ORDER BY applied_on DESC LIMIT ${perPage}`, [employeeId]);
-    return jsonSuccess({ requests: rows });
+    return jsonSuccess({ requests: publicLeave(rows) });
   } catch (e: any) { return jsonError(e, 500); }
 }
 

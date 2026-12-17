@@ -230,7 +230,7 @@ async function GET_handler(req: NextRequest) {
           } catch { /* one source failing must not hide the others */ }
         };
         await add(can('view_leave'),
-          "SELECT 'leave' AS kind, lr.id AS ref, e.emp_code, lr.leave_type, DATE_FORMAT(lr.start_date, '%Y-%m-%d') AS start_date, DATE_FORMAT(lr.end_date, '%Y-%m-%d') AS end_date, lr.duration, lr.reason, e.full_name AS name, CONCAT('Applied for ', lr.leave_type) AS text, lr.applied_on AS at, lr.status FROM leave_requests lr JOIN employees e ON e.id = lr.employee_id ORDER BY lr.applied_on DESC LIMIT 6");
+          "SELECT 'leave' AS kind, lr.guid AS ref, e.emp_code, lr.leave_type, DATE_FORMAT(lr.start_date, '%Y-%m-%d') AS start_date, DATE_FORMAT(lr.end_date, '%Y-%m-%d') AS end_date, lr.duration, lr.reason, e.full_name AS name, CONCAT('Applied for ', lr.leave_type) AS text, lr.applied_on AS at, lr.status FROM leave_requests lr JOIN employees e ON e.id = lr.employee_id ORDER BY lr.applied_on DESC LIMIT 6");
         await add(can('view_wfh') || can('approve_wfh'),
           "SELECT 'wfh' AS kind, w.id AS ref, e.emp_code, DATE_FORMAT(w.start_date, '%Y-%m-%d') AS start_date, DATE_FORMAT(w.end_date, '%Y-%m-%d') AS end_date, w.reason, e.full_name AS name, 'Applied for Work From Home' AS text, w.applied_on AS at, w.status FROM wfh_requests w JOIN employees e ON e.id = w.employee_id ORDER BY w.applied_on DESC LIMIT 6");
         await add(can('view_employees'),

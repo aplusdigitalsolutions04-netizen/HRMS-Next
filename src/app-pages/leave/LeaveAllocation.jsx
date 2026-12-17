@@ -57,6 +57,7 @@ export default function LeaveAllocation() {
   const lines = [
     m > 0 ? `Every month an employee earns ${n(m)} ${paid} day${m === 1 ? '' : 's'}${Number(r.yearly) > 0 ? `, and at most ${n(r.yearly)} in a year` : ''}.` : `No ${paid} is earned, so every leave day is ${unpaid}.`,
     r.carry ? `Unused ${paid} of the earlier months of the year can be used later.` : `The ${paid} of a month is only for that month.`,
+    r.countFrom ? `Leave is counted from ${new Date(r.countFrom + 'T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}: the ${paid} carried forward and the Earned Leave of the months before it are not counted.` : null,
     Number(r.afterMonths) > 0 ? `${paid} can be used only after ${n(r.afterMonths)} month${Number(r.afterMonths) === 1 ? '' : 's'} from the joining date; before that every leave day is ${unpaid}.` : `${paid} can be used from the first day of work.`,
     `A leave day that has no ${paid} left becomes ${unpaid} (the whole day's salary is cut).`,
     Number(r.maxPerLeave) > 0 ? `One leave can use at most ${n(r.maxPerLeave)} ${paid} day${Number(r.maxPerLeave) === 1 ? '' : 's'}; the rest of its days are ${unpaid}.` : `One leave can use as much ${paid} as the employee has.`,
@@ -180,6 +181,9 @@ export default function LeaveAllocation() {
           <Field l="Most days in a year" h="January to December. 0 means no yearly limit.">{num('yearly', 366, 0.5)}</Field>
           <Field l="Can be used after (months from joining)" h="0 means from the first day.">{num('afterMonths', 60)}</Field>
           <Field l="Most days one leave can use" h="The rest of the leave becomes unpaid. 0 means no limit.">{num('maxPerLeave', 366, 0.5)}</Field>
+          <Field l="Count leave from (date)" h="For a portal started in the middle of a year: Casual Leave carried forward and Earned Leave are counted from this month, not from January. Empty means from January.">
+            <input type="date" style={inp} disabled={!canEdit} value={r.countFrom || ''} onChange={e => setRule('countFrom', e.target.value)} />
+          </Field>
         </div>
         <div style={{ marginTop: 10 }}>
           <Row l="Carry unused days to later months" h="On: with 1 a month and none used, March has 3. Off: a month's days are only for that month." on={!!r.carry} set={v => setRule('carry', v)} />

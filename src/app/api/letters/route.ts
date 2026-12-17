@@ -3,6 +3,7 @@ import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, checkPermission, parsePagination, createNotification } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
+import { randomUUID } from 'crypto';
 import { RowDataPacket } from 'mysql2';
 import { maxLetterLen, letterTypes, ensureLetterTemplates, letterVars, fillLetter, letterWords, checkLetterRef } from '@/lib/letters';
 import { auditFrom } from '@/lib/audit';
@@ -29,7 +30,7 @@ async function GET_handler(req: NextRequest) {
     const from = 'FROM letters_issued l LEFT JOIN employees e ON e.id = l.employee_id';
     const total = (await query<RowDataPacket[]>(`SELECT COUNT(*) AS n ${from} ${where}`, params))[0].n;
     const rows = await query<RowDataPacket[]>(
-      `SELECT l.id, l.ref_no, l.letter_type, l.title, l.emp_code, e.full_name, l.issued_by, l.issued_on, l.no_date, l.emailed_at, l.emailed_to ${from} ${where} ORDER BY l.id DESC LIMIT ${perPage} OFFSET ${offset}`, params);
+      `SELECT l.guid AS id, l.ref_no, l.letter_type, l.title, l.emp_code, e.full_name, l.issued_by, l.issued_on, l.no_date, l.emailed_at, l.emailed_to ${from} ${where} ORDER BY l.id DESC LIMIT ${perPage} OFFSET ${offset}`, params);
     return jsonSuccess({ letters: rows, total, page, per_page: perPage, types: allTypes, ask_vars: hr ? (await letterWords()).filter(v => v.kind === 'ask').map(v => ({ key: v.key, label: v.label })) : [] });
   } catch (e: any) { return jsonError(e, 500); }
 }
@@ -62,14 +63,15 @@ async function POST_handler(req: NextRequest) {
     // the date printed on the letter is optional too: a date HR picked is used, an empty one means the letter has no date
     const day = String(b.letter_date || '').trim();
     if (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(new Date(day).getTime()))) return jsonError('Give a valid letter date', 422);
+    const guid = randomUUID();
     const r = await execute(day
-      ? 'INSERT INTO letters_issued (ref_no, employee_id, emp_code, letter_type, title, body, issued_by, issued_on, no_date) VALUES (?,?,?,?,?,?,?,CONCAT(?, \' \', CURTIME()),0)'
-      : 'INSERT INTO letters_issued (ref_no, employee_id, emp_code, letter_type, title, body, issued_by, no_date) VALUES (?,?,?,?,?,?,?,1)',
-      day ? [ref, built.employee.id, built.employee.emp_code, type.key, type.label, text, user.email || String(user.id), day]
-          : [ref, built.employee.id, built.employee.emp_code, type.key, type.label, text, user.email || String(user.id)]);
+      ? 'INSERT INTO letters_issued (guid, ref_no, employee_id, emp_code, letter_type, title, body, issued_by, issued_on, no_date) VALUES (?,?,?,?,?,?,?,?,CONCAT(?, \' \', CURTIME()),0)'
+      : 'INSERT INTO letters_issued (guid, ref_no, employee_id, emp_code, letter_type, title, body, issued_by, no_date) VALUES (?,?,?,?,?,?,?,?,1)',
+      day ? [guid, ref, built.employee.id, built.employee.emp_code, type.key, type.label, text, user.email || String(user.id), day]
+          : [guid, ref, built.employee.id, built.employee.emp_code, type.key, type.label, text, user.email || String(user.id)]);
     await createNotification(`${type.label} issued`, `Your ${type.label.toLowerCase()}${ref ? ` (${ref})` : ''} is ready. Open Documents > My Letters.`, 'letter', String(r.insertId), false, String(built.employee.id));
     await auditFrom(user, 'letter_issued', 'employee', String(built.employee.id), { emp_code: built.employee.emp_code, letter: type.key, ref });
-    return jsonSuccess({ id: r.insertId, ref_no: ref, message: ref ? `${type.label} made (${ref}).` : `${type.label} made.` }, 201);
+    return jsonSuccess({ id: guid, ref_no: ref, message: ref ? `${type.label} made (${ref}).` : `${type.label} made.` }, 201);
   } catch (e: any) { return jsonError(e, 500); }
 }
 

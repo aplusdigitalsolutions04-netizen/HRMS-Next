@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useStatusMaster from '../shared/useStatusMaster';
 import CorrectionsPanel from './employee-dashboard/CorrectionsPanel';
+import { dayKind, fmtWhen } from '../attendance/CorrectionChange';
 import MonthCards, { useMonthCards } from './employee-dashboard/MonthCards';
 import Pagination from '../shared/Pagination';
 import { appLocale } from '@/lib/app-config-client';
@@ -49,6 +50,13 @@ export default function EmployeeAttendance() {
   }, []);   // pressing the button for the same day again fills the form again
   // the correction requests the employee has made, by the day they are for (the latest one of a day): shown on that day's row
   const [corrByDate, setCorrByDate] = useState({});
+  // HR's rules for the month on screen: Full / Half day hours, and until when its attendance can still be corrected
+  const [win, setWin] = useState(null);
+  const ymSel = `${year}-${String(month).padStart(2, '0')}`;
+  useEffect(() => {
+    fetch(`${API}/my-attendance/correction-window?month=${ymSel}`, { headers: auth() }).then(r => r.json()).then(d => setWin(d.full_day_hours ? d : null)).catch(() => {});
+  }, [ymSel, activeTab]);
+  const winClosed = !!(win && win.open === false);
   const [corrList, setCorrList] = useState([]);
   const loadCorrections = useCallback(() => {
     fetch(`${API}/attendance/regularization`, { headers: auth() }).then(r => r.json()).then(d => {
@@ -263,6 +271,10 @@ export default function EmployeeAttendance() {
         .ea-table-wrap { overflow-x: auto; }
         .ea-records .ea-table, .ea-punch .ea-table { width: 100%; border-collapse: collapse; }
         .ea-records .ea-table th, .ea-punch .ea-table th { text-align: left; padding: 10px 14px; font-size: 13px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 2px solid #f1f5f9; cursor: pointer; white-space: nowrap; }
+        .ea-records .ea-table { table-layout: fixed; min-width: 860px; }
+        .ea-records .ea-table td { height: 56px; vertical-align: middle; }
+        .ea-records .ea-table th:last-child, .ea-records .ea-table td:last-child { text-align: right; }
+        .ea-records .ea-table .ea-act { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; white-space: nowrap; min-height: 32px; }
         .ea-records .ea-table th:hover, .ea-punch .ea-table th:hover { color: var(--brand); }
         .ea-records .ea-table td, .ea-punch .ea-table td { padding: 10px 14px; font-size: 14px; color: #334155; border-bottom: 1px solid #f8fafc; }
         .ea-records .ea-table tr:hover td, .ea-punch .ea-table tr:hover td { background: #fafaff; }
@@ -425,6 +437,16 @@ export default function EmployeeAttendance() {
           {/* MONTHLY RECORDS TAB */}
           {activeTab === 'records' && (
             <div className="ea-card ea-records">
+              {win && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px', padding: '10px 14px', fontSize: 12.5, borderBottom: '1px solid var(--brand-line, #eadfd5)' }}>
+                  <span><b>{win.full_day_hours}</b> hrs or more = <b style={{ color: '#15803d' }}>Full day</b> &middot; <b>{win.half_day_hours}</b> hrs or more = <b style={{ color: '#b45309' }}>Half day</b> &middot; less than {win.half_day_hours} hrs = <b style={{ color: '#b91c1c' }}>Absent</b></span>
+                  <span style={winClosed ? { color: '#b91c1c', fontWeight: 600 } : undefined}>
+                    {winClosed ? `Corrections for this month closed on ${fmtWhen(win.closes_at)}. Ask HR to re-open it.`
+                      : win.unlocked ? `HR re-opened corrections for this month until ${fmtWhen(win.until)}.`
+                        : `Corrections for this month close on ${fmtWhen(win.closes_at)}.`}
+                  </span>
+                </div>
+              )}
               <div className="ea-table-wrap">
                 <table className="ea-table">
                   <thead>
@@ -433,12 +455,12 @@ export default function EmployeeAttendance() {
                       <th onClick={() => { setRecordsSort('date'); setRecordsOrder(recordsOrder === 'asc' ? 'desc' : 'asc'); }}>
                         Date {recordsSort === 'date' ? (recordsOrder === 'asc' ? '↑' : '↓') : ''}
                       </th>
-                      <th>Day</th>
-                      <th>Status</th>
-                      <th>Check In</th>
-                      <th>Check Out</th>
-                      <th>Working Hours</th>
-                      <th></th>
+                      <th style={{ width: '13%' }}>Day</th>
+                      <th style={{ width: '12%' }}>Status</th>
+                      <th style={{ width: '11%' }}>Check In</th>
+                      <th style={{ width: '11%' }}>Check Out</th>
+                      <th style={{ width: '13%' }}>Working Hours</th>
+                      <th style={{ width: '24%' }}></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -457,21 +479,22 @@ export default function EmployeeAttendance() {
                           <td><span className="ea-status" style={{ background: stBg, color: stColor }}>{stLabel}</span></td>
                           <td>{punchCell(r, 'in')}</td>
                           <td>{punchCell(r, 'out')}</td>
-                          <td>{hrsStr}</td>
+                          <td>{hrsStr}{(() => { const k = hrs > 0 && r.in_time && r.out_time ? dayKind(hrs, win) : null; return k ? <div style={{ fontSize: 11, fontWeight: 700, color: k[1] }}>{k[0]}</div> : null; })()}</td>
                           <td>{(() => {
                             const dk = r.date_str || (r.date ? String(r.date).slice(0, 10) : '');
                             const cr = corrByDate[dk];
                             const stl = cr && ({ Pending: ['#b45309', '#fffbeb', 'Correction requested', 'Waiting for approval'], Approved: ['#15803d', '#f0fdf4', 'Correction approved', 'Your correction was approved'], Rejected: ['#b91c1c', '#fef2f2', 'Correction rejected', cr.review_note ? 'Rejected: ' + cr.review_note : 'Your correction was rejected'] })[cr.status];
                             const waiting = cr && cr.status === 'Pending';
                             return (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
+                              <span className="ea-act">
                                 {stl && (
                                   <span title={stl[3]} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 12, background: stl[1], color: stl[0], fontSize: 12, fontWeight: 600 }}>
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
                                     {stl[2]}
                                   </span>
                                 )}
-                                {!waiting && <button className="ea-page-btn" style={{ whiteSpace: 'nowrap' }} onClick={() => { setCorrDate(dk); setCorrNonce(n => n + 1); setActiveTab('corrections'); }}>{cr ? 'Request again' : 'Request correction'}</button>}
+                                {!waiting && !winClosed && <button className="ea-page-btn" style={{ whiteSpace: 'nowrap' }} onClick={() => { setCorrDate(dk); setCorrNonce(n => n + 1); setActiveTab('corrections'); }}>{cr ? 'Request again' : 'Request correction'}</button>}
+                                {!waiting && winClosed && <span style={{ fontSize: 11.5, color: '#94a3b8' }}>Closed</span>}
                               </span>
                             );
                           })()}</td>

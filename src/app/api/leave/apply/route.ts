@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { randomUUID } from 'crypto';
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, createNotification } from '@/lib/utils';
@@ -48,9 +49,10 @@ async function POST_handler(req: NextRequest) {
     const diff = Math.max(1, Math.ceil((t.getTime() - f.getTime()) / (1000 * 60 * 60 * 24)) + 1);
     const duration = parseFloat(body.duration) || diff;
     
+    const guid = randomUUID();
     const insertResult = await execute(
-      `INSERT INTO leave_requests (employee_id, leave_type, start_date, end_date, duration, reason, supporting_doc, status, applied_on) VALUES (?,?,?,?,?,?,?,'Pending',NOW())`,
-      [emp[0].id, body.leave_type, body.start_date, body.end_date, duration, body.reason || '', docFile ? await saveLeaveDoc(docFile) : '']
+      `INSERT INTO leave_requests (guid, employee_id, leave_type, start_date, end_date, duration, reason, supporting_doc, status, applied_on) VALUES (?,?,?,?,?,?,?,?,'Pending',NOW())`,
+      [guid, emp[0].id, body.leave_type, body.start_date, body.end_date, duration, body.reason || '', docFile ? await saveLeaveDoc(docFile) : '']
     );
     const leaveId = insertResult.insertId;
 

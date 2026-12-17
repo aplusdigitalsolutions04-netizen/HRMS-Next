@@ -24,7 +24,9 @@ function Switch({ on, onChange, disabled }) {
 }
 
 export default function AttendanceSettings({ saving, setSaving }) {
-  const [form, setForm] = useState({ office_start_time: '09:00', office_end_time: '18:00', grace_period: '15', half_day_threshold: '4', overtime_threshold: '8', attendance_auto_sync: '1', attendance_sync_interval_minutes: '5', attendance_weekly_off_days: '0,6', attendance_daily_hours: '8.5', sandwich_leave_on: '1', sandwich_min_days: '3', sandwich_weekoff: '1', sandwich_holiday: '1', });
+  const [form, setForm] = useState({ office_start_time: '09:00', office_end_time: '18:00', grace_period: '15', overtime_threshold: '8', attendance_full_day_hours: '8.5', attendance_half_day_hours: '4.5', correction_cutoff_time: '20:00', attendance_auto_sync: '1', attendance_sync_interval_minutes: '5', attendance_weekly_off_days: '0,6', attendance_daily_hours: '8.5', sandwich_leave_on: '1', sandwich_min_days: '3', sandwich_weekoff: '1', sandwich_holiday: '1', });
+  const can = (p) => { try { return sessionStorage.getItem('role') === 'ADMIN' || JSON.parse(sessionStorage.getItem('permissions') || '{}')[p] === true; } catch { return false; } };
+  const canHours = can('set_attendance_hours'), canCut = can('set_correction_cutoff');
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const [loading, setLoading] = useState(true);
   const [lastSync, setLastSync] = useState({ at: '', result: '' });
@@ -33,13 +35,16 @@ export default function AttendanceSettings({ saving, setSaving }) {
     fetch(`${API}/settings/system`, { headers: auth() }).then(r => r.json()).then(d => {
       setForm(f => ({
         ...f,
-        ...(d.office_start_time ? { office_start_time: d.office_start_time, office_end_time: d.office_end_time, grace_period: d.grace_period || '15', half_day_threshold: d.half_day_threshold || '4', overtime_threshold: d.overtime_threshold || '8' } : {}),
+        ...(d.office_start_time ? { office_start_time: d.office_start_time, office_end_time: d.office_end_time, grace_period: d.grace_period || '15', overtime_threshold: d.overtime_threshold || '8' } : {}),
         attendance_auto_sync: d.attendance_auto_sync === '0' ? '0' : '1',
         attendance_sync_interval_minutes: d.attendance_sync_interval_minutes || '5',
         sandwich_leave_on: d.sandwich_leave_on === '0' ? '0' : '1',
         sandwich_weekoff: d.sandwich_weekoff === '0' ? '0' : '1',
         sandwich_holiday: d.sandwich_holiday === '0' ? '0' : '1',
         sandwich_min_days: d.sandwich_min_days !== undefined && d.sandwich_min_days !== '' ? String(d.sandwich_min_days) : '3',
+        attendance_full_day_hours: d.attendance_full_day_hours ? String(d.attendance_full_day_hours) : '8.5',
+        attendance_half_day_hours: d.attendance_half_day_hours ? String(d.attendance_half_day_hours) : '4.5',
+        correction_cutoff_time: d.correction_cutoff_time || '20:00',
         attendance_daily_hours: d.attendance_daily_hours !== undefined && d.attendance_daily_hours !== '' ? String(d.attendance_daily_hours) : '8.5',
         attendance_weekly_off_days: d.attendance_weekly_off_days !== undefined && d.attendance_weekly_off_days !== null ? String(d.attendance_weekly_off_days) : '0,6',
       }));
@@ -48,6 +53,9 @@ export default function AttendanceSettings({ saving, setSaving }) {
   }, []);
 
   const save = async () => {
+    if (!(parseFloat(form.attendance_full_day_hours) > 0) || !(parseFloat(form.attendance_half_day_hours) > 0) || parseFloat(form.attendance_half_day_hours) > parseFloat(form.attendance_full_day_hours)) {
+      Swal.fire({ icon: 'warning', title: 'Check the hours', text: 'Half day hours must be more than 0 and not more than the Full day hours.' }); return;
+    }
     setSaving(true);
     try {
       const payload = Object.entries(form).map(([k, v]) => ({ setting_key: k, setting_value: v }));
@@ -76,7 +84,9 @@ export default function AttendanceSettings({ saving, setSaving }) {
         <FormField label="Hours in a working day"><input type="number" min="1" max="24" step="0.25" className="settings-input" value={form.attendance_daily_hours} onChange={e => setForm(f => ({ ...f, attendance_daily_hours: e.target.value }))} /><div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Used on Attendance Summary: working days of the month x these hours = the hours expected in the month.</div></FormField>
         <FormField label="Office End Time"><input type="time" className="settings-input" value={form.office_end_time} onChange={e => setForm(f => ({ ...f, office_end_time: e.target.value }))} /></FormField>
         <FormField label="Grace Period (minutes)"><input type="number" className="settings-input" value={form.grace_period} onChange={e => setForm(f => ({ ...f, grace_period: e.target.value }))} /></FormField>
-        <FormField label="Half Day Threshold (hours)"><input type="number" className="settings-input" value={form.half_day_threshold} onChange={e => setForm(f => ({ ...f, half_day_threshold: e.target.value }))} /></FormField>
+        <FormField label="Full day hours"><input type="number" min="1" max="24" step="0.25" className="settings-input" disabled={!canHours} value={form.attendance_full_day_hours} onChange={e => setForm(f => ({ ...f, attendance_full_day_hours: e.target.value }))} /><div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>This many hours or more in a day = a full working day.{!canHours && ' (You need the "Set Full / Half Day Hours" permission to change it.)'}</div></FormField>
+        <FormField label="Half day hours"><input type="number" min="0.5" max="24" step="0.25" className="settings-input" disabled={!canHours} value={form.attendance_half_day_hours} onChange={e => setForm(f => ({ ...f, attendance_half_day_hours: e.target.value }))} /><div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>This many hours or more (but under the full day) = a half day. Less than this = Absent for the day.</div></FormField>
+        <FormField label="Correction requests close at"><input type="time" className="settings-input" disabled={!canCut} value={form.correction_cutoff_time} onChange={e => setForm(f => ({ ...f, correction_cutoff_time: e.target.value }))} /><div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>On the last day of every month, up to this time an employee can still ask for a correction of that month. After it, only HR can correct it or re-open the month (Attendance Corrections).{!canCut && ' (You need the "Set Correction Cut-off Time" permission to change it.)'}</div></FormField>
         <FormField label="Overtime Threshold (hours)"><input type="number" className="settings-input" value={form.overtime_threshold} onChange={e => setForm(f => ({ ...f, overtime_threshold: e.target.value }))} /></FormField>
       </div>
       <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid #e2e8f0' }}>

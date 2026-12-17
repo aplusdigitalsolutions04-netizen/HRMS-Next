@@ -29,6 +29,18 @@ async function POST_handler(req: NextRequest) {
     const items = Array.isArray(body) ? body : [body];
     const t = now();
 
+    // the attendance hour rules and the correction cut-off are changed only by people who were given that power (Role Management)
+    const RULE_PERM: Record<string, string> = { attendance_full_day_hours: 'set_attendance_hours', attendance_half_day_hours: 'set_attendance_hours', correction_cutoff_time: 'set_correction_cutoff' };
+    for (const item of items) {
+      const need = item && RULE_PERM[item.setting_key];
+      if (!need || checkPermission(user, need)) continue;
+      const cur = await query<RowDataPacket[]>('SELECT setting_value FROM system_settings WHERE setting_key=?', [item.setting_key]);
+      const was = cur.length ? String(cur[0].setting_value ?? '') : '';
+      const next = item.setting_value === undefined || item.setting_value === null ? '' : String(item.setting_value);
+      const same = was === next || (!cur.length && (next === '' || (item.setting_key === 'correction_cutoff_time' ? next === '20:00' : item.setting_key === 'attendance_full_day_hours' ? next === '8.5' : next === '4.5')));
+      if (!same) return jsonError(`You do not have the permission to change ${item.setting_key === 'correction_cutoff_time' ? 'the correction cut-off time' : 'the Full / Half day hours'}.`, 403);
+    }
+
     for (const item of items) {
       if (!item || !item.setting_key) continue;
       const value = item.setting_value === undefined || item.setting_value === null ? '' : String(item.setting_value);

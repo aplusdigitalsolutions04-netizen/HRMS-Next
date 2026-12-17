@@ -572,10 +572,10 @@ function Dashboard() {
         {/* ── Row: attendance + leave trends ── */}
         <Stagger className="db-grid">
           {at && (
-            <Item data-w="today_attendance" className="db-card s6">
+            <Item data-w="today_attendance" className="db-card s6" onClick={() => navigate('/attendance/daily?date=today&status=present')} style={{ cursor: 'pointer' }}>
               <div className="db-card-hdr">
                 <span className="db-card-ttl"><i style={{ background: '#ecfdf5', color: '#10b981' }}><Icon name="clock" size={15} /></i>Today's Attendance</span>
-                <Link to="/attendance/daily?date=today" className="db-card-lnk">Details &rarr;</Link>
+                <Link to="/attendance/daily?date=today" className="db-card-lnk" onClick={(e) => e.stopPropagation()}>Details &rarr;</Link>
               </div>
               <div className="db-card-bd">
                 {at.totalActive === 0 ? (
@@ -595,10 +595,10 @@ function Dashboard() {
                       </div>
                     </div>
                     <div className="db-today-tiles">
-                      <div className="db-tile" role="button" tabIndex={0} onClick={() => navigate('/attendance/daily?date=today&status=present')} style={{ '--bg': '#f0fdf4', '--bd': '#bbf7d0', '--fg': '#15803d', cursor: 'pointer' }}><b><AnimatedValue value={at.present} /></b><span>Present</span></div>
-                      <div className="db-tile" role="button" tabIndex={0} onClick={() => navigate('/attendance/daily?date=today&status=wfh')} style={{ '--bg': 'var(--brand-soft)', '--bd': '#bae6fd', '--fg': 'var(--brand-dark)', cursor: 'pointer' }}><b><AnimatedValue value={at.wfh} /></b><span>Work from home</span></div>
-                      <div className="db-tile" role="button" tabIndex={0} onClick={() => navigate('/attendance/daily?date=today&status=leave')} style={{ '--bg': '#fffbeb', '--bd': '#fde68a', '--fg': '#b45309', cursor: 'pointer' }}><b><AnimatedValue value={onLeaveToday.length} /></b><span>On leave</span></div>
-                      <div className="db-tile" role="button" tabIndex={0} onClick={() => navigate('/attendance/daily?date=today&status=nomark')} style={{ '--bg': '#f8fafc', '--bd': '#e2e8f0', '--fg': '#475569', cursor: 'pointer' }}><b><AnimatedValue value={notIn} /></b><span>Not checked in</span></div>
+                      <div className="db-tile" role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); navigate('/attendance/daily?date=today&status=present'); }} style={{ '--bg': '#f0fdf4', '--bd': '#bbf7d0', '--fg': '#15803d', cursor: 'pointer' }}><b><AnimatedValue value={at.present} /></b><span>Present</span></div>
+                      <div className="db-tile" role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); navigate('/attendance/daily?date=today&status=wfh'); }} style={{ '--bg': 'var(--brand-soft)', '--bd': '#bae6fd', '--fg': 'var(--brand-dark)', cursor: 'pointer' }}><b><AnimatedValue value={at.wfh} /></b><span>Work from home</span></div>
+                      <div className="db-tile" role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); navigate('/attendance/daily?date=today&status=leave'); }} style={{ '--bg': '#fffbeb', '--bd': '#fde68a', '--fg': '#b45309', cursor: 'pointer' }}><b><AnimatedValue value={onLeaveToday.length} /></b><span>On leave</span></div>
+                      <div className="db-tile" role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); navigate('/attendance/daily?date=today&status=nomark'); }} style={{ '--bg': '#f8fafc', '--bd': '#e2e8f0', '--fg': '#475569', cursor: 'pointer' }}><b><AnimatedValue value={notIn} /></b><span>Not checked in</span></div>
                     </div>
                   </div>
                 )}

@@ -6,6 +6,8 @@ import { employeeCodes, inList, attendanceWeights } from './status-master';
 import { applyStructureHistory } from './salary-history';
 import { loadStatutoryRules, computeStatutory } from './statutory';
 import { getLeaveCodes } from './leave-codes';
+import { getClRules } from './leave-attendance';
+import { getLeaveYearStart, fyOf, idxOf, fyMonths, fyStartDate, startIndexOf, getOpening, getOpeningElUpTo } from './leave-year';
 
 const n = (v: any) => Number(v) || 0;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -109,7 +111,7 @@ export interface SalarySheetRow {
   cl_month: number;          // Casual Leave days taken this month (a half Casual Leave is half)
   upl_month: number;         // Unpaid Leave days taken this month
   cl_used: number;           // Casual Leave days taken this year up to this month (status CL = 1 day, CL/2 = half a day)
-  cl_left: number;           // the yearly CL quota (Attendance Settings, 12 unless changed) minus cl_used
+  cl_left: number;           // the Casual Leave that can still be taken, by the rules of Masters > Leave Allocation (not the whole year's quota)
   total_deductions: number;
   total_adjustments: number;
   final_salary: number;
@@ -124,7 +126,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
   const working = inList(await employeeCodes('is_working'));
   const weights = await attendanceWeights();
   const employees = await query<RowDataPacket[]>(
-    `SELECT e.emp_code, e.full_name, e.designation,
+    `SELECT e.emp_code, e.full_name, e.designation, DATE_FORMAT(e.date_of_joining, '%Y-%m-%d') AS joined,
             ss.basic_pay, ss.hra, ss.conveyance_allowance, ss.food_vouchers,
             ss.medical_insurance, ss.other_deductions, ss.incentives, ss.el_encashment, ss.extra_components, ss.statutory_off, ef.months AS el_months
      FROM employees e JOIN salary_structures ss ON e.emp_code = ss.emp_code
@@ -191,9 +193,14 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
   const clQuotaRow = await query<RowDataPacket[]>("SELECT setting_value FROM system_settings WHERE setting_key = 'cl_yearly_days'");
   const clQuota = Number(clQuotaRow[0]?.setting_value) >= 0 && clQuotaRow[0]?.setting_value !== undefined && clQuotaRow[0]?.setting_value !== '' ? Number(clQuotaRow[0].setting_value) : 12;
   const clCodes = await getLeaveCodes();
+  // the leave year (Masters > Leave Year & Opening Balance): Casual Leave of the year is counted from its first month, and what the people
+  // already used / had before the portal was started is added
+  const ys = await getLeaveYearStart();
+  const fy = fyOf(year, month, ys), cur = idxOf(month, ys), fyPairs = fyMonths(fy, ys);
+  const openingBy = await getOpening(fy), openingEl = await getOpeningElUpTo(fy);
   const clRows = await query<RowDataPacket[]>(
     "SELECT emp_code, status, COUNT(*) AS c FROM attendance WHERE status IN (?, ?) AND attendance_date BETWEEN ? AND ? GROUP BY emp_code, status",
-    [clCodes.paid, clCodes.paidHalf, `${year}-01-01`, to]
+    [clCodes.paid, clCodes.paidHalf, fyStartDate(fy, ys), to]
   );
   // the leave days of the month itself (printed on the payslip)
   const lvRows = await query<RowDataPacket[]>(
@@ -209,7 +216,33 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
   }
   const clUsedBy = new Map<string, number>();
   for (const c of clRows) clUsedBy.set(String(c.emp_code), (clUsedBy.get(String(c.emp_code)) || 0) + n(c.c) * (c.status === clCodes.paidHalf ? 0.5 : 1));
-  const earnedIn = (code: string, y: number, m: number) => earnedBy.get(`${code}|${y}|${m}`) || 0;
+  // Leave counted from the month of Masters > Leave Allocation > "Count leave from" (the portal started in the middle of a year): earlier months earn no EL
+  const clRules = await getClRules();
+  const cfm = /^(\d{4})-(\d{2})-\d{2}$/.exec(clRules.countFrom || '');
+  const startKey = cfm ? Number(cfm[1]) * 12 + Number(cfm[2]) : 0;
+  const beforeStart = (y: number, m: number) => startKey > 0 && y * 12 + m < startKey;
+  const earnedIn = (code: string, y: number, m: number) => (beforeStart(y, m) ? 0 : earnedBy.get(`${code}|${y}|${m}`) || 0);
+  // Casual Leave used in each month of this year (to work out what is left by the rules)
+  const clMonthRows = await query<RowDataPacket[]>(
+    "SELECT emp_code, YEAR(attendance_date) AS y, MONTH(attendance_date) AS m, status, COUNT(*) AS c FROM attendance WHERE status IN (?, ?) AND attendance_date BETWEEN ? AND ? GROUP BY emp_code, y, m, status",
+    [clCodes.paid, clCodes.paidHalf, fyStartDate(fy, ys), to]
+  );
+  const clByEmpMonth = new Map<string, number>();
+  for (const c of clMonthRows) { const k = `${c.emp_code}|${c.y}|${c.m}`; clByEmpMonth.set(k, (clByEmpMonth.get(k) || 0) + n(c.c) * (c.status === clCodes.paidHalf ? 0.5 : 1)); }
+  const clLeftOf = (code: string, joined: string): number => {
+    const jm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(joined || ''));
+    const joinedAt = jm ? new Date(+jm[1], +jm[2] - 1, +jm[3]) : null;
+    let usedMonth = 0, usedYtd = openingBy.get(code)?.cl_used || 0;
+    fyPairs.forEach(([py, pm], i) => { if (i + 1 > cur) return; const v = clByEmpMonth.get(`${code}|${py}|${pm}`) || 0; usedYtd += v; if (i + 1 === cur) usedMonth = v; });
+    if (clRules.afterMonths > 0 && joinedAt) {
+      const since = (year - joinedAt.getFullYear()) * 12 + (month - 1 - joinedAt.getMonth());
+      if (since < clRules.afterMonths) return 0;
+    }
+    const start = startIndexOf(clRules, joinedAt, fy, ys);
+    let left = clRules.carry ? clRules.monthly * Math.max(1, cur - start + 1) - usedYtd : clRules.monthly - usedMonth;
+    if (clRules.yearly > 0) left = Math.min(left, clRules.yearly - usedYtd);
+    return r2(Math.max(0, left));
+  };
   const creditedIn = (code: string, y: number, m: number, period: number) => {
     if (m % period !== 0) return 0;
     let t = 0;
@@ -263,6 +296,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
     const period = Number(e.el_months) >= 1 ? Number(e.el_months) : elInterval;
     let elBalance = 0;
     for (let y = firstYear; y <= year; y++) for (let m = 1; m <= (y === year ? month : 12); m++) elBalance += earnedIn(code, y, m);
+    elBalance += openingEl.get(code) || 0;   // Earned Leave carried in when the portal was started
 
     return {
       emp_code: String(e.emp_code), full_name: e.full_name || '', designation: e.designation || '',
@@ -274,9 +308,9 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
       variable_pay: variablePay,
       el_days: elDays, el_pay: elPay,
       extra_work_days: ewDays, extra_work_days_overridden: ewOverridden, extra_work_pay: ewPay,
-      el_earned: r2(ewDays), el_credited: r2(creditedIn(code, year, month, period)), el_balance: r2(elBalance),
+      el_earned: beforeStart(year, month) ? 0 : r2(ewDays), el_credited: r2(creditedIn(code, year, month, period)), el_balance: r2(elBalance),
       cl_month: r2(clMonthBy.get(code) || 0), upl_month: r2(uplMonthBy.get(code) || 0),
-      cl_used: r2(clUsedBy.get(code) || 0), cl_left: clQuota > 0 ? r2(clQuota - (clUsedBy.get(code) || 0)) : 0,   // a yearly CL limit of 0 means no limit, so there is nothing "left" to show
+      cl_used: r2((clUsedBy.get(code) || 0) + (openingBy.get(code)?.cl_used || 0)), cl_left: clLeftOf(code, e.joined),
       total_deductions: totalDed, total_adjustments: totalAdj,
       final_salary: r2(netPayable - totalDed + totalAdj),
     };

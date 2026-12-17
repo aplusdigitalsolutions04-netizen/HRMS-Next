@@ -28,7 +28,7 @@ async function GET_handler(req: NextRequest, { params }: { params: Promise<{ id:
     const saved = lines !== null;
     if (!saved) lines = sug.lines;
     return jsonSuccess({
-      exit: { id: x.id, employee_id: x.employee_id, emp_code: x.emp_code, full_name: x.full_name, designation: x.designation, joined: x.joined, resignation_date: x.resignation, last_working_day: x.lwd,
+      exit: { id: x.guid, employee_id: x.employee_id, emp_code: x.emp_code, full_name: x.full_name, designation: x.designation, joined: x.joined, resignation_date: x.resignation, last_working_day: x.lwd,
         notice_days: x.notice_days, reason: x.reason, status: x.status, remarks: x.remarks, employee_status: x.employee_status, settled_on: x.settled_on, completed_on: x.completed_on },
       checklist: parseJson(x.checklist, []), lines, saved, net: fnfNet(lines), info, reasons: await exitReasons(),
     });
@@ -72,7 +72,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
       sets.push('fnf_json = ?', 'fnf_total = ?'); vals.push(JSON.stringify(lines), fnfNet(lines));
     }
     if (!sets.length) return jsonError('Nothing to change', 400);
-    vals.push(id);
+    vals.push(x.id);
     await execute(`UPDATE employee_exits SET ${sets.join(', ')} WHERE id = ?`, vals);
     return jsonSuccess({ message: 'Saved' });
   } catch (e: any) { return jsonError(e, 500); }
@@ -93,26 +93,26 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
       const sug = await suggestFnf({ emp_code: x.emp_code, resignation_date: x.resignation, last_working_day: x.lwd, notice_days: x.notice_days });
       const manual = (parseJson(x.fnf_json, []) as any[]).filter(l => !l.auto);
       const lines = [...sug.lines, ...manual];
-      await execute('UPDATE employee_exits SET fnf_json = ?, fnf_total = ? WHERE id = ?', [JSON.stringify(lines), fnfNet(lines), id]);
+      await execute('UPDATE employee_exits SET fnf_json = ?, fnf_total = ? WHERE id = ?', [JSON.stringify(lines), fnfNet(lines), x.id]);
       return jsonSuccess({ message: 'The suggested amounts were worked out again. Your own lines were kept.' });
     }
     if (action === 'settle') {
       if (x.status !== 'In Progress') return jsonError('Already settled', 409);
       let lines = parseJson(x.fnf_json, null);
       if (lines === null) { lines = (await suggestFnf({ emp_code: x.emp_code, resignation_date: x.resignation, last_working_day: x.lwd, notice_days: x.notice_days })).lines; }
-      await execute("UPDATE employee_exits SET status = 'Settled', settled_on = NOW(), fnf_json = ?, fnf_total = ? WHERE id = ?", [JSON.stringify(lines), fnfNet(lines), id]);
+      await execute("UPDATE employee_exits SET status = 'Settled', settled_on = NOW(), fnf_json = ?, fnf_total = ? WHERE id = ?", [JSON.stringify(lines), fnfNet(lines), x.id]);
       await auditFrom(user, 'exit_settled', 'employee', String(x.employee_id), { emp_code: x.emp_code, net: fnfNet(lines) });
       return jsonSuccess({ message: 'The full and final settlement is marked as done.' });
     }
     if (action === 'reopen') {
       if (x.status !== 'Settled') return jsonError('Only a settled exit can be reopened', 409);
-      await execute("UPDATE employee_exits SET status = 'In Progress', settled_on = NULL WHERE id = ?", [id]);
+      await execute("UPDATE employee_exits SET status = 'In Progress', settled_on = NULL WHERE id = ?", [x.id]);
       return jsonSuccess({ message: 'Reopened. The amounts can be changed again.' });
     }
     if (action === 'complete') {
       if (x.status !== 'Settled') return jsonError('Mark the full and final settlement as done first', 409);
       await execute("UPDATE employees SET status = 'dropped', exit_date = ? WHERE id = ?", [x.lwd, x.employee_id]);
-      await execute("UPDATE employee_exits SET status = 'Completed', completed_on = NOW() WHERE id = ?", [id]);
+      await execute("UPDATE employee_exits SET status = 'Completed', completed_on = NOW() WHERE id = ?", [x.id]);
       await auditFrom(user, 'exit_completed', 'employee', String(x.employee_id), { emp_code: x.emp_code, last_working_day: x.lwd });
       return jsonSuccess({ message: `${x.full_name} is now marked as having left (Dropped). Their login is closed.` });
     }

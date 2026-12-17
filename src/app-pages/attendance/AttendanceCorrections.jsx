@@ -4,6 +4,7 @@ import Swal from 'sweetalert2';
 import Pagination from '../shared/Pagination';
 import useStatusMaster, { pillStyle } from '../shared/useStatusMaster';
 import { Tabs } from '@/lib/ui-motion';
+import CorrectionChange, { fmtWhen } from './CorrectionChange';
 
 const API = '/api';
 import useLiveRefresh from '@/lib/live';
@@ -32,6 +33,44 @@ export default function AttendanceCorrections() {
   const [months, setMonths] = useState([]);
   const [people, setPeople] = useState([]);
   const [loadErr, setLoadErr] = useState('');
+  const can = (p) => { try { return sessionStorage.getItem('role') === 'ADMIN' || JSON.parse(sessionStorage.getItem('permissions') || '{}')[p] === true; } catch { return false; } };
+  const [rules, setRules] = useState(null);       // Full / Half day hours, to show what a corrected day becomes
+  const [unlocks, setUnlocks] = useState([]);     // months HR re-opened after their cut-off
+  const loadUnlocks = useCallback(() => {
+    fetch(`${API}/attendance/correction-unlocks`, { headers: auth() }).then(r => r.json()).then(d => setUnlocks((d.unlocks || []).filter(u => u.active))).catch(() => {});
+  }, []);
+  useEffect(() => {
+    fetch(`${API}/my-attendance/correction-window`, { headers: auth() }).then(r => r.json()).then(d => setRules(d.full_day_hours ? d : null)).catch(() => {});
+    loadUnlocks();
+  }, [loadUnlocks]);
+  // HR re-opens a month whose correction time is over: for everybody or for one employee, until a date and time
+  const reopen = async () => {
+    let emps = [];
+    try { const r = await fetch(`${API}/employee/management`, { headers: auth() }); const d = await r.json(); emps = Array.isArray(d) ? d : []; } catch { /* the list stays empty: everybody only */ }
+    const now = new Date(); const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const p2 = (n) => String(n).padStart(2, '0');
+    const until = new Date(now.getTime() + 2 * 86400000);
+    const x = await Swal.fire({
+      title: 'Re-open corrections', confirmButtonText: 'Re-open', showCancelButton: true, confirmButtonColor: 'var(--brand)', focusConfirm: false,
+      html: `<div style="text-align:left;font-size:13px"><label>Month</label><input id="ro-m" type="month" class="swal2-input" style="margin:4px 0 10px;width:100%" value="${pm.getFullYear()}-${p2(pm.getMonth() + 1)}">`
+        + `<label>For</label><select id="ro-e" class="swal2-select" style="margin:4px 0 10px;width:100%"><option value="">All employees</option>${emps.map(e => `<option value="${String(e.emp_code).replace(/"/g, '')}">${String(e.full_name || '').replace(/</g, '')} (${String(e.emp_code).replace(/</g, '')})</option>`).join('')}</select>`
+        + `<label>Open until</label><input id="ro-u" type="datetime-local" class="swal2-input" style="margin:4px 0 10px;width:100%" value="${until.getFullYear()}-${p2(until.getMonth() + 1)}-${p2(until.getDate())}T20:00">`
+        + `<label>Note (optional)</label><input id="ro-n" class="swal2-input" style="margin:4px 0 0;width:100%" maxlength="200"></div>`,
+      preConfirm: () => ({ ym: document.getElementById('ro-m').value, emp_code: document.getElementById('ro-e').value, until_at: document.getElementById('ro-u').value, note: document.getElementById('ro-n').value }),
+    });
+    if (!x.isConfirmed) return;
+    try {
+      const res = await fetch(`${API}/attendance/correction-unlocks`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify(x.value) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || 'Failed');
+      Swal.fire({ icon: 'success', title: d.message, timer: 1500, showConfirmButton: false });
+      loadUnlocks();
+    } catch (e) { Swal.fire({ icon: 'error', title: 'Error', text: e.message }); }
+  };
+  const closeAgain = async (id) => {
+    await fetch(`${API}/attendance/correction-unlocks?id=${encodeURIComponent(id)}`, { method: 'DELETE', headers: auth() });
+    loadUnlocks();
+  };
   const ready = useRef(false);
 
   const load = useCallback((p = page, o = {}) => {
@@ -69,7 +108,7 @@ export default function AttendanceCorrections() {
       if (!x.isConfirmed) return;
       note = x.value.trim();
     } else {
-      const x = await Swal.fire({ icon: 'question', title: 'Approve?', html: r.request_type === 'Late coming' ? `Late coming of <b>${r.employee_name}</b> on <b>${fmtDate(r.attendance_date)}</b> (arrived ${r.in_time}) will be marked approved.` : `Attendance for <b>${r.employee_name}</b> on <b>${fmtDate(r.attendance_date)}</b> will be corrected to <b>${r.in_time} - ${r.out_time}</b>.`, showCancelButton: true, confirmButtonText: 'Approve', confirmButtonColor: 'var(--brand)' });
+      const x = await Swal.fire({ icon: 'question', title: 'Approve?', html: r.mode === 'single' ? `${r.request_type} of <b>${r.employee_name}</b> on <b>${fmtDate(r.attendance_date)}</b> (${String(r.time_label || 'time').toLowerCase()} ${r.in_time}) will be marked approved.` : `Attendance for <b>${r.employee_name}</b> on <b>${fmtDate(r.attendance_date)}</b> will be corrected to <b>${r.in_time} - ${r.out_time}</b>.`, showCancelButton: true, confirmButtonText: 'Approve', confirmButtonColor: 'var(--brand)' });
       if (!x.isConfirmed) return;
     }
     setBusy(r.id);
@@ -126,8 +165,16 @@ export default function AttendanceCorrections() {
         .ac-mo { display:block; font-size:.68rem; color:#94a3b8; font-weight:600; margin-top:1px; }
         .ac-t { width:100%; border-collapse:collapse; }
         .ac-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; white-space:nowrap; }
-        .ac-t td { padding:9px 12px; font-size:.82rem; color:#334155; border-bottom:1px solid #f4f6fa; vertical-align:middle; }
-        .ac-act { display:flex; gap:6px; }
+        .ac-t td { padding:11px 12px; font-size:.82rem; color:#334155; border-bottom:1px solid #f1ebe4; vertical-align:top; }
+        .ac-t tbody tr:not(.ac-gh):hover td { background:#fbf8f5; }
+        html[data-theme="dark"] .ac-t td { border-bottom-color:var(--d-line); color:var(--d-ink-2, #cbd5e1); }
+        html[data-theme="dark"] .ac-t tbody tr:not(.ac-gh):hover td { background:var(--d-surface-2); }
+        .ac-t th:first-child, .ac-t td:first-child { width:40px; text-align:center; }
+        .ac-who { font-weight:600; color:#0f172a; white-space:nowrap; } .ac-who small { display:block; font-size:.7rem; color:#94a3b8; font-weight:500; }
+        html[data-theme="dark"] .ac-who { color:var(--d-ink); }
+        .ac-dt { white-space:nowrap; font-weight:600; } .ac-dt small { display:block; font-size:.7rem; color:#94a3b8; font-weight:500; }
+        .ac-rs { min-width:150px; max-width:260px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; line-height:1.35; }
+        .ac-act { display:flex; gap:6px; flex-wrap:nowrap; }
         .ac-ok, .ac-no { height:30px; padding:0 12px; border-radius:7px; font-size:.78rem; font-weight:600; cursor:pointer; border:1px solid; background:#fff; }
         .ac-ok { color:#fff; background:var(--brand); border-color:var(--brand); } .ac-ok:hover:not(:disabled) { background:var(--brand-dark); }
         .ac-no { color:#b91c1c; border-color:#fecaca; } .ac-no:hover:not(:disabled) { background:#fef2f2; }
@@ -139,7 +186,19 @@ export default function AttendanceCorrections() {
           <h1>Attendance Corrections</h1>
           <p>Missed-punch and late-coming requests. The reporting manager approves first, then it comes here for HR. Approving a missed punch fixes that day&apos;s attendance straight away.</p>
         </div>
+        {can('reopen_corrections') && <button className="btn-o" onClick={reopen} title="Employees can ask for corrections of a month only until its last day at the set time. Re-open a month for everybody or for one employee.">Re-open a month</button>}
       </div>
+      {unlocks.length > 0 && (
+        <div className="ac-card" style={{ padding: '8px 14px', marginBottom: 10, fontSize: '.8rem' }}>
+          <b>Re-opened for corrections</b>
+          {unlocks.map(u => (
+            <div key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 0' }}>
+              <span>{monthLabel(u.ym)} &middot; {u.employee_name} &middot; until {fmtWhen(u.until_at)}{u.note ? ` · ${u.note}` : ''}</span>
+              {can('reopen_corrections') && <button className="ac-no" style={{ height: 24, padding: '0 9px' }} onClick={() => closeAgain(u.id)}>Close now</button>}
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="tabs-bar">
         <Tabs id="corr-tabs" value={tab} onChange={v => { setTab(v); setPage(1); load(1, { status: v }); }} tabs={[
@@ -200,28 +259,26 @@ export default function AttendanceCorrections() {
           ) : (
           <table className="ac-t">
             <thead>
-              <tr><th style={{ width: 40 }}>#</th><th>Employee</th><th>Date</th><th>Type</th><th>Recorded now</th><th>Requested</th><th>Reason</th><th>Status</th><th>Action</th></tr>
+              <tr><th style={{ width: 40 }}>#</th><th>Employee</th><th>Date</th><th>What to correct</th><th>Reason</th><th>Status</th><th>Action</th></tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan="9" style={{ textAlign: 'center', padding: 26, color: '#94a3b8' }}>Loading...</td></tr>
+                <tr><td colSpan="8" style={{ textAlign: 'center', padding: 26, color: '#94a3b8' }}>Loading...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan="9" style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>No {tab === 'All' ? '' : tab.toLowerCase() + ' '}correction requests.</td></tr>
+                <tr><td colSpan="8" style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>No {tab === 'All' ? '' : tab.toLowerCase() + ' '}correction requests.</td></tr>
               ) : items.map((it) => {
                 if (it.head) return (
-                  <tr key={it.key} className="ac-gh"><td colSpan="9">{it.name} <span style={{ color: '#94a3b8', fontWeight: 500 }}>({it.code})</span> &middot; {it.n} request{it.n > 1 ? 's' : ''}{it.pending ? <span style={{ color: '#b45309' }}> &middot; {it.pending} pending</span> : null}</td></tr>
+                  <tr key={it.key} className="ac-gh"><td colSpan="8">{it.name} <span style={{ color: '#94a3b8', fontWeight: 500 }}>({it.code})</span> &middot; {it.n} request{it.n > 1 ? 's' : ''}{it.pending ? <span style={{ color: '#b45309' }}> &middot; {it.pending} pending</span> : null}</td></tr>
                 );
                 const r = it.r;
                 const st = r.cur_status ? sm.find('attendance', r.cur_status) : null;
                 return (
                   <tr key={r.id}>
                     <td style={{ color: '#94a3b8' }}>{it.n}</td>
-                    <td style={{ fontWeight: 600, color: '#0f172a' }}>{r.employee_name || '-'}<div style={{ fontSize: '.7rem', color: '#94a3b8', fontWeight: 500 }}>{r.emp_code}</div></td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.attendance_date)}<span className="ac-mo">{monthLabel(String(r.attendance_date).slice(0, 7))}</span></td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{r.request_type || 'Missed punch'}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{r.cur_in || '--:--'} - {r.cur_out || '--:--'}{st && <> <span style={pillStyle(st.color)}>{st.label}</span></>}</td>
-                    <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{r.request_type === 'Late coming' ? `Arrived ${r.in_time}` : `${r.in_time} - ${r.out_time}`}</td>
-                    <td style={{ maxWidth: 240 }} title={r.reason}><div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.reason}</div>{r.review_note && <div style={{ fontSize: '.7rem', color: '#94a3b8' }}>Note: {r.review_note}</div>}</td>
+                    <td className="ac-who">{r.employee_name || '-'}<small>{r.emp_code}</small></td>
+                    <td className="ac-dt">{fmtDate(r.attendance_date)}<small>{new Date(r.attendance_date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' })}</small></td>
+                    <td><CorrectionChange r={r} rules={rules} />{st && <div style={{ fontSize: '.7rem', marginTop: 3, opacity: .8 }}>Day now: <span style={pillStyle(st.color)}>{st.label}</span></div>}</td>
+                    <td><div className="ac-rs" title={r.reason}>{r.reason}</div>{r.review_note && <div style={{ fontSize: '.7rem', color: '#94a3b8', marginTop: 2 }}>Note: {r.review_note}</div>}</td>
                     <td>{pill(r.status)}</td>
                     <td>
                       {r.status === 'Pending' && r.awaiting === 'MANAGER' ? (

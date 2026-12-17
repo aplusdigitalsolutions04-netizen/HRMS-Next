@@ -3,6 +3,7 @@ import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, checkPermission, parsePagination, createNotification } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
+import { randomUUID } from 'crypto';
 import { RowDataPacket } from 'mysql2';
 import { sendEmailDetailed } from '@/lib/email';
 import { getConfig } from '@/lib/app-config';
@@ -44,7 +45,7 @@ async function GET_handler(req: NextRequest) {
     }
     const total = (await query<RowDataPacket[]>(`SELECT COUNT(*) AS n ${from} ${where}`, params))[0].n;
     const rows = await query<RowDataPacket[]>(
-      `SELECT t.id, t.ticket_no, t.category, t.subject, t.status, t.assigned_to, t.created_at, t.updated_at, e.full_name, e.emp_code,
+      `SELECT t.guid AS id, t.ticket_no, t.category, t.subject, t.status, t.assigned_to, t.created_at, t.updated_at, e.full_name, e.emp_code,
               (SELECT COUNT(*) FROM help_ticket_messages m WHERE m.ticket_id = t.id) AS messages,
               (SELECT m.author_type FROM help_ticket_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1) AS last_from
        ${from} ${where} ORDER BY t.updated_at DESC, t.id DESC LIMIT ${perPage} OFFSET ${offset}`, params);
@@ -72,7 +73,8 @@ async function POST_handler(req: NextRequest) {
     const emp = (await query<RowDataPacket[]>('SELECT id, full_name, emp_code, email_id FROM employees WHERE id = ?', [String(user.id)]))[0];
     if (!emp) return jsonError('Employee not found', 404);
 
-    const r = await execute('INSERT INTO help_tickets (employee_id, category, subject, status) VALUES (?,?,?,?)', [emp.id, category, subject, 'Open']);
+    const guid = randomUUID();
+    const r = await execute('INSERT INTO help_tickets (guid, employee_id, category, subject, status) VALUES (?,?,?,?,?)', [guid, emp.id, category, subject, 'Open']);
     const ticketNo = (await getConfig()).helpdesk_prefix + '-' + String(r.insertId).padStart(4, '0');
     await execute('UPDATE help_tickets SET ticket_no = ? WHERE id = ?', [ticketNo, r.insertId]);
     await execute('INSERT INTO help_ticket_messages (ticket_id, author_type, author_name, author_email, message) VALUES (?,?,?,?,?)',
@@ -88,7 +90,7 @@ async function POST_handler(req: NextRequest) {
           { replyTo: emp.email_id }).catch(() => {});
       }
     }
-    return jsonSuccess({ id: r.insertId, ticket_no: ticketNo, message: 'Your question was sent to HR.' }, 201);
+    return jsonSuccess({ id: guid, ticket_no: ticketNo, message: 'Your question was sent to HR.' }, 201);
   } catch (e: any) { return jsonError(e, 500); }
 }
 

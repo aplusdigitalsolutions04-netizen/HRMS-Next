@@ -76,6 +76,9 @@ const TemplateCategories = dynamic(() => import('@/app-pages/settings/TemplateCa
 const InternshipDurations = dynamic(() => import('@/app-pages/settings/InternshipDurations'), { ssr: false });
 const Assets = dynamic(() => import('@/app-pages/assets/Assets'), { ssr: false });
 const Reports = dynamic(() => import('@/app-pages/reports/Reports'), { ssr: false });
+const PayslipLayout = dynamic(() => import('@/app-pages/payroll/PayslipLayout'), { ssr: false });
+const CorrectionTypes = dynamic(() => import('@/app-pages/attendance/CorrectionTypes'), { ssr: false });
+const LeaveOpening = dynamic(() => import('@/app-pages/leave/LeaveOpening'), { ssr: false });
 const LeaveAllocation = dynamic(() => import('@/app-pages/leave/LeaveAllocation'), { ssr: false });
 const AttendanceCorrections = dynamic(() => import('@/app-pages/attendance/AttendanceCorrections'), { ssr: false });
 const AttendanceCorrectionEmployee = dynamic(() => import('@/app-pages/attendance/AttendanceCorrectionEmployee'), { ssr: false });
@@ -218,7 +221,10 @@ function MainLayout() {
                   <Route path="/guide" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><Guide /></PrivateRoute>} />
                   <Route path="/masters/asset-types" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><AssetTypes /></PrivateRoute>} />
                   <Route path="/masters/leave-types" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><LeaveTypes /></PrivateRoute>} />
+                  <Route path="/masters/correction-types" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><CorrectionTypes /></PrivateRoute>} />
+                  <Route path="/masters/leave-opening" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><LeaveOpening /></PrivateRoute>} />
                   <Route path="/masters/leave-allocation" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><LeaveAllocation /></PrivateRoute>} />
+                  <Route path="/masters/payslip-layout" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><PayslipLayout /></PrivateRoute>} />
                   <Route path="/masters/request-types" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><RequestTypes /></PrivateRoute>} />
                   <Route path="/masters/template-categories" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><TemplateCategories /></PrivateRoute>} />
                   <Route path="/masters/internship-durations" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><InternshipDurations /></PrivateRoute>} />

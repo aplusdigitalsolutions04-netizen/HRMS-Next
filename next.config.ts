@@ -30,6 +30,11 @@ const nextConfig: NextConfig = {
   // production deployments that rely on the trace (e.g. Hostinger). Force
   // them - and the script itself - to be included for the route that spawns it.
   outputFileTracingIncludes: {
+    '/api/letters/letterhead/from-pdf': [
+      './scripts/pdf-first-page.mjs',
+      './node_modules/pdf-to-img/**/*',
+      './node_modules/pdfjs-dist/**/*',
+    ],
     '/api/resume/parse': [
       './scripts/pdf-extract.mjs',
       './node_modules/pdf-to-img/**/*',

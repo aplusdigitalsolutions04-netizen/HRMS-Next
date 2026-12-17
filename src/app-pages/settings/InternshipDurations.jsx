@@ -53,9 +53,17 @@ export default function InternshipDurations() {
         .idr-t { width:100%; border-collapse:collapse; }
         .idr-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; }
         .idr-t td { padding:9px 12px; font-size:.86rem; color:#334155; border-bottom:1px solid #f4f6fa; }
-        .idr-b { height:28px; padding:0 11px; border-radius:7px; border:1px solid #e2e8f0; background:#fff; font-size:.75rem; font-weight:600; color:#475569; cursor:pointer; margin-right:6px; }
+        .idr-act { display:flex; gap:6px; align-items:center; flex-wrap:nowrap; white-space:nowrap; }
+        .idr-b { display:inline-flex; align-items:center; justify-content:center; height:28px; padding:0 12px; width:auto; border-radius:7px; border:1px solid #e2e8f0; background:#fff; font-size:.75rem; font-weight:600; color:#475569; cursor:pointer; white-space:nowrap; }
         .idr-b:hover:not(:disabled) { border-color:var(--brand-line); color:var(--brand-dark); background:var(--brand-soft); } .idr-b.del:hover:not(:disabled) { border-color:#fecaca; color:#b91c1c; background:#fef2f2; }
-        html[data-theme="dark"] .idr-card { background:var(--d-surface) !important; border-color:var(--d-line) !important; } html[data-theme="dark"] .idr-t th { background:var(--d-surface-2); color:var(--d-ink-2); border-color:var(--d-line); } html[data-theme="dark"] .idr-t td { color:var(--d-ink); border-color:var(--d-line); }
+        .idr-b:disabled { opacity:.55; cursor:not-allowed; }
+        html[data-theme="dark"] .idr-card { background:var(--d-surface) !important; border-color:var(--d-line) !important; }
+        html[data-theme="dark"] .idr-t th { background:var(--d-surface-2); color:var(--d-ink-2); border-color:var(--d-line); }
+        html[data-theme="dark"] .idr-t td { color:var(--d-ink); border-color:var(--d-line); }
+        html[data-theme="dark"] .idr-b { background:transparent; border-color:var(--d-line); color:var(--d-ink-2); }
+        html[data-theme="dark"] .idr-b:hover:not(:disabled) { background:var(--d-surface-2); color:var(--d-ink); border-color:var(--brand); }
+        html[data-theme="dark"] .idr-b.del { color:#f87171; border-color:rgba(248,113,113,.35); }
+        html[data-theme="dark"] .idr-b.del:hover:not(:disabled) { background:rgba(248,113,113,.12); color:#fca5a5; border-color:rgba(248,113,113,.6); }
       `}</style>
       <div className="ph">
         <div>
@@ -74,7 +82,7 @@ export default function InternshipDurations() {
 
       <div className="idr-card" style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
         <table className="idr-t">
-          <thead><tr><th style={{ width: 50 }}>#</th><th>Duration</th><th style={{ width: 170 }}>Actions</th></tr></thead>
+          <thead><tr><th style={{ width: 50 }}>#</th><th>Duration</th><th style={{ width: 200 }}>Actions</th></tr></thead>
           <tbody>
             {loading ? <tr><td colSpan="3" style={{ textAlign: 'center', padding: 24, color: '#94a3b8' }}>Loading...</td></tr>
               : rows.length === 0 ? <tr><td colSpan="3" style={{ textAlign: 'center', padding: 28, color: '#94a3b8' }}>No duration yet. Add one above.</td></tr>
@@ -82,7 +90,7 @@ export default function InternshipDurations() {
                 <tr key={r + i}>
                   <td style={{ color: '#94a3b8' }}>{i + 1}</td>
                   <td style={{ fontWeight: 600 }}>{r}</td>
-                  <td><button className="idr-b" disabled={busy} onClick={() => rename(i)}>Rename</button><button className="idr-b del" disabled={busy} onClick={() => remove(i)}>Remove</button></td>
+                  <td><div className="idr-act"><button className="idr-b" disabled={busy} onClick={() => rename(i)}>Rename</button><button className="idr-b del" disabled={busy} onClick={() => remove(i)}>Remove</button></div></td>
                 </tr>
               ))}
           </tbody>

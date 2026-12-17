@@ -34,7 +34,12 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
       if (taken.length > 0) return jsonError(`The employee ID ${code} has been given to another employee since, so this record cannot be restored with it.`, 409);
     }
 
-    await execute('UPDATE employees SET is_deleted = 0, deleted_at = NULL, email_id = ?, emp_code = ? WHERE id = ?', [email, code, id]);
+    // Deleting sets the exit date to the day of the delete when the employee had none. If the exit date is still that day, it came from
+    // the delete and not from a real exit, so it goes back to empty; an exit date set on any other day is left alone.
+    await execute(
+      'UPDATE employees SET is_deleted = 0, email_id = ?, emp_code = ?, exit_date = CASE WHEN exit_date IS NOT NULL AND DATE(exit_date) = DATE(deleted_at) THEN NULL ELSE exit_date END, deleted_at = NULL WHERE id = ?',
+      [email, code, id]
+    );
     await auditFrom(user, 'employee_restored', 'employee', id, { email_restored: !!emailM, code_restored: !!codeM });
     return jsonSuccess({ message: 'Employee restored' });
   } catch (e: any) {

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { leaveIdOf } from '@/lib/public-id';
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, requireRole, checkPermission, createNotification } from '@/lib/utils';
@@ -14,7 +15,8 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const user = await getAuthUser(req);
     if (!user) return jsonError('Not authenticated', 401);
-    const { id } = await params;
+    const id = await leaveIdOf((await params).id);
+    if (!id) return jsonError('Leave request not found', 404);
 
     const rows = await query<RowDataPacket[]>('SELECT * FROM leave_requests WHERE id=?', [id]);
     if (rows.length === 0) return jsonError('Leave request not found', 404);

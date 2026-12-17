@@ -589,7 +589,26 @@ function Letterhead() {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (!/^image\/(png|jpe?g)$/.test(file.type)) { Swal.fire({ icon: 'warning', title: 'PNG or JPG only', text: 'Save the letterhead as a PNG or JPG picture and choose it again.' }); return; }
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (!isPdf && !/^image\/(png|jpe?g)$/.test(file.type)) { Swal.fire({ icon: 'warning', title: 'PDF, PNG or JPG only', text: 'Choose the letterhead as a PDF, or as a PNG or JPG picture.' }); return; }
+    if (isPdf) {
+      // a PDF letterhead: page 1 is turned into a picture and the empty space at the top and bottom is measured, so it is uploaded only once
+      if (file.size > 6 * 1024 * 1024) { Swal.fire({ icon: 'warning', title: 'The PDF is too big', text: 'Keep it under 6 MB.' }); return; }
+      const rp = new FileReader();
+      rp.onload = async () => {
+        setBusy(true);
+        try {
+          const res = await fetch(`${API}/letters/letterhead/from-pdf`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ pdf: rp.result }) });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(d.detail || 'Could not read this PDF');
+          setF(x => ({ ...x, image: d.image, ...(d.top_mm != null ? { top_mm: d.top_mm, bottom_mm: d.bottom_mm } : {}) }));
+          Swal.fire({ icon: 'success', title: 'PDF added', text: d.top_mm != null ? `The empty space was set for you: ${d.top_mm} mm at the top and ${d.bottom_mm} mm at the bottom. Check the preview and press Save.` : 'Check the preview, set the empty space if needed, and press Save.', confirmButtonColor: '#6f4e37' });
+        } catch (err) { Swal.fire({ icon: 'error', title: 'Could not use this PDF', text: err.message }); }
+        setBusy(false);
+      };
+      rp.readAsDataURL(file);
+      return;
+    }
     if (file.size > 3 * 1024 * 1024) { Swal.fire({ icon: 'warning', title: 'The picture is too big', text: 'Keep it under 3 MB. A4 size (2480 x 3508 pixels) is enough.' }); return; }
     const rd = new FileReader();
     rd.onload = () => setF(x => ({ ...x, image: rd.result }));
@@ -647,10 +666,10 @@ function Letterhead() {
           <div className="lh-block">
             <label className="lh-label">Letterhead picture</label>
             <div className="lh-row">
-              <input ref={fileRef} type="file" accept="image/png,image/jpeg" onChange={pickFile} style={{ display: 'none' }} />
-              <button type="button" className="btn-o" onClick={() => fileRef.current && fileRef.current.click()}>{f.image ? 'Choose another picture' : 'Choose the picture'}</button>
+              <input ref={fileRef} type="file" accept="application/pdf,image/png,image/jpeg" onChange={pickFile} style={{ display: 'none' }} />
+              <button type="button" className="btn-o" onClick={() => fileRef.current && fileRef.current.click()}>{f.image ? 'Upload another letterhead' : 'Upload the letterhead'}</button>
               {f.image && <button type="button" className="btn-o lh-rm" onClick={() => setF({ ...f, image: '' })}>Remove</button>}
-              <span className="lh-hint">PNG or JPG, under 3 MB. It can be a whole A4 page (2480 x 3508 pixels) or a strip across the top or the bottom. The picture is never stretched.</span>
+              <span className="lh-hint">PDF, PNG or JPG. Upload it once and it is used on every letter. A PDF is turned into a picture (its first page) and the empty space is set for you. A picture can be a whole A4 page or a strip across the top or the bottom, under 3 MB. It is never stretched.</span>
             </div>
             {f.image && (
               <div style={{ marginTop: 12 }}>

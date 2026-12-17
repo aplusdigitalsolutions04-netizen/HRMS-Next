@@ -66,6 +66,11 @@ async function PUT_handler(req: NextRequest) {
         if (r.yearly !== undefined) writes.push(['cl_yearly_days', num(r.yearly, 0, 366, 'Days a year')]);
         if (r.afterMonths !== undefined) writes.push(['cl_after_months', num(r.afterMonths, 0, 60, 'Months from joining')]);
         if (r.maxPerLeave !== undefined) writes.push(['cl_max_per_leave', num(r.maxPerLeave, 0, 366, 'Most days one leave can use')]);
+        if (r.countFrom !== undefined) {
+          const v = String(r.countFrom || '').trim();
+          if (v && (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(new Date(v + 'T00:00:00').getTime()))) throw new Error('Pick a valid date to count leave from');
+          writes.push(['leave_count_from', v]);
+        }
         if (r.carry !== undefined) writes.push(['cl_carry_forward', r.carry ? '1' : '0']);
         if (r.halfRule !== undefined) writes.push(['cl_half_day_rule', r.halfRule === 'unpaid' ? 'unpaid' : 'cl']);
         if (r.sandwichUsesCl !== undefined) writes.push(['cl_sandwich_uses_cl', r.sandwichUsesCl ? '1' : '0']);

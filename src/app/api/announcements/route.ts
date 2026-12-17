@@ -3,6 +3,7 @@ import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, checkPermission } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
+import { randomUUID } from 'crypto';
 import { RowDataPacket } from 'mysql2';
 import { cleanAnnouncement, notifyEmployees, mailAnnouncement, announcementRecipients } from '@/lib/announcements';
 
@@ -11,7 +12,7 @@ import { cleanAnnouncement, notifyEmployees, mailAnnouncement, announcementRecip
 // GET ?all=1     every notice, for the people who manage them
 // POST { title, body, is_pinned, starts_on, expires_on }
 const canManage = (u: any) => u.type === 'admin' && checkPermission(u, 'manage_announcements');
-const COLS = `id, title, body, is_pinned, DATE_FORMAT(starts_on, '%Y-%m-%d') AS starts_on, DATE_FORMAT(expires_on, '%Y-%m-%d') AS expires_on, created_by, created_at, audience`;
+const COLS = `guid AS id, title, body, is_pinned, DATE_FORMAT(starts_on, '%Y-%m-%d') AS starts_on, DATE_FORMAT(expires_on, '%Y-%m-%d') AS expires_on, created_by, created_at, audience`;
 
 async function GET_handler(req: NextRequest) {
   try {
@@ -40,14 +41,15 @@ async function POST_handler(req: NextRequest) {
     const body: any = await req.json().catch(() => ({}));
     const c: any = cleanAnnouncement(body);
     if (c.error) return jsonError(c.error, 422);
-    const r: any = await execute('INSERT INTO announcements (title, body, is_pinned, starts_on, expires_on, created_by, audience) VALUES (?,?,?,?,?,?,?)',
-      [c.title, c.body, c.pinned, c.starts, c.expires, user.name || user.email || null, c.audience]);
+    const guid = randomUUID();
+    const r: any = await execute('INSERT INTO announcements (guid, title, body, is_pinned, starts_on, expires_on, created_by, audience) VALUES (?,?,?,?,?,?,?,?)',
+      [guid, c.title, c.body, c.pinned, c.starts, c.expires, user.name || user.email || null, c.audience]);
     // the employees are told: a notification for each, and (when HR chose it) one mail to all of them together
     const b: any = body;
     const notified = await notifyEmployees(r.insertId, c.title, c.audienceIds).catch(() => 0);
     let mail: any = null;
     if (b.send_mail) mail = await mailAnnouncement(c.title, c.body, { id: user.id, type: user.type }, c.audienceIds).catch((e: any) => ({ sent: 0, error: e?.message || 'The mail could not be sent' }));
-    return jsonSuccess({ id: r.insertId, notified, mail, message: 'Announcement posted.' }, 201);
+    return jsonSuccess({ id: guid, notified, mail, message: 'Announcement posted.' }, 201);
   } catch (e: any) { return jsonError(e, 500); }
 }
 

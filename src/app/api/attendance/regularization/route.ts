@@ -5,6 +5,8 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission, uuidv4, parsePagi
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { initApproval, getStep, ensureManagerHrWorkflow } from '@/lib/approvalEngine';
+import { correctionWindow } from '@/lib/attendance-rules';
+import { getCorrectionTypes, infoOf, mailKindOf } from '@/lib/correction-types';
 import { mailRequestApplied, requestsMailReady, managerOf, appUrl } from '@/lib/request-mail';
 
 const HHMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
@@ -24,6 +26,19 @@ async function stepTypes() {
   const steps = await query<RowDataPacket[]>('SELECT workflow_id, step_order, approver_type FROM approval_workflow_steps');
   const m = new Map(steps.map(s => [`${clean(s.workflow_id)}:${Number(s.step_order)}`, s.approver_type]));
   return (r: any) => (r.workflow_id ? m.get(`${clean(r.workflow_id)}:${Number(r.current_step)}`) || null : null);
+}
+// What the attendance holds now for the days of these requests (so a request can show "recorded now -> asked")
+async function currentOf(regs: any[]) {
+  const dates = [...new Set(regs.map(r => dayOf(r.attendance_date)))], codes = [...new Set(regs.map(r => clean(r.emp_code)))];
+  const cur = dates.length && codes.length
+    ? await query<RowDataPacket[]>(`SELECT emp_code, attendance_date, in_time, out_time, status FROM attendance WHERE emp_code IN (${inList(codes.length)}) AND attendance_date IN (${inList(dates.length)})`, [...codes, ...dates])
+    : [];
+  const m = new Map(cur.map(a => [`${clean(a.emp_code)}|${dayOf(a.attendance_date)}`, a]));
+  return (r: any) => { const a = m.get(`${clean(r.emp_code)}|${dayOf(r.attendance_date)}`); return { cur_in: a?.in_time ?? null, cur_out: a?.out_time ?? null, cur_status: a?.status ?? null }; };
+}
+async function typeInfoOf() {
+  const types = await getCorrectionTypes(false);
+  return (r: any) => infoOf(types, clean(r.request_type));
 }
 async function employeesByCode(codes: string[]) {
   const list = [...new Set(codes.map(clean).filter(Boolean))];
@@ -47,9 +62,11 @@ async function GET_handler(req: NextRequest) {
         const name = new Map(reports.map(r => [clean(r.emp_code), r.full_name]));
         const stepOf = await stepTypes();
         const regs = await query<RowDataPacket[]>(`SELECT * FROM attendance_regularizations WHERE emp_code IN (${inList(codes.length)}) AND status = 'Pending' ORDER BY applied_on DESC`, codes);
-        const rows = regs.filter(r => stepOf(r) === 'MANAGER').map(r => ({
+        const mine = regs.filter(r => stepOf(r) === 'MANAGER');
+        const curOf = await currentOf(mine); const tOf = await typeInfoOf();
+        const rows = mine.map(r => ({
           id: r.id, emp_code: r.emp_code, employee_name: name.get(clean(r.emp_code)) || '', attendance_date: dayOf(r.attendance_date), in_time: r.in_time, out_time: r.out_time,
-          request_type: r.request_type, reason: r.reason, status: r.status, applied_on: r.applied_on,
+          request_type: r.request_type, reason: r.reason, status: r.status, applied_on: r.applied_on, ...curOf(r), ...tOf(r),
         }));
         return jsonSuccess({ requests: rows });
       }
@@ -58,8 +75,9 @@ async function GET_handler(req: NextRequest) {
       const ids = regs.map(r => clean(r.id));
       const acted = ids.length ? await query<RowDataPacket[]>(`SELECT DISTINCT request_id FROM approval_actions WHERE request_type = 'regularization' AND request_id IN (${inList(ids.length)})`, ids) : [];
       const hasAction = new Set(acted.map(a => clean(a.request_id)));
+      const curOf = await currentOf(regs); const tOf = await typeInfoOf();
       const rows = regs.map(r => ({
-        id: r.id, attendance_date: dayOf(r.attendance_date), in_time: r.in_time, out_time: r.out_time, request_type: r.request_type, reason: r.reason, status: r.status, applied_on: r.applied_on,
+        id: r.id, attendance_date: dayOf(r.attendance_date), in_time: r.in_time, out_time: r.out_time, request_type: r.request_type, reason: r.reason, status: r.status, applied_on: r.applied_on, ...curOf({ ...r, emp_code: user.emp_code }), ...tOf(r),
         reviewed_by: r.reviewed_by, reviewed_on: r.reviewed_on, review_note: r.review_note, awaiting: stepOf(r),
         can_edit: !hasAction.has(clean(r.id)) && clean(r.status) === 'Pending' ? 1 : 0,
       }));
@@ -104,12 +122,13 @@ async function GET_handler(req: NextRequest) {
       ? await query<RowDataPacket[]>(`SELECT emp_code, attendance_date, in_time, out_time, status FROM attendance WHERE emp_code IN (${inList(codes.length)}) AND attendance_date IN (${inList(dates.length)})`, [...codes, ...dates])
       : [];
     const curMap = new Map(cur.map(a => [`${clean(a.emp_code)}|${dayOf(a.attendance_date)}`, a]));
+    const tOf = await typeInfoOf();
     const rows = pageRows.map(r => {
       const e = emps.get(clean(r.emp_code)); const a = curMap.get(`${clean(r.emp_code)}|${dayOf(r.attendance_date)}`);
       return {
         id: r.id, emp_code: r.emp_code, employee_name: e?.full_name || null, attendance_date: dayOf(r.attendance_date), in_time: r.in_time, out_time: r.out_time, request_type: r.request_type,
         reason: r.reason, status: r.status, applied_on: r.applied_on, reviewed_by: r.reviewed_by, reviewed_on: r.reviewed_on, review_note: r.review_note,
-        awaiting: stepOf(r), manager_name: e ? mgrName.get(clean(e.manager_id)) || null : null, cur_in: a?.in_time ?? null, cur_out: a?.out_time ?? null, cur_status: a?.status ?? null,
+        awaiting: stepOf(r), manager_name: e ? mgrName.get(clean(e.manager_id)) || null : null, cur_in: a?.in_time ?? null, cur_out: a?.out_time ?? null, cur_status: a?.status ?? null, ...tOf(r),
       };
     });
     return jsonSuccess({ requests: rows, total, page, per_page: perPage, counts: by, months, people });
@@ -123,24 +142,28 @@ async function POST_handler(req: NextRequest) {
     if (user.type !== 'employee') return jsonError('Only an employee can raise this request', 403);
 
     const body = await req.json();
-    const late = body.request_type === 'Late coming' || body.request_type === 'late_coming';
+    const ctypes = await getCorrectionTypes(true);
+    const asked = body.request_type === 'late_coming' ? 'Late coming' : body.request_type === 'missed_punch' ? 'Missed punch' : String(body.request_type || 'Missed punch');
+    const ctype = ctypes.find(t => t.name === asked);
+    if (!ctype) return jsonError('Pick the kind of correction', 422);
+    const late = ctype.mode === 'single';
     const date = String(body.attendance_date || '');
     const inTime = String(body.in_time || '').trim();
     const outTime = String(body.out_time || '').trim();
     const reason = String(body.reason || '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return jsonError('Pick the date', 422);
     if (late) {
-      if (!HHMM.test(inTime)) return jsonError('Enter the time you arrived (HH:MM)', 422);
+      if (!HHMM.test(inTime)) return jsonError(`Enter the time (${ctype.time_label || 'time'}) as HH:MM`, 422);
     } else if (!HHMM.test(inTime) || !HHMM.test(outTime)) return jsonError('Enter both the in time and the out time (HH:MM)', 422);
     if (reason.length < 5) return jsonError('Please give a reason (at least a few words)', 422);
 
     const d = new Date(date + 'T00:00:00');
     const today = new Date(); today.setHours(0, 0, 0, 0);
     if (isNaN(d.getTime()) || d > today) return jsonError('You cannot raise a request for a future date', 422);
-    const oldest = new Date(today); oldest.setDate(oldest.getDate() - 45);
-    if (d < oldest) return jsonError('Requests are only accepted for the last 45 days. Please contact HR.', 422);
+    const win = await correctionWindow(date, user.emp_code);
+    if (!win.open) return jsonError(win.message, 403);
 
-    const type = late ? 'Late coming' : 'Missed punch';
+    const type = ctype.name;
     const dup = await query<RowDataPacket[]>("SELECT id FROM attendance_regularizations WHERE emp_code = ? AND attendance_date = ? AND request_type = ? AND status = 'Pending'", [user.emp_code, date, type]);
     if (dup.length > 0) return jsonError('You already have a pending request of this kind for this date', 409);
 
@@ -157,10 +180,10 @@ async function POST_handler(req: NextRequest) {
     const firstStep = workflowId ? await getStep(workflowId, startStep) : null;
 
     const who = (await query<RowDataPacket[]>('SELECT full_name FROM employees WHERE id = ?', [user.id]))[0]?.full_name || user.emp_code;
-    const kind = late ? 'late_coming' : 'missed_punch';
-    const vars = { employee_name: who, emp_code: user.emp_code, request_type: type, date, in_time: inTime, out_time: late ? '' : outTime, reason };
-    const title = late ? 'Late coming request' : 'Attendance correction request';
-    const text = late ? `${who} reported late coming on ${date} (arrived ${inTime}): ${reason}` : `${who} asked to correct attendance for ${date} (${inTime} - ${outTime}).`;
+    const kind = mailKindOf(ctype.mode);
+    const vars = { employee_name: who, emp_code: user.emp_code, request_type: type, time_label: late ? ctype.time_label : '', date, in_time: inTime, out_time: late ? '' : outTime, reason };
+    const title = late ? `${type} request` : `${type === 'Missed punch' ? 'Attendance correction' : type} request`;
+    const text = late ? `${who} sent a ${type.toLowerCase()} request for ${date} (${(ctype.time_label || 'time').toLowerCase()} ${inTime}): ${reason}` : `${who} asked to correct attendance for ${date} (${inTime} - ${outTime}).`;
 
     let sentTo = 'HR';
     if (firstStep && firstStep.approver_type === 'MANAGER') {

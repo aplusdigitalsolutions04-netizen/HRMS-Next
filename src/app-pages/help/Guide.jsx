@@ -11,7 +11,12 @@ const LIST = { margin: '4px 0 10px 20px', fontSize: '.86rem', lineHeight: 1.8 };
 // the picture(s) shown at the top of a section: [file in public/guide, caption]. The names and amounts in them are blurred.
 const SHOTS = {
   'start': [['dashboard', 'The Dashboard: what needs attention today']],
-  'roles': [['users', 'Settings > Users & Access']],
+  'roles': [['users', 'Settings > Users & Access'], ['roles-perms', 'Roles & Permissions: the Leave and Attendance permissions']],
+  'att-rules': [['att-hours', 'Settings > Attendance Settings: Full day hours, Half day hours and the correction cut-off'], ['corr-hr', 'Attendance > Corrections: what each request changes'], ['corr-reopen', 'Attendance > Corrections > Re-open a month'], ['correction-types', 'Masters > Correction Types']],
+  'leave-alloc': [['leave-alloc', 'Masters > Leave Allocation']],
+  'leave-year': [['leave-opening', 'Masters > Leave Year & Opening Balance']],
+  'pay-layout': [['payslip-layout', 'Masters > Payslip Layout']],
+  'portal-att': [['my-records', 'My Attendance > Monthly Records'], ['my-corrections-types', 'My Attendance > Corrections: the kinds HR has set up'], ['my-corrections', 'My Attendance > Corrections: your requests']],
   'emp-join': [['invite', 'Employees > Invite an employee'], ['pending', 'Employees > Pending approval']],
   'emp-manage': [['employees', 'Employee Management']],
   'emp-org': [['org', 'Org Chart']],
@@ -57,6 +62,15 @@ const START = [
         ['Employee', 'Their own portal only. They can never see another person\'s salary, bank details or documents.'],
       ]} />
       <P>Permissions are given in <b>Settings &rarr; Users &amp; Access</b>: <i>User Management</i> (who has a login) and <i>Roles &amp; Permissions</i> (what each role may do). Every important change is recorded in the Audit Log with who did it and when.</P>
+      <P>To give a power to one person, make a role with only that permission (or tick it on the person&apos;s own permissions) and give it to them. These powers can be given one by one:</P>
+      <Table head={['Permission', 'What it allows']} widths={['34%', '66%']} rows={[
+        ['Approve Attendance Corrections', 'Approve or reject correction requests as HR.'],
+        ['Manage Correction Types', 'Add, rename, switch off or delete the kinds of correction an employee can ask for.'],
+        ['Re-open a Closed Month for Corrections', 'Re-open a month after its cut-off, for everybody or one employee, and close it again.'],
+        ['Set Full / Half Day Hours', 'Change the Full day hours and Half day hours in Attendance Settings.'],
+        ['Set Correction Cut-off Time', 'Change the time on the last day of the month after which correction requests stop.'],
+        ['Manage Leave Year & Opening Balances', 'Change the leave year start month and the opening Casual / Earned Leave of employees.'],
+      ]} />
     </>) },
   { id: 'rules', title: 'Rules that hold everywhere', body: (
     <ul style={{ margin: '6px 0 6px 20px', fontSize: '.86rem', lineHeight: 1.8 }}>
@@ -114,10 +128,45 @@ const TIME = [
       <Table head={['Page', 'Use it to']} widths={['28%', '72%']} rows={[
         [<L to="/attendance/daily">Daily Records</L>, 'See every employee for every day of the month; open a day and change the status or times (that day is then protected from the sync).'],
         [<L to="/attendance/result">Attendance Summary</L>, 'Month totals for each employee, and verify them.'],
-        [<L to="/attendance/corrections">Corrections</L>, 'Missed-punch and late-coming requests from employees (manager first, then HR). Approving a missed punch fixes that day at once.'],
+        [<L to="/attendance/corrections">Corrections</L>, 'Missed-punch and late-coming requests from employees (manager first, then HR). Each row shows what changes (the time recorded now and the time asked for) and what the day becomes. Approving a missed punch fixes that day at once. See "Attendance rules" below.'],
         [<L to="/attendance/upload">Upload Attendance</L> , 'Load an attendance file when TeamOffice is not used. Templates hold the file layouts.'],
       ]} />
-      <P>Rules: the weekly-off days, the half-day hours and the TeamOffice auto-sync are in <b>Settings &rarr; Attendance Settings</b>; holidays in <b>Holiday Calendar</b>; what each status (P, A, HD, WO, HOL, WFH, EW, CL, UPL) counts as in <b>Status Master</b>. A punch on a weekly off or holiday becomes <b>Extra Work</b>; nobody in on a holiday is <b>Holiday</b>.</P>
+      <P>Rules: the weekly-off days, the Full / Half day hours, the correction cut-off and the TeamOffice auto-sync are in <b>Settings &rarr; Attendance Settings</b>; holidays in <b>Holiday Calendar</b>; what each status (P, A, HD, WO, HOL, WFH, EW, CL, UPL) counts as in <b>Status Master</b>. A punch on a weekly off or holiday becomes <b>Extra Work</b>; nobody in on a holiday is <b>Holiday</b>.</P>
+    </>) },
+  { id: 'att-rules', title: 'Attendance rules: Full / Half day hours, correction cut-off and re-opening a month', body: (
+    <>
+      <P>Three settings decide how a worked day counts and until when a correction can be asked. HR sets them in <b>Settings &rarr; Attendance Settings</b>; who may change them is given in <b>Role Management</b> (see &quot;Who can do what&quot;).</P>
+      <Table head={['Setting', 'What it does', 'Starts as', 'Permission to change it']} widths={['22%', '44%', '10%', '24%']} rows={[
+        ['Full day hours', 'A day with this many hours (check-out minus check-in) or more is a full working day: Present.', '8.5', 'Set Full / Half Day Hours'],
+        ['Half day hours', 'From this many hours up to the full day it is a Half Day. Less than this is Absent: no attendance is given for the day.', '4.5', 'Set Full / Half Day Hours'],
+        ['Correction requests close at', 'On the last day of every month, an employee can still ask for a correction of that month until this time. After it no request for that month is accepted.', '8:00 PM', 'Set Correction Cut-off Time'],
+      ]} />
+      <H>How the hours rule is used</H>
+      <ul style={LIST}>
+        <li>It works on days that have both punches. It is applied when the punches come in (TeamOffice sync, upload) and when a missed-punch correction is approved, so the Attendance Summary and the Salary Sheet follow it.</li>
+        <li>A day with only the check-in is Present until the check-out arrives. A day HR changed by hand is never changed by the rule.</li>
+        <li>Days saved before the rule was set are not changed by it. The employee&apos;s <b>Monthly Records</b> page shows the rule on top and, under each day&apos;s hours, whether they make a Full day, a Half day or Absent.</li>
+      </ul>
+      <H>The correction cut-off</H>
+      <ul style={LIST}>
+        <li>Example: for April the requests close on <b>30 April at 8:00 PM</b> (or the time HR set). The employee sees the closing time on Monthly Records and in the Corrections form; the &quot;Request correction&quot; button turns into &quot;Closed&quot; after it, and the server refuses a late request.</li>
+        <li>HR can still correct the day in <b>Daily Records</b> at any time. The older &quot;last 45 days&quot; limit has been replaced by this cut-off.</li>
+      </ul>
+      <H>Re-opening a month</H>
+      <Steps items={[
+        <>Open <L to="/attendance/corrections">Attendance &rarr; Corrections</L> and press <b>Re-open a month</b> (you need the permission <b>Re-open a Closed Month for Corrections</b>).</>,
+        'Choose the month, whether it is for all employees or for one employee, and until when it stays open. Add a note if you like, then press Re-open.',
+        'The month appears under "Re-opened for corrections". Employees can send requests for it until the end time. Press Close now to shut it earlier.',
+      ]} />
+      <H>Kinds of correction (Masters &rarr; Correction Types)</H>
+      <P>An employee can ask for the kinds listed in <L to="/masters/correction-types">Masters &rarr; Correction Types</L>. <b>Missed punch</b> (in time and out time) and <b>Late coming</b> (one time) are there from the start; HR can add more. Each type is one of two shapes:</P>
+      <ul style={LIST}>
+        <li><b>In time and out time</b>: like Missed punch. When HR gives the final approval, that day&apos;s attendance is corrected to those times (and the Full / Half day hours rule is applied).</li>
+        <li><b>One time</b>: like Late coming. You name the time (Arrived at, Left at ...). When approved it is recorded as approved; the attendance is not changed.</li>
+      </ul>
+      <P>To add one, type the name, choose the shape and press Add type. It appears in the employee&apos;s Corrections form at once, and goes to the manager first and then to HR like every other request. A type can be switched off (employees no longer see it, old requests stay), renamed (old requests follow the new name) or, if nobody used it, deleted. The two built-in types cannot be renamed or deleted. You need the permission <b>Manage Correction Types</b>.</P>
+      <H>The Corrections list</H>
+      <P>The column <b>What to correct</b> shows a badge for the kind of request (Missed punch or Late coming), then each time as <i>recorded now &rarr; asked</i> with the changing time in bold, the hours it makes and what that is (Full day, Half day, Absent), and the status the day has now. Employees and managers see the same column.</P>
     </>) },
   { id: 'leave', title: 'Leave and Work From Home', body: (
     <>
@@ -127,6 +176,31 @@ const TIME = [
         <>After the last approval the days go into attendance: <b>CL</b> first (the days a month are set in Attendance Settings), the rest <b>UPL</b> (unpaid); a long leave also takes the weekly offs and holidays inside it (<b>sandwich leave</b>, can be switched off); an approved WFH makes the days <b>WFH</b> (paid).</>,
       ]} />
       <P>HR works from <L to="/leave/manage">Leave Management</L> and <L to="/wfh/manage">WFH Management</L>. The list of leave types is in <b>Masters &rarr; Leave Types</b>; the wording of the mails in <b>Settings &rarr; Request Mails</b>. Only a leave that is still pending can be cancelled by the employee.</P>
+    </>) },
+];
+
+const LEAVE_MASTERS = [
+  { id: 'leave-alloc', title: 'Leave Allocation: which leave a leave day gets', body: (
+    <>
+      <P>Open <L to="/masters/leave-allocation">Masters &rarr; Leave Allocation</L>. It decides what an approved leave day is saved as in attendance.</P>
+      <ul style={LIST}>
+        <li><b>Which leave comes first:</b> the paid leave (Casual Leave unless changed) and the unpaid leave for what goes beyond it. The statuses come from the Status Master.</li>
+        <li><b>Which day takes it:</b> the earliest leave day of the year (date order, whenever it was approved) or the first approved. A button puts the leave already saved in that order.</li>
+        <li><b>Casual Leave rules:</b> days earned each month, most days in a year, whether unused days carry to later months, after how many months from joining it can be used, most days in one leave, how a half day is treated, and whether the weekly offs and holidays of a sandwich leave may use it.</li>
+        <li><b>Count leave from (date):</b> when the portal is started in the middle of a year, leave is counted from the month of this date. Earlier months earn nothing.</li>
+      </ul>
+      <P>A plain-words summary of what the rules do is shown on the page. The Casual Leave left that the Salary Sheet and the payslip show follows the same rules.</P>
+    </>) },
+  { id: 'leave-year', title: 'Leave Year & Opening Balance: when the portal starts in the middle of a year', body: (
+    <>
+      <P>Employees have usually taken leave before the portal was started. Open <L to="/masters/leave-opening">Masters &rarr; Leave Year &amp; Opening Balance</L> to tell the system about it. HR adds the numbers herself; nothing is fixed in the program.</P>
+      <Steps items={[
+        <><b>Leave year starts in:</b> January for a calendar year, April for an April to March financial year. Casual Leave&apos;s yearly limit and carry-forward run from this month.</>,
+        <><b>Casual Leave taken:</b> days the employee already used in the year before the portal. It is added to the days used, so the Casual Leave left becomes smaller by it.</>,
+        <><b>Earned Leave balance:</b> the Earned Leave the employee already had. It is added to the EL Balance on the Salary Sheet and the payslip.</>,
+        'Press Save. Leave the boxes empty for an employee with nothing to carry in. Choose another year in the year box to enter the numbers of another year.',
+      ]} />
+      <Note>Use it together with <b>Count leave from</b> in Leave Allocation. Changing the start month counts Casual Leave again from the new month. Changing the numbers needs the permission <b>Manage Leave Year &amp; Opening Balances</b>; anyone who can see Leave can only view the page.</Note>
     </>) },
 ];
 
@@ -201,7 +275,7 @@ const SERVICES = [
       <ul style={LIST}>
         <li><L to="/letters/made">Letters Made</L>: open the PDF, email it, edit the reference number, date or text, or delete a letter.</li>
         <li><L to="/letters/words">Letter Words</L>: the words filled in for each employee.</li>
-        <li><L to="/letters/letterhead">Letterhead</L>: the company header, your own letterhead picture, or none for printed paper. The same header is used on the Full and Final statement of <L to="/exits">Exit &amp; Full and Final</L>.</li>
+        <li><L to="/letters/letterhead">Letterhead</L>: the company header, your own letterhead, or none for printed paper. The letterhead can be a PDF, PNG or JPG: upload it once and it is used on every letter (a PDF is turned into a picture and the empty space at the top and bottom is set for you). The same header is used on the Full and Final statement of <L to="/exits">Exit &amp; Full and Final</L>.</li>
       </ul>
     </>) },
   { id: 'helpdesk', title: 'Help Desk', body: (
@@ -278,6 +352,15 @@ const EMPLOYEE = [
       ['My Mail, Notifications, Preferences', 'Your mailbox, what needs you, and your own settings (language, which alerts you want).'],
       ['Profile', 'Your details. Bank and contact details are read-only; ask HR to allow you to change them, and you can change them once.'],
     ]} />) },
+  { id: 'portal-att', title: 'Your attendance: Full day, Half day, Absent and corrections', body: (
+    <>
+      <P>Open <b>Attendance &rarr; Monthly Records</b>. The line on top shows HR&apos;s rule: the hours that make a <b>Full day</b>, the hours that make a <b>Half day</b>, and that less than that is <b>Absent</b>. Under the working hours of every day you see which one that day is.</P>
+      <Steps items={[
+        'If a punch is missing or wrong, press Request correction on that day (or open the Corrections tab). Choose Missed punch (the times you were in) or Late coming (the time you arrived) and write the reason.',
+        'Pick the kind of correction at the top of the form (Missed punch, Late coming, and any kind HR has added). My requests shows what each request changes: the time recorded now and the time you asked for, what the day becomes, and where the request is (manager, HR, approved, rejected). A pending request can be edited.',
+        'Corrections for a month close on its last day at the time shown on the page (8:00 PM unless HR changed it). After that the button shows Closed; ask HR to re-open the month if you still need it.',
+      ]} />
+    </>) },
   { id: 'portal-tips', title: 'Tips for employees', body: (
     <ul style={{ margin: '6px 0 6px 20px', fontSize: '.86rem', lineHeight: 1.8 }}>
       <li>If your password was changed by HR, use the new one from the mail; you can change it later in Change Password.</li>
@@ -299,12 +382,25 @@ const COMMON_TROUBLE = [
     ]} />) },
 ];
 
-const payroll = PAYROLL.map(s => ({ ...s, id: 'pay-' + s.id, title: 'Payroll: ' + s.title.replace(/^\d+\.\s*/, '') }));
+const PAY_LAYOUT = {
+  id: 'pay-layout', title: 'Payroll: Payslip Layout (what the payslip shows)', body: (
+    <>
+      <P>Open <L to="/masters/payslip-layout">Masters &rarr; Payslip Layout</L>. It decides which lines are printed on the payslip, in which order and under which name. The same layout is used for the PDF, the mail and the &quot;View salary slip&quot; button on the Salary Sheet.</P>
+      <Steps items={[
+        'Each part of the slip (Information, Earnings, Deductions, Adjustments) lists its lines. Use the switch to show or hide a line, the arrows to move it, and the name box to rename it.',
+        '"Only when above 0" hides a line on the slips where it is zero (for example Extra Work).',
+        <>To show something new, use <b>Add a line</b> and link any <b>Salary Sheet column</b>. A column is added in <b>Payroll &rarr; Salary Structures &rarr; Configure Split %</b> (earning, deduction or other addition column); it then appears in the list.</>,
+        'Preview shows the slip, Save keeps it, Reset to standard goes back to the starting layout. Slips already made keep the figures they were made with.',
+      ]} />
+      <Note>The <b>Total</b> of Deductions is printed once at the bottom of the column. Medical Insurance is its own line and <b>Other Deductions</b> shows all the rest together. If you also switch on &quot;Others&quot; or &quot;Statutory and other deductions&quot;, switch &quot;Other Deductions&quot; off, otherwise the same money is listed twice.</Note>
+      <P>On the <b>Salary Sheet</b>, Other Deductions, Statutory Deductions and Insurance can be typed inline for the month, and the <b>View salary slip</b> button in Action opens that employee&apos;s slip.</P>
+    </>) };
+const payroll = [...PAYROLL.map(s => ({ ...s, id: 'pay-' + s.id, title: 'Payroll: ' + s.title.replace(/^\d+\.\s*/, '') })), PAY_LAYOUT];
 
 const ADMIN_GROUPS = [
   { name: 'Start here', sections: START },
   { name: 'People', sections: PEOPLE },
-  { name: 'Time & Leave', sections: TIME },
+  { name: 'Time & Leave', sections: [...TIME, ...LEAVE_MASTERS] },
   { name: 'Payroll', sections: payroll },
   { name: 'Employee Services', sections: SERVICES },
   { name: 'Insights & Communication', sections: COMMS },

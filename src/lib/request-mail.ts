@@ -40,6 +40,7 @@ export const MAIL_VARIABLES: [string, string][] = [
   ['duration', 'Number of days (leave)'],
   ['date', 'The date of the request (missed punch / late coming)'],
   ['in_time', 'In time (missed punch) or the time you arrived (late coming)'],
+  ['time_label', 'What the one time of a request is called (Arrived at, Left at ...)'],
   ['out_time', 'Out time (missed punch)'],
   ['reason', "The employee's reason"],
   ['message', "The employee's own message / letter (leave)"],
@@ -78,7 +79,7 @@ export function starterTemplate(kind: string, event: string, kindName: string): 
   };
   const rowsOf = (ROWS[kind] || [['Employee', 'employee_name'], ['Reason', 'reason']]) as [string, string][];
   const cell = 'padding:8px 12px;border:1px solid #e2e8f0;';
-  const rows = rowsOf.map(([label, k]) => `<tr><td style="${cell}color:#64748b;font-size:13px">${label}</td><td style="${cell}color:#0f172a;${k === 'reason' ? '' : 'font-weight:600'}">{${k}}</td></tr>`).join('');
+  const rows = rowsOf.map(([label0, k]) => { const label = kind === 'late_coming' && k === 'in_time' ? '{time_label}' : label0; return `<tr><td style="${cell}color:#64748b;font-size:13px">${label}</td><td style="${cell}color:#0f172a;${k === 'reason' ? '' : 'font-weight:600'}">{${k}}</td></tr>`; }).join('');
   const note = event === 'rejected' ? `<tr><td style="${cell}color:#64748b;font-size:13px">Rejection reason</td><td style="${cell}color:#0f172a">{remarks}</td></tr>`
     : event === 'approved' ? `<tr><td style="${cell}color:#64748b;font-size:13px">Note</td><td style="${cell}color:#0f172a">{remarks}</td></tr>` : '';
   const button = (event === 'submitted' || event === 'to_hr') ? `<p style="margin-top:20px"><a href="{review_link}" style="display:inline-block;padding:10px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:600">Review request</a></p>` : '';
@@ -147,6 +148,7 @@ export const appUrl = () => process.env.NEXT_PUBLIC_APP_URL || `http://localhost
 function fill(text: string, vars: Record<string, string>, escapeValues: boolean) {
   return String(text || '').replace(/\{{1,2}\s*([a-z_]+)\s*\}{1,2}/gi, (m, k) => {
     const key = k.toLowerCase();
+    if (key === 'time_label' && !vars.time_label) return 'Arrived at';   // older callers: the one time of a late-coming request
     if (!(key in vars)) return m;
     return key === 'review_link' || !escapeValues ? String(vars[key] ?? '') : esc(vars[key]);
   });
@@ -189,7 +191,7 @@ function defaultMail(kind: string, event: string, v: Record<string, string>, upd
   };
   // one day: a single "Date" row instead of From and To
   const oneDay = !!v.from_date && (!v.to_date || v.to_date === v.from_date);
-  const rows = (ROWS[kind] || []).filter(([, k]) => v[k] && !(oneDay && k === 'to_date')).map(([l, k]) => [oneDay && k === 'from_date' ? 'Date' : l, k] as [string, string])
+  const rows = (ROWS[kind] || []).filter(([, k]) => v[k] && !(oneDay && k === 'to_date')).map(([l, k]) => [oneDay && k === 'from_date' ? 'Date' : (k === 'in_time' && v.time_label ? String(v.time_label) : l), k] as [string, string])
     .map(([label, k]) => `<tr><td style="padding:8px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px">${label}</td><td style="padding:8px 12px;border:1px solid #e2e8f0;color:#0f172a;${k === 'reason' ? '' : 'font-weight:600'}">${esc(v[k])}</td></tr>`).join('');
   const remarks = v.remarks ? `<tr><td style="padding:8px 12px;border:1px solid #e2e8f0;color:#64748b;font-size:13px">${event === 'rejected' ? 'Rejection reason' : 'Note'}</td><td style="padding:8px 12px;border:1px solid #e2e8f0;color:#0f172a">${esc(v.remarks)}</td></tr>` : '';
   const message = v.message && (event === 'submitted' || event === 'applied')
@@ -350,7 +352,7 @@ async function requestLetter(kind: string, v: Record<string, any>): Promise<stri
   let lines: string[];
   if (kind === 'leave') lines = ['Dear Sir/Madam,', '', `I would like to request ${v.request_type || 'leave'} ${range}${days > 0 ? ` (total ${v.duration || days} day${Number(v.duration || days) > 1 ? 's' : ''})` : ''}.`, `Reason: ${v.reason || ''}`, '', 'I will hand over my pending work and stay reachable for anything urgent.', 'Kindly approve my leave request.'];
   else if (kind === 'wfh') lines = ['Dear Sir/Madam,', '', `I would like to request Work From Home ${range} (total ${days} day${days > 1 ? 's' : ''}).`, `Reason: ${v.reason || ''}`, '', 'I will stay available on phone, email and chat during working hours and complete my work as usual.', 'Kindly approve my request.'];
-  else if (kind === 'late_coming') lines = ['Dear Sir/Madam,', '', `I came late on ${v.date}${v.in_time ? ` (arrived at ${v.in_time})` : ''}.`, `Reason: ${v.reason || ''}`, '', 'Kindly consider my request.'];
+  else if (kind === 'late_coming') lines = ['Dear Sir/Madam,', '', v.request_type && v.request_type !== 'Late coming' ? `This is about ${v.request_type} on ${v.date}${v.in_time ? ` (${String(v.time_label || 'time').toLowerCase()} ${v.in_time})` : ''}.` : `I came late on ${v.date}${v.in_time ? ` (arrived at ${v.in_time})` : ''}.`, `Reason: ${v.reason || ''}`, '', 'Kindly consider my request.'];
   else lines = ['Dear Sir/Madam,', '', `Please correct my attendance for ${v.date}${v.in_time || v.out_time ? ` (in ${v.in_time || '-'}, out ${v.out_time || '-'})` : ''}.`, `Reason: ${v.reason || ''}`, '', 'Kindly approve my request.'];
   return [...lines, ...tail].join('\n');
 }

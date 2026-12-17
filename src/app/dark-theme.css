@@ -1025,3 +1025,19 @@ html[data-theme="dark"] .emp-header { background: rgba(27,20,15,.78); border-bot
 html[data-theme="dark"] .emp-header-btn { background: var(--d-surface-2); border-color: var(--d-line); color: var(--d-ink-2); }
 html[data-theme="dark"] .emp-stat-card { background: var(--glass); border-color: rgba(255,255,255,.06); outline-color: var(--glass-line); }
 html[data-theme="dark"] .emp-card, html[data-theme="dark"] .ea-card { background: var(--glass); border-color: rgba(255,255,255,.06); outline-color: var(--glass-line); }
+
+/* ---- light tags, chips and buttons that stayed pale on the dark pages (found by scanning every page) ---- */
+html[data-theme="dark"] [style*="background: rgb(252, 231, 243)"], html[data-theme="dark"] [style*="background-color: rgb(252, 231, 243)"] { background: rgba(236,72,153,.2) !important; }
+html[data-theme="dark"] [style*="background: rgb(240, 244, 255)"], html[data-theme="dark"] [style*="background-color: rgb(240, 244, 255)"] { background: rgba(99,102,241,.18) !important; }
+html[data-theme="dark"] [style*="background: rgb(209, 250, 229)"], html[data-theme="dark"] [style*="background-color: rgb(209, 250, 229)"] { background: rgba(16,185,129,.2) !important; }
+html[data-theme="dark"] [style*="background: rgb(224, 242, 254)"], html[data-theme="dark"] [style*="background-color: rgb(224, 242, 254)"] { background: rgba(14,165,233,.2) !important; }
+html[data-theme="dark"] [style*="background: rgb(254, 249, 195)"], html[data-theme="dark"] [style*="background-color: rgb(254, 249, 195)"] { background: rgba(234,179,8,.2) !important; }
+html[data-theme="dark"] [style*="background: rgb(255, 228, 230)"], html[data-theme="dark"] [style*="background-color: rgb(255, 228, 230)"] { background: rgba(244,63,94,.2) !important; }
+html[data-theme="dark"] [style*="color: var(--brand-dark)"] { color: #e6c9ab !important; }
+html[data-theme="dark"] .db-tag.db-tag-violet { background: rgba(124,58,237,.2); color: #c4b5fd; }
+html[data-theme="dark"] .hw-tag.birthday { background: rgba(236,72,153,.2); color: #f9a8d4; }
+html[data-theme="dark"] .hw-tag.anniversary { background: rgba(124,58,237,.2); color: #c4b5fd; }
+html[data-theme="dark"] .le-addpage, html[data-theme="dark"] .le-newword { background: transparent; border-color: var(--d-line); color: #e6c9ab; }
+html[data-theme="dark"] .le-addpage:hover, html[data-theme="dark"] .le-newword:hover { background: var(--d-surface-2); border-color: var(--brand); }
+html[data-theme="dark"] .lw-sw, html[data-theme="dark"] .lw-sw span { color: var(--d-ink-2); }
+html[data-theme="dark"] .le-b b[style*="background"], html[data-theme="dark"] .gm-b b[style*="background"] { color: #1f2937 !important; }

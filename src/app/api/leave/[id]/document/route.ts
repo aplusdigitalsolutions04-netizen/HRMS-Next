@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { leaveIdOf } from '@/lib/public-id';
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, jsonError, checkPermission } from '@/lib/utils';
@@ -12,7 +13,8 @@ async function GET_handler(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const user = await getAuthUser(req);
     if (!user) return jsonError('Not authenticated', 401);
-    const { id } = await params;
+    const id = await leaveIdOf((await params).id);
+    if (!id) return jsonError('Leave request not found', 404);
     const rows = await query<RowDataPacket[]>('SELECT lr.supporting_doc, lr.employee_id, e.manager_id FROM leave_requests lr JOIN employees e ON e.id = lr.employee_id WHERE lr.id = ?', [id]);
     if (rows.length === 0 || !rows[0].supporting_doc) return jsonError('No document attached to this request', 404);
     const lr = rows[0];

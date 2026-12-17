@@ -74,7 +74,7 @@ let payslipColumnsReady = false;
 export async function ensurePayslipColumns() {
   if (payslipColumnsReady) return;
   const cols = await query<RowDataPacket[]>(
-    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payslips' AND COLUMN_NAME IN ('extra_work_days','extra_work_pay','variable_pay','extra_components','el_balance','cl_left','leave_info_set')"
+    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payslips' AND COLUMN_NAME IN ('extra_work_days','extra_work_pay','variable_pay','extra_components','el_balance','cl_left','leave_info_set','sheet_json')"
   );
   const have = new Set(cols.map(c => c.COLUMN_NAME));
   if (!have.has('extra_work_days')) await execute('ALTER TABLE payslips ADD COLUMN extra_work_days FLOAT NOT NULL DEFAULT 0');
@@ -85,6 +85,7 @@ export async function ensurePayslipColumns() {
   if (!have.has('el_balance')) await execute('ALTER TABLE payslips ADD COLUMN el_balance FLOAT NULL');
   if (!have.has('cl_left')) await execute('ALTER TABLE payslips ADD COLUMN cl_left FLOAT NULL');
   if (!have.has('leave_info_set')) await execute('ALTER TABLE payslips ADD COLUMN leave_info_set TINYINT NOT NULL DEFAULT 0');
+  if (!have.has('sheet_json')) await execute('ALTER TABLE payslips ADD COLUMN sheet_json MEDIUMTEXT NULL');   // the Salary Sheet row of the month, as it was when the payslip was made
   payslipColumnsReady = true;
 }
 

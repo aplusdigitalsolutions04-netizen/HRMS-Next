@@ -31,7 +31,7 @@ async function ensureLetterMailTemplate() {
 }
 
 async function load(id: string) {
-  const l = (await query<RowDataPacket[]>("SELECT *, IF(no_date = 1, '', DATE_FORMAT(issued_on, '%Y-%m-%d')) AS day FROM letters_issued WHERE id = ?", [id]))[0];
+  const l = (await query<RowDataPacket[]>("SELECT *, IF(no_date = 1, '', DATE_FORMAT(issued_on, '%Y-%m-%d')) AS day FROM letters_issued WHERE guid = ?", [String(id)]))[0];
   if (!l) return null;
   const e = (await query<RowDataPacket[]>('SELECT id, full_name, emp_code, email_id, official_email FROM employees WHERE id = ?', [l.employee_id]))[0];
   const co = (await query<RowDataPacket[]>('SELECT company_name, company_logo FROM company_settings LIMIT 1'))[0] || {};
@@ -101,6 +101,6 @@ export async function sendLetterEmail(id: string, to: string, by: { id: any; typ
   await execute('INSERT INTO email_logs (id, candidate_id, to_email, subject, body, cc, bcc, attachments, status, sent_by, sent_at) VALUES (?,?,?,?,?,?,?,?,?,?,NOW())',
     [logId, null, rc.address, subject, html, cc || null, bcc || null, filename, status, by.email || String(by.id)]).catch(() => { });
   if (!success) return { ok: false, message: `The email could not be sent: ${error || 'unknown error'}`, status: 502 };
-  await execute('UPDATE letters_issued SET emailed_at = NOW(), emailed_to = ?, emailed_by = ? WHERE id = ?', [rc.address, by.email || String(by.id), id]);
+  await execute('UPDATE letters_issued SET emailed_at = NOW(), emailed_to = ?, emailed_by = ? WHERE id = ?', [rc.address, by.email || String(by.id), d.l.id]);
   return { ok: true, message: `Letter emailed to ${rc.address}.` };
 }

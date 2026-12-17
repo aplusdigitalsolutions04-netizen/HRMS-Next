@@ -4,6 +4,8 @@ import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, checkPermission, uuidv4, calcHours, createNotification } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
+import { correctionWindow } from '@/lib/attendance-rules';
+import { getCorrectionTypes, infoOf, mailKindOf } from '@/lib/correction-types';
 import { getHalfDayThreshold, resolveAttendanceStatus } from '@/lib/teamoffice';
 import { isHoliday } from '@/lib/holidays';
 import { recalcAttendanceSummary } from '@/lib/attendance-summary';
@@ -36,8 +38,9 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
     if (action === 'reject' && !note) return jsonError('Please write a short reason for rejecting', 422);
 
     const emp = (await query<RowDataPacket[]>('SELECT id, full_name, email_id FROM employees WHERE emp_code = ?', [r.emp_code]))[0];
-    const late = r.request_type === 'Late coming';
-    const kind = late ? 'late_coming' : 'missed_punch';
+    const tinfo = infoOf(await getCorrectionTypes(false), String(r.request_type));
+    const late = tinfo.mode === 'single';
+    const kind = mailKindOf(tinfo.mode);
 
     // Who may act: the person of the current step; requests without a workflow use the HR permission.
     const step = r.workflow_id && r.current_step ? await getStep(r.workflow_id, r.current_step) : null;
@@ -50,10 +53,10 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
     const mgr = emp ? await managerOf(String(emp.id)) : null;
     const vars = {
       employee_name: emp?.full_name || r.emp_code, emp_code: r.emp_code, request_type: r.request_type, date: r.d,
-      in_time: r.in_time || '', out_time: late ? '' : (r.out_time || ''), reason: r.reason || '-', manager_name: mgr?.full_name || '', remarks: note,
+      time_label: late ? tinfo.time_label : '', in_time: r.in_time || '', out_time: late ? '' : (r.out_time || ''), reason: r.reason || '-', manager_name: mgr?.full_name || '', remarks: note,
     };
     const mailAs = { id: user.id, type: user.type };
-    const label = late ? 'Late coming' : 'Attendance correction';
+    const label = late ? String(r.request_type) : (r.request_type === 'Missed punch' ? 'Attendance correction' : String(r.request_type));
     await recordAction('regularization', id, r.current_step || 0, user, action === 'approve' ? 'APPROVED' : 'REJECTED', note || undefined);
 
     if (action === 'reject') {
@@ -101,11 +104,11 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     await execute("UPDATE attendance_regularizations SET status='Approved', reviewed_by=?, reviewed_on=NOW(), review_note=? WHERE id=?", [user.email || String(user.id), note || null, id]);
-    await auditFrom(user, late ? 'late_coming_approved' : 'attendance_correction_approved', 'attendance', r.emp_code, { date: r.d, in: r.in_time, out: r.out_time, note });
+    await auditFrom(user, late ? 'attendance_request_approved' : 'attendance_correction_approved', 'attendance', r.emp_code, { date: r.d, in: r.in_time, out: r.out_time, note });
     if (emp) {
       createNotification(
         `${label} approved`,
-        late ? `Your late coming on ${r.d} was approved.` : `Your attendance for ${r.d} was corrected (${r.in_time} - ${r.out_time}).`,
+        late ? `Your ${String(r.request_type).toLowerCase()} request for ${r.d} was approved.` : `Your attendance for ${r.d} was corrected (${r.in_time} - ${r.out_time}).`,
         'regularization', id, false, String(emp.id)
       );
       void mailRequestDecision({ kind, event: 'approved', employeeEmail: emp.email_id, vars });
@@ -130,23 +133,24 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     if (await requestHasActions('regularization', id)) return jsonError('This request was already reviewed, so it cannot be changed now', 409);
 
     const b = await req.json();
-    const late = r.request_type === 'Late coming';
+    const tinfo = infoOf(await getCorrectionTypes(false), String(r.request_type));
+    const late = tinfo.mode === 'single';
     const date = String(b.attendance_date || '').slice(0, 10), inTime = String(b.in_time || '').trim(), outTime = String(b.out_time || '').trim(), reason = String(b.reason || '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return jsonError('Pick the date', 422);
     if (late ? !HHMM.test(inTime) : (!HHMM.test(inTime) || !HHMM.test(outTime))) return jsonError(late ? 'Enter the time you arrived (HH:MM)' : 'Enter both the in time and the out time (HH:MM)', 422);
     if (reason.length < 5) return jsonError('Please give a reason (at least a few words)', 422);
     const d = new Date(date + 'T00:00:00'); const today = new Date(); today.setHours(0, 0, 0, 0);
     if (isNaN(d.getTime()) || d > today) return jsonError('You cannot raise a request for a future date', 422);
-    const oldest = new Date(today); oldest.setDate(oldest.getDate() - 45);
-    if (d < oldest) return jsonError('Requests are only accepted for the last 45 days. Please contact HR.', 422);
+    const win = await correctionWindow(date, r.emp_code);
+    if (!win.open) return jsonError(win.message, 403);
     const dup = await query<RowDataPacket[]>("SELECT id FROM attendance_regularizations WHERE emp_code = ? AND attendance_date = ? AND request_type = ? AND status = 'Pending' AND id <> ?", [r.emp_code, date, r.request_type, id]);
     if (dup.length > 0) return jsonError('You already have a pending request of this kind for this date', 409);
 
     await execute('UPDATE attendance_regularizations SET attendance_date=?, in_time=?, out_time=?, reason=? WHERE id=?', [date, inTime, late ? null : outTime, reason, id]);
     const who = (await query<RowDataPacket[]>('SELECT full_name FROM employees WHERE id = ?', [user.id]))[0]?.full_name || user.emp_code;
     void mailApproverOfUpdate({
-      kind: late ? 'late_coming' : 'missed_punch', workflowId: r.workflow_id, currentStep: r.current_step, employeeId: String(user.id), asUser: { id: user.id, type: user.type },
-      vars: { employee_name: who, emp_code: user.emp_code, request_type: r.request_type, date, in_time: inTime, out_time: late ? '' : outTime, reason },
+      kind: mailKindOf(tinfo.mode), workflowId: r.workflow_id, currentStep: r.current_step, employeeId: String(user.id), asUser: { id: user.id, type: user.type },
+      vars: { employee_name: who, emp_code: user.emp_code, request_type: r.request_type, time_label: late ? tinfo.time_label : '', date, in_time: inTime, out_time: late ? '' : outTime, reason },
       category: 'regularization', refId: String(id), title: `${r.request_type} request changed`,
       text: `${who} changed a ${r.request_type.toLowerCase()} request for ${date}.`,
       hrLink: `${appUrl()}/attendance/corrections`, managerLink: `${appUrl()}/`,

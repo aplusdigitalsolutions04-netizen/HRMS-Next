@@ -37,19 +37,29 @@ function numberToWords(num: number): string {
   return parts.join(' ');
 }
 
-// A payslip made before the leave lines were kept (leave_info_set is 0) gets them from the Salary Sheet of its month when it is drawn; nothing is saved.
-async function withLeaveInfo(p: any) {
-  if (Number(p.leave_info_set) === 1) return p;
+// The Salary Sheet row of the payslip's month: kept inside the payslip when it was made (sheet_json). A payslip made before that is read from the sheet
+// of its month when it is drawn (nothing is saved), and gets its leave lines (leave_info_set is 0) from it too.
+async function withSheetInfo(p: any, needSheet: boolean) {
+  let q = p;
+  if (!q.sheet) {
+    try { if (q.sheet_json) q = { ...q, sheet: typeof q.sheet_json === 'string' ? JSON.parse(q.sheet_json) : q.sheet_json }; } catch { /* read again below */ }
+  }
+  const needLeave = Number(q.leave_info_set) !== 1;
+  if ((q.sheet || !needSheet) && !needLeave) return q;
   try {
     const { computeSalarySheet } = await import('./salary-sheet');
-    const [r] = await computeSalarySheet(Number(p.month), Number(p.year), String(p.emp_code));
-    if (!r) return p;
-    return { ...p, leave_availed: Math.round((r.cl_month + r.upl_month) * 100) / 100, casual_leave: r.cl_month, earned_leave: r.el_earned, el_balance: r.el_balance, cl_left: r.cl_left };
-  } catch { return p; }
+    const [r] = await computeSalarySheet(Number(q.month), Number(q.year), String(q.emp_code));
+    if (!r) return q;
+    if (needLeave) q = { ...q, leave_availed: Math.round((r.cl_month + r.upl_month) * 100) / 100, casual_leave: r.cl_month, earned_leave: r.el_earned, el_balance: r.el_balance, cl_left: r.cl_left };
+    if (!q.sheet) q = { ...q, sheet: r };
+    return q;
+  } catch { return q; }
 }
 
+import { getPayslipLayout, buildSections } from './payslip-layout';
+
 export interface PayslipData {
-  el_balance?: number; cl_left?: number; leave_info_set?: number;  // the leave lines: EL balance, CL left this year
+  el_balance?: number; cl_left?: number; leave_info_set?: number; sheet_json?: string | null;  // the leave lines, and the Salary Sheet row of the month kept in the payslip
   emp_code: string; month: number; year: number;
   basic_pay: number; hra: number; conveyance_allowance: number; food_vouchers: number;
   medical_insurance: number; other_deductions: number; incentives: number; el_encashment: number;
@@ -64,7 +74,8 @@ export interface PayslipData {
 }
 
 export async function generatePDF(p0: PayslipData): Promise<Buffer> {
-  const p: any = await withLeaveInfo(p0);
+  const layout = await getPayslipLayout();   // Masters > Payslip Layout: which lines the payslip shows
+  const p: any = await withSheetInfo(p0, layout.some(l => l.show && l.source.startsWith('sheet:')));
   const monthLabel = (monthNames[p.month - 1] || String(p.month)).toUpperCase();
   const net = Number(p.net_salary || 0);
   const netWords = net > 0 ? numberToWords(net) + ' Rupees Only' : '---';
@@ -76,29 +87,16 @@ export async function generatePDF(p0: PayslipData): Promise<Buffer> {
   const row = (label: string, value: any) => `<div class="ip-cell"><span class="ip-label">${label} :</span><span class="ip-value">${value === undefined || value === null || value === '' ? '---' : esc(value)}</span></div>`;
   const amt = (v: any) => (v === undefined || v === null || v === '') ? '---' : fmt(v);
 
-  // Earnings: the four standard lines, then any custom split columns HR added.
-  // Deductions: medical insurance, others. Adjustments: incentive, EL encash, then extra work /
-  // variable pay when they are above zero. The table has as many rows as the longest column.
-  let customCols: { label: string; amount: number; type: string }[] = [];
-  try {
-    const parsed = typeof p.extra_components === 'string' ? JSON.parse(p.extra_components) : p.extra_components;
-    if (Array.isArray(parsed)) customCols = parsed.map((x: any) => ({ label: String(x?.label || '').trim(), amount: Number(x?.amount) || 0, type: x?.type === 'deduction' ? 'deduction' : x?.type === 'adjustment' ? 'adjustment' : 'earning' })).filter(x => x.label);
-  } catch { customCols = []; }
+  // The lines of the four parts, as set in Masters > Payslip Layout (by default: the days and leave, the earnings with the extra columns of the structure,
+  // Medical Insurance and Total Deductions, and the adjustments). The table has as many rows as the longest column.
   type Cell = [string, string];
-  const earnings: Cell[] = [
-    ['Basic Pay', amt(p.basic_pay)], ['House Rent Allowance', amt(p.hra)],
-    ['Conveyance Allowance', amt(p.conveyance_allowance)], ['Food Vouchers', amt(p.food_vouchers)],
-    ...customCols.filter(c => c.type === 'earning').map((c): Cell => [esc(c.label), fmt(c.amount)]),
-  ];
-  const deductions: Cell[] = [
-    ['Medical Insurance', amt(p.medical_insurance)], ['Others', amt(p.other_deductions)],
-    ...customCols.filter(c => c.type === 'deduction').map((c): Cell => [esc(c.label), fmt(c.amount)]),
-  ];
-  const adjustments: Cell[] = [['Incentive', amt(p.incentives)], ['EL Encash', amt(p.el_encashment)], ...customCols.filter(c => c.type === 'adjustment').map((c): Cell => [esc(c.label), fmt(c.amount)])];
-  if (Number(p.extra_work_pay) > 0) adjustments.push([`Extra Work (${Number(p.extra_work_days) || 0} d)`, fmt(p.extra_work_pay)]);
-  if (Number(p.variable_pay) > 0) adjustments.push(['Variable Pay', fmt(p.variable_pay)]);
-  const rowCount = Math.max(earnings.length, deductions.length, adjustments.length, 4);
+  const parts = buildSections(p, layout, esc);
+  const earnings: Cell[] = parts.earnings, deductions: Cell[] = parts.deductions, adjustments: Cell[] = parts.adjustments;
+  const infoCells: Cell[] = parts.info;
+  const rowCount = Math.max(earnings.length, deductions.length, adjustments.length, 1);
   const cell = (c?: Cell) => (c ? `<td>${c[0]}</td><td class="col-amt">${c[1]}</td>` : '<td></td><td></td>');
+  // two to a row under the title
+  const infoRowsHtml = (() => { let h = ''; for (let i = 0; i < infoCells.length; i += 2) h += `<div class="ip-row">${row(infoCells[i][0], infoCells[i][1])}${infoCells[i + 1] ? row(infoCells[i + 1][0], infoCells[i + 1][1]) : '<div class="ip-cell"></div>'}</div>`; return h; })();
   let bodyRows = '';
   for (let i = 0; i < rowCount; i++) bodyRows += `<tr>${cell(earnings[i])}${cell(deductions[i])}${cell(adjustments[i])}</tr>`;
 
@@ -178,11 +176,7 @@ export async function generatePDF(p0: PayslipData): Promise<Buffer> {
 
       <div class="payslip-title">PAYSLIP FOR THE MONTH OF ${monthLabel}</div>
 
-      <div class="attendance">
-        <div class="ip-row">${row('No of Paid Days', p.paid_days ?? 30)}${row('Leave Availed', p.leave_availed ?? 0)}</div>
-        <div class="ip-row">${row('Casual Leave', p.casual_leave ?? 0)}${row('Earned Leave', p.earned_leave ?? 0)}</div>
-        <div class="ip-row">${row('EL Balance', p.el_balance ?? 0)}${row('CL Left (this year)', p.cl_left ?? 0)}</div>
-      </div>
+      ${infoCells.length ? `<div class="attendance">${infoRowsHtml}</div>` : ''}
 
       <table class="main">
         <thead>
@@ -224,7 +218,7 @@ export async function generatePDF(p0: PayslipData): Promise<Buffer> {
     return await withBrowser(html);
   } catch (e: any) {
     console.error('[payslip-pdf] the PDF browser is not available, using the built-in PDF writer:', String(e?.message || e).split(/\r?\n/)[0]);
-    return drawPayslipWithPdfKit(p, { earnings, deductions, adjustments, rowCount, netWords, monthLabel });
+    return drawPayslipWithPdfKit(p, { earnings, deductions, adjustments, info: infoCells, rowCount, netWords, monthLabel });
   }
 }
 
@@ -258,7 +252,7 @@ const dataImage = async (v?: string): Promise<Buffer | null> => {
 // the standard PDF fonts hold Latin letters only; anything else would print as junk
 const latin = (v: any) => String(v ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/[^\x20-\x7e\xa0-\xff]/g, '');
 
-async function drawPayslipWithPdfKit(p: PayslipData, t: { earnings: [string, string][]; deductions: [string, string][]; adjustments: [string, string][]; rowCount: number; netWords: string; monthLabel: string }): Promise<Buffer> {
+async function drawPayslipWithPdfKit(p: PayslipData, t: { earnings: [string, string][]; deductions: [string, string][]; adjustments: [string, string][]; info: [string, string][]; rowCount: number; netWords: string; monthLabel: string }): Promise<Buffer> {
   const PDFDocument = (await import('pdfkit')).default as any;
   const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: `Payslip ${p.emp_code} ${p.month}/${p.year}` } });
   const chunks: Buffer[] = [];
@@ -325,10 +319,8 @@ async function drawPayslipWithPdfKit(p: PayslipData, t: { earnings: [string, str
   y += 26;
   hline(y);
 
-  // attendance
-  infoRow('No of Paid Days', p.paid_days ?? 30, 'Leave Availed', p.leave_availed ?? 0, y, '#f8fafc'); y += 22;
-  infoRow('Casual Leave', p.casual_leave ?? 0, 'Earned Leave', p.earned_leave ?? 0, y, '#f8fafc'); y += 22;
-  infoRow('EL Balance', p.el_balance ?? 0, 'CL Left (this year)', p.cl_left ?? 0, y, '#f8fafc'); y += 22;
+  // days and leave (two to a row)
+  for (let i = 0; i < t.info.length; i += 2) { infoRow(t.info[i][0], t.info[i][1], t.info[i + 1] ? t.info[i + 1][0] : '', t.info[i + 1] ? t.info[i + 1][1] : '', y, '#f8fafc'); y += 22; }
 
   // earnings / deductions / adjustments
   const gw = W / 3, aw = 56;

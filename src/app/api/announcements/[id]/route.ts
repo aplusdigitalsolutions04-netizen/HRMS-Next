@@ -15,7 +15,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const c: any = cleanAnnouncement(await req.json().catch(() => ({})));
     if (c.error) return jsonError(c.error, 422);
-    const r: any = await execute('UPDATE announcements SET title=?, body=?, is_pinned=?, starts_on=?, expires_on=?, audience=? WHERE id=?', [c.title, c.body, c.pinned, c.starts, c.expires, c.audience, parseInt(id) || 0]);
+    const r: any = await execute('UPDATE announcements SET title=?, body=?, is_pinned=?, starts_on=?, expires_on=?, audience=? WHERE guid=?', [c.title, c.body, c.pinned, c.starts, c.expires, c.audience, String(id)]);
     if (!r.affectedRows) return jsonError('Announcement not found', 404);
     return jsonSuccess({ message: 'Announcement updated.' });
   } catch (e: any) { return jsonError(e, 500); }
@@ -27,7 +27,7 @@ async function DELETE_handler(req: NextRequest, { params }: { params: Promise<{ 
     if (!user) return jsonError('Not authenticated', 401);
     if (!canManage(user)) return jsonError('Insufficient permissions', 403);
     const { id } = await params;
-    const r: any = await execute('DELETE FROM announcements WHERE id=?', [parseInt(id) || 0]);
+    const r: any = await execute('DELETE FROM announcements WHERE guid=?', [String(id)]);
     if (!r.affectedRows) return jsonError('Announcement not found', 404);
     return jsonSuccess({ message: 'Announcement removed.' });
   } catch (e: any) { return jsonError(e, 500); }
