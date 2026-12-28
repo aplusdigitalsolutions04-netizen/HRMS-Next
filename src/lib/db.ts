@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { alignTextRules } from './text-rules';
 import mysql, { Pool, RowDataPacket, ResultSetHeader, FieldPacket } from 'mysql2/promise';
 import { scopeSql, scopeCompany, setDefaultCompany, DIRECT_TABLES, GLOBAL_SETTING_SQL } from './company-scope';
 
@@ -44,6 +45,10 @@ const REQUIRED_COLUMNS: Record<string, Record<string, string>> = {
   // HR and HR Staff are no longer built-in roles: the roles are made on the Roles page. access_level says which menu the role opens:
   // 'HR' = the full HR menu (employees, masters, announcements, attendance update ...), 'HR_STAFF' = the standard one.
   system_roles: {
+    description: 'TEXT NULL',
+    permissions: 'JSON NULL',
+    created_at: 'DATETIME DEFAULT CURRENT_TIMESTAMP',
+    updated_at: 'DATETIME NULL',
     access_level: "VARCHAR(10) NOT NULL DEFAULT 'HR_STAFF'",
   },
   employees: {
@@ -108,10 +113,15 @@ const REQUIRED_COLUMNS: Record<string, Record<string, string>> = {
     ctc_period: "VARCHAR(10) NULL DEFAULT 'monthly'",
   },
   payslips: {
+    // the leave lines and the Salary Sheet row kept with a payslip; several screens read them before any payslip is made
     extra_work_days: 'FLOAT NOT NULL DEFAULT 0',
     extra_work_pay: 'FLOAT NOT NULL DEFAULT 0',
     variable_pay: 'FLOAT NOT NULL DEFAULT 0',
     extra_components: 'TEXT NULL',
+    el_balance: 'FLOAT NULL',
+    cl_left: 'FLOAT NULL',
+    leave_info_set: 'TINYINT NOT NULL DEFAULT 0',
+    sheet_json: 'MEDIUMTEXT NULL',
     // Draft -> Approved flow: employees only see APPROVED payslips; payslips that existed before stay APPROVED.
     status: "VARCHAR(20) NOT NULL DEFAULT 'APPROVED'",
     approved_by: 'VARCHAR(150) NULL',
@@ -177,6 +187,11 @@ const REQUIRED_TABLES: string[] = [
     email VARCHAR(150), password VARCHAR(255), status VARCHAR(20) DEFAULT 'draft', draft_id VARCHAR(36),
     created_by VARCHAR(255), created_at DATETIME DEFAULT CURRENT_TIMESTAMP, sent_at DATETIME NULL,
     KEY (employee_id), KEY (draft_id))`,
+  // the roles made on the Roles page; a database set up from hr.sql does not have this table
+  `CREATE TABLE IF NOT EXISTS system_roles (
+    id VARCHAR(36) NOT NULL PRIMARY KEY, name VARCHAR(100) NOT NULL UNIQUE, description TEXT, permissions JSON DEFAULT NULL,
+    access_level VARCHAR(10) NOT NULL DEFAULT 'HR_STAFF',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS user_email_accounts (
     id VARCHAR(36) PRIMARY KEY, user_id VARCHAR(36) NOT NULL, user_type VARCHAR(20) NOT NULL,
     smtp_host VARCHAR(255) DEFAULT 'smtp.gmail.com', smtp_port INT DEFAULT 587, sender_email VARCHAR(255) NOT NULL,
@@ -417,25 +432,7 @@ async function syncSchema(p: Pool): Promise<void> {
       try { await p.query(ddl); }
       catch (e: any) { console.error('[schema] could not create table:', e?.message || e); }
     }
-    // Tables made here get the database's default text rules, which can differ from the older tables (employees ...). Joining
-    // two tables with different rules fails with "Illegal mix of collations" and the page shows nothing. Bring the tables made
-    // here to the same rules as employees; the data stays as it is.
-    try {
-      const [emp] = await p.query<RowDataPacket[]>("SELECT TABLE_COLLATION AS c FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employees'");
-      const target = String(emp[0]?.c || '');
-      if (/^[a-z0-9_]+$/i.test(target)) {
-        const charset = target.split('_')[0];
-        const ours = REQUIRED_TABLES.map(d => (d.match(/CREATE TABLE IF NOT EXISTS (\w+)/) || [])[1]).filter(Boolean);
-        const [have] = await p.query<RowDataPacket[]>('SELECT TABLE_NAME AS t, TABLE_COLLATION AS c FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()');
-        for (const row of have) {
-          if (!ours.includes(row.t) || !row.c || row.c === target) continue;
-          try {
-            await p.query(`ALTER TABLE \`${row.t}\` CONVERT TO CHARACTER SET ${charset} COLLATE ${target}`);
-            console.log(`[schema] ${row.t} now uses ${target}`);
-          } catch (e: any) { console.error(`[schema] could not change the text rules of ${row.t}:`, e?.message || e); }
-        }
-      }
-    } catch (e: any) { console.error('[schema] text rules check skipped:', e?.message || e); }
+    await alignTextRules(p);
     // More than one email per person: the old rule allowed a single row per person, now it is one row per address.
     try {
       const [ix] = await p.query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_email_accounts' AND INDEX_NAME = 'uq_user'");
@@ -499,6 +496,9 @@ export async function execute(sql: string, params?: any[]): Promise<ResultSetHea
   const p = await getPool();
   const sc = scopeSql(sql, params);
   const [result] = await p.execute<ResultSetHeader>(sc.sql, params || []);
+  // a table made while the app is running gets the same text rules as the rest
+  const made = /^\s*CREATE TABLE IF NOT EXISTS `?(\w+)/i.exec(sql);
+  if (made) await alignTextRules(p, made[1]);
   // an insert in a form that could not carry the company: the new row is given it now
   if (sc.insertInto) await p.query(`UPDATE IGNORE \`${sc.insertInto}\` SET company_id = ? WHERE company_id IS NULL`, [scopeCompany() || (globalThis as any).__hrmDefaultCompany]).catch(() => {});
   return result;
