@@ -128,10 +128,10 @@ export async function generatePDF(p0: PayslipData): Promise<Buffer> {
         body { font-family: Calibri, 'Segoe UI', Arial, 'Helvetica Neue', sans-serif; color: #000; margin: 0; padding: 8px 22px; font-size: 13px; line-height: 1.4; }
         .slip { page-break-inside: avoid; }
         .header { display: flex; align-items: center; gap: 12px; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 10px 4px 4px; }
-        .company { flex: 1; text-align: center; min-width: 0; }
+        .company { flex: 1; text-align: left; min-width: 0; }
         .company-name { font-size: 23px; font-weight: 700; }
         .company-address { font-size: 11.5px; font-weight: 700; white-space: pre-line; }
-        .logo { max-height: 100px; max-width: 290px; object-fit: contain; }
+        .logo { width: 320px; max-height: 110px; object-fit: contain; object-position: right center; flex-shrink: 0; }
         table { width: 100%; border-collapse: collapse; table-layout: fixed; }
         td, th { padding: 1.5px 4px; text-align: left; vertical-align: top; word-break: break-word; }
         .details { border-bottom: 1.5px solid #000; }
@@ -238,9 +238,10 @@ async function drawPayslipWithPdfKit(p: PayslipData, t: { left: Pair[]; right: P
   // header
   rule(y);
   const logo = await dataImage(p.company_logo);
-  txt(p.company_name || '', X + 140, y + 22, W - 300, true, 17, { align: 'center' });
-  doc.font('Helvetica-Bold').fontSize(8).text(latin(p.company_address || ''), X + 140, y + 45, { width: W - 300, height: 20, align: 'center' });
-  if (logo) { try { doc.image(logo, X + W - 154, y + 5, { fit: [152, 70], align: 'right', valign: 'center' }); } catch { /* a logo that cannot be read is left out */ } }
+  const nameW = logo ? W - 240 : W - 6;
+  txt(p.company_name || '', X + 3, y + 22, nameW, true, 17);
+  doc.font('Helvetica-Bold').fontSize(8).text(latin(p.company_address || ''), X + 3, y + 45, { width: nameW, height: 30 });
+  if (logo) { try { doc.image(logo, X + W - 232, y + 5, { fit: [230, 70], align: 'right', valign: 'center' }); } catch { /* a logo that cannot be read is left out */ } }
   y += 80;
   rule(y);
 
