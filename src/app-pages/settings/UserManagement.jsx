@@ -10,6 +10,7 @@ const JSON_H = () => ({ ...auth(), 'Content-Type': 'application/json' });
 const BUILT_IN = [
   ['ADMIN', 'Admin', 'Everything, always. Cannot be limited.'],
 ];
+const readList = async (r) => { const d = await r.json().catch(() => null); if (!r.ok || !Array.isArray(d)) throw new Error(d?.detail || `The server answered ${r.status}`); return d; };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (v) => { if (!v) return null; try { return new Date(v).toLocaleString(appLocale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return null; } };
 // a password that follows the usual rules (letters, numbers and a sign), shown once to the administrator
@@ -25,6 +26,7 @@ export default function UserManagement() {
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
   const [form, setForm] = useState(null); // null = the list; { user } = the add / edit form
   const [rolesList, setRolesList] = useState([]);
   const [page, setPage] = useState(1);
@@ -34,14 +36,12 @@ export default function UserManagement() {
   const [statusF, setStatusF] = useState('');
 
   const load = useCallback(() => {
-    setLoading(true);
+    setLoading(true); setLoadErr('');
     Promise.all([
-      fetch(`${API}/settings/users`, { headers: auth() }).then(r => r.json()),
-      fetch(`${API}/settings/roles`, { headers: auth() }).then(r => r.json()).catch(() => []),
-    ]).then(([usersData, rolesData]) => {
-      setUsers(Array.isArray(usersData) ? usersData : []);
-      setRolesList(Array.isArray(rolesData) ? rolesData : []);
-    }).finally(() => setLoading(false));
+      fetch(`${API}/settings/users`, { headers: auth() }).then(readList),
+      fetch(`${API}/settings/roles`, { headers: auth() }).then(readList).catch(() => []),
+    ]).then(([usersData, rolesData]) => { setUsers(usersData); setRolesList(rolesData); })
+      .catch(e => { setUsers([]); setLoadErr(e.message); }).finally(() => setLoading(false));
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -155,7 +155,7 @@ export default function UserManagement() {
                   </td>
                 </tr>
               ))}
-              {shown.length === 0 && <tr><td colSpan={7} className="text-center py-4 text-muted">{users.length ? 'No user matches the search.' : 'No users found'}</td></tr>}
+              {shown.length === 0 && <tr><td colSpan={7} className="text-center py-4 text-muted">{loadErr ? <span style={{ color: '#dc2626' }}>The users could not be loaded: {loadErr}</span> : users.length ? 'No user matches the search.' : 'No users found'}</td></tr>}
             </tbody>
           </table>
           <Pagination page={page} totalItems={shown.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={n => { setPageSize(n); setPage(1); }} itemLabel="users" />

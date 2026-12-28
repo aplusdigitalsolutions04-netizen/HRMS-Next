@@ -990,7 +990,7 @@ html[data-theme="dark"] .lw-steps span, html[data-theme="dark"] .lw-steps li but
 html[data-theme="dark"] .lw-steps i { background: var(--d-surface-2); border-color: var(--d-line); color: var(--d-ink-2); } html[data-theme="dark"] .lw-steps li.on i { background: var(--brand,#6f4e37); color: #fff; } html[data-theme="dark"] .lw-steps li.done i { background: #16a34a; color: #fff; }
 html[data-theme="dark"] .lw-line { background: var(--d-line); } html[data-theme="dark"] .lw-av { background: rgba(217,197,179,.18); color: #e2c9b0; }
 html[data-theme="dark"] .lw-chip { background: rgba(99,102,241,.2); color: #c7d2fe; } html[data-theme="dark"] .lw-warn { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.35); color: #fcd34d; }
-html[data-theme="dark"] input[type="file"] { background: #1e293b !important; color: var(--d-ink-2) !important; border-color: var(--d-line) !important; }
+html[data-theme="dark"] input[type="file"] { background: var(--d-surface-2) !important; color: var(--d-ink-2) !important; border-color: var(--d-line) !important; }
 html[data-theme="dark"] input[type="file"]::file-selector-button { background: var(--d-surface-2); color: var(--d-ink); border: 1px solid var(--d-line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 html[data-theme="dark"] .nav-link.active, html[data-theme="dark"] .nav-link.active .nav-icon { color: #fff; }
 html[data-theme="dark"] .nav-link:hover, html[data-theme="dark"] .nav-dropdown-btn:hover { background: rgba(255,255,255,.07); color: var(--d-ink); }
@@ -1041,3 +1041,7 @@ html[data-theme="dark"] .le-addpage, html[data-theme="dark"] .le-newword { backg
 html[data-theme="dark"] .le-addpage:hover, html[data-theme="dark"] .le-newword:hover { background: var(--d-surface-2); border-color: var(--brand); }
 html[data-theme="dark"] .lw-sw, html[data-theme="dark"] .lw-sw span { color: var(--d-ink-2); }
 html[data-theme="dark"] .le-b b[style*="background"], html[data-theme="dark"] .gm-b b[style*="background"] { color: #1f2937 !important; }
+
+/* Profile page: the box being typed in stays dark, and the outline button stays readable when pointed at */
+html[data-theme="dark"] .profile-field input, html[data-theme="dark"] .profile-field input:focus { background: var(--d-surface-2); color: var(--d-ink); }
+html[data-theme="dark"] .btn-premium-outline:hover { background: rgba(255,255,255,.08); }

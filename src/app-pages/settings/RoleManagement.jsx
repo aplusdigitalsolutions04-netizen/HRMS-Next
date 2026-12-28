@@ -10,6 +10,7 @@ const TOTAL = Object.keys(ALL_PERMISSIONS).length;
 export default function RoleManagement() {
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
   const [form, setForm] = useState(null); // null = the list; { role, copy } = the form
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
@@ -17,10 +18,10 @@ export default function RoleManagement() {
   const pageItems = paginate(roles, page, pageSize);
 
   const load = useCallback(() => {
-    setLoading(true);
+    setLoading(true); setLoadErr('');
     fetch(`${API}/settings/roles`, { headers: auth() })
-      .then(r => r.json())
-      .then(d => setRoles(Array.isArray(d) ? d : []))
+      .then(async r => { const d = await r.json().catch(() => null); if (!r.ok || !Array.isArray(d)) throw new Error(d?.detail || `The server answered ${r.status}`); setRoles(d); })
+      .catch(e => { setRoles([]); setLoadErr(e.message); })
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -57,13 +58,8 @@ export default function RoleManagement() {
   }
 
   return (
-    <SettingsCard title="Role Management" desc="A role is a ready set of permissions. Give it to a person under Users, and change it here once for everyone who has it.">
+    <SettingsCard title="Role Management" desc="A role is a ready set of permissions. Give it to a person under Users, and change it here once for everyone who has it. Admin can always do everything.">
       <style>{RM_CSS}</style>
-      <div className="rm-built">
-        <b>Built in</b>
-        <span><i>Admin</i> can do everything.</span>
-        <span><i>HR</i> and <i>HR Staff</i> get their permissions one person at a time (Users &gt; Permissions).</span>
-      </div>
       <div style={{ textAlign: 'right', marginBottom: 14 }}>
         <button className="btn-premium" onClick={() => setForm({ role: null })}>+ Add Role</button>
       </div>
@@ -92,7 +88,7 @@ export default function RoleManagement() {
                 </tr>
               ))}
               {roles.length === 0 && (
-                <tr><td colSpan={6} className="text-center py-4 text-muted">No custom roles yet. Press "+ Add Role" to make one, for example "Payroll Officer".</td></tr>
+                <tr><td colSpan={6} className="text-center py-4 text-muted">{loadErr ? <span style={{ color: '#dc2626' }}>The roles could not be loaded: {loadErr}</span> : 'No roles yet. Press "+ Add Role" to make one, for example "HR".'}</td></tr>
               )}
             </tbody>
           </table>
@@ -222,8 +218,6 @@ function RoleForm({ edit, copy, onClose, onSave }) {
 }
 
 const RM_CSS = `
-.rm-built { display:flex; gap:6px 16px; flex-wrap:wrap; align-items:center; font-size:.8rem; color:#64748b; background:var(--brand-soft,var(--brand-soft)); border:1px solid var(--brand-line,var(--brand-line)); border-radius:10px; padding:9px 14px; margin-bottom:14px; }
-.rm-built b { color:var(--brand-dark); font-size:.72rem; text-transform:uppercase; letter-spacing:.4px; } .rm-built i { font-style:normal; font-weight:700; color:#334155; }
 .rm-pill { font-size:.74rem; font-weight:600; background:#f1f5f9; color:#475569; border-radius:20px; padding:2px 10px; white-space:nowrap; }
 .rm-pill.on { background:#dcfce7; color:#166534; }
 .rm-actions { display:flex; gap:5px; flex-wrap:wrap; }
