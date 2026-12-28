@@ -152,8 +152,8 @@ export default function ProfilePage() {
     <div className="profile-page">
       <style>{`
         .profile-page {
-          max-width: 720px;
-          margin: 1rem auto;
+          width: 100%;
+          margin: 1rem 0;
           padding: 0 1rem;
           animation: fadeSlideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
@@ -286,7 +286,7 @@ export default function ProfilePage() {
           </div>
           <div>
             <h2>{profile.full_name || profile.email}</h2>
-            <span className="profile-role-badge">{profile.role || 'User'}</span>
+            <span className="profile-role-badge">{profile.role_name || profile.role || 'User'}</span>
           </div>
         </div>
 
@@ -296,7 +296,7 @@ export default function ProfilePage() {
               <div className="profile-field"><label>Email</label><span>{profile.email}</span></div>
               <div className="profile-field"><label>Mobile</label><span>{profile.mobile_no || '—'}</span></div>
               {profile.emp_code && <div className="profile-field"><label>Employee Code</label><span>{profile.emp_code}</span></div>}
-              <div className="profile-field"><label>Role</label><span>{profile.role || '—'}</span></div>
+              <div className="profile-field"><label>Role</label><span>{profile.role_name || profile.role || '—'}</span></div>
               <div className="profile-field"><label>Department</label><span>{profile.department || '—'}</span></div>
               <div className="profile-field"><label>Designation</label><span>{profile.designation || '—'}</span></div>
               {profile.last_login && (
@@ -327,7 +327,7 @@ export default function ProfilePage() {
               </div>
               <div className="profile-field">
                 <label>Role</label>
-                <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{profile.role || '—'}</span>
+                <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{profile.role_name || profile.role || '—'}</span>
               </div>
               <div className="profile-field">
                 <label>Department</label>

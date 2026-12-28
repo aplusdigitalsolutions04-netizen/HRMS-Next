@@ -9,7 +9,7 @@ async function GET_handler(req: NextRequest) {
   try {
     const user = await getAuthUser(req);
     if (!user) return jsonError('Not authenticated', 401);
-    if (!requireRole(user, [])) return jsonError('Insufficient permissions', 403);
+    if (!requireRole(user, ['HR'])) return jsonError('Insufficient permissions', 403);
     const sp = new URL(req.url).searchParams;
     const month = parseInt(sp.get('month') || '') || new Date().getMonth() + 1;
     const year = parseInt(sp.get('year') || '') || new Date().getFullYear();

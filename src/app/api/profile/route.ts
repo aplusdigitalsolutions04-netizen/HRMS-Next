@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { parseRequiredDocs, DOC_OPTIONS } from '@/lib/documents';
 import { getAuthUser, jsonError, jsonSuccess } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
+import { roleName } from '@/lib/admin-users';
 import { RowDataPacket } from 'mysql2';
 
 async function GET_handler(req: NextRequest) {
@@ -20,6 +21,7 @@ async function GET_handler(req: NextRequest) {
         email: u.email,
         full_name: u.full_name || '',
         role: u.role || 'HR_STAFF',
+        role_name: await roleName(u.role || 'HR_STAFF') || 'No role',
         mobile_no: u.mobile_no || '',
         department: u.department || '',
         designation: u.designation || '',

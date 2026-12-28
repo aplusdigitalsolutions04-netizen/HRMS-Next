@@ -54,7 +54,7 @@ const UpdateAttendance = () => {
         fetch(`/api/attendance/daywise?emp_code=${code}&month=${m}&year=${y}`, {
             headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') }
         })
-            .then(res => res.json())
+            .then(async res => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.detail || `The server answered ${res.status}`); return data; })
             .then(data => {
                 if (data.days && data.days.length > 0) {
                     setEmpCode(data.emp_code || code);
@@ -84,7 +84,8 @@ const UpdateAttendance = () => {
             })
             .catch(err => {
                 console.error("Failed to load attendance details", err);
-                Swal.fire('Error', 'Failed to fetch data.', 'error');
+                setDays([]);
+                Swal.fire('Not loaded', err.message || 'Failed to fetch data.', 'error');
             })
             .finally(() => setIsFetching(false));
     };

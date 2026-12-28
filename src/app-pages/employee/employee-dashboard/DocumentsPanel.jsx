@@ -17,6 +17,7 @@ const allDocTypes = [
   { key: 'AppointmentLetter', label: 'Appointment Letter' },
   { key: 'InternshipCertificate', label: 'Internship Certificate' },
   { key: 'Photograph', label: 'Photograph' },
+  { key: 'BankDocument', label: 'Bank Document (Passbook / Cancelled Cheque)' },
 ];
 
 const open = async (url) => {

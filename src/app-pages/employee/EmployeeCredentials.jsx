@@ -30,6 +30,7 @@ const formatDate = (dateStr) => {
 const EmployeeCredentials = () => {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
   const [filter, setFilter] = useState('');
   const [revealedId, setRevealedId] = useState(null);
   const [shown, setShown] = useState({});
@@ -53,9 +54,8 @@ const EmployeeCredentials = () => {
   const fetchRows = () => {
     setLoading(true);
     fetch(`${API}/employee-credentials`, { headers: auth() })
-      .then(r => r.json())
-      .then(d => setRows(Array.isArray(d) ? d : []))
-      .catch(() => setRows([]))
+      .then(async r => { const d = await r.json().catch(() => null); if (!r.ok || !Array.isArray(d)) throw new Error(d?.detail || `The server answered ${r.status}`); setLoadErr(''); setRows(d); })
+      .catch(e => { setRows([]); setLoadErr(e.message); })
       .finally(() => setLoading(false));
   };
 
@@ -159,7 +159,7 @@ const EmployeeCredentials = () => {
       ) : filtered.length === 0 ? (
         <div className="notif-empty">
           <span style={{ fontSize: '1.6rem' }}>🔐</span>
-          <p>{rows.length === 0 ? 'No employee credentials sent yet. They appear here after approving a pending employee with a template.' : 'No records match your search.'}</p>
+          <p>{loadErr ? `The list could not be loaded: ${loadErr}` : rows.length === 0 ? 'No employee credentials sent yet. They appear here after approving a pending employee with a template.' : 'No records match your search.'}</p>
         </div>
       ) : (
         <div className="premium-table-wrapper">

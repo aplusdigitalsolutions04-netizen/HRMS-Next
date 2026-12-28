@@ -12,7 +12,7 @@ async function GET_handler(req: NextRequest) {
     const user = await getAuthUser(req);
     if (!user) return NextResponse.json({ detail: 'Not authenticated' }, { status: 401 });
     // Matches the ADMIN_HR-only access level '/attendance/update' is routed at.
-    if (!requireRole(user, [])) {
+    if (!requireRole(user, ['HR'])) {
       return NextResponse.json({ detail: 'Insufficient permissions' }, { status: 403 });
     }
 

@@ -86,7 +86,7 @@ export default function ProfileDropdown() {
             </div>
             <div>
               <div className="dropdown-user-name">{profile?.full_name || profile?.email?.split('@')[0]}</div>
-              <div className="dropdown-user-role">{profile?.role || 'User'}</div>
+              <div className="dropdown-user-role">{profile?.role_name || profile?.role || 'User'}</div>
             </div>
           </div>
           {profile?.last_login && (
