@@ -13,7 +13,7 @@ const money = (v) => (Number(v) || 0).toLocaleString(appLocale(), { minimumFract
 const days = (v) => (Number(v) || 0).toString();
 
 // Editable number cell: saves when you leave the field or press Enter.
-function NumberCell({ value, placeholder, onSave, overridden, width = 92 }) {
+function NumberCell({ value, placeholder, onSave, overridden, width = 92, mark }) {
   const [text, setText] = useState(value === null || value === undefined ? '' : String(value));
   useEffect(() => { setText(value === null || value === undefined ? '' : String(value)); }, [value]);
   const commit = () => {
@@ -22,12 +22,12 @@ function NumberCell({ value, placeholder, onSave, overridden, width = 92 }) {
     onSave(text.trim() === '' ? null : Number(text));
   };
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title={mark ? `Changed by the Admin on ${new Date(mark.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}. Before: ${mark.was ?? 'auto'}` : undefined}>
       <input
         type="number" min="0" step="0.01" value={text} placeholder={placeholder}
         onChange={e => setText(e.target.value)} onBlur={commit}
         onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-        style={{ width, padding: '5px 8px', border: `1.5px solid ${overridden ? '#86efac' : '#e2e8f0'}`, borderRadius: 8, fontSize: 13, textAlign: 'right', background: overridden ? '#f0fdf4' : '#fff' }}
+        style={{ width, padding: '5px 8px', border: `1.5px solid ${overridden ? '#86efac' : '#e2e8f0'}`, borderRadius: 8, fontSize: 13, textAlign: 'right', background: overridden ? '#f0fdf4' : '#fff', ...(mark ? { border: '2px solid #ea580c', background: '#ffedd5', color: '#7c2d12', fontWeight: 700 } : {}) }}
       />
       {overridden && (
         <button type="button" title="Reset to the salary structure value" onClick={() => onSave(null)}
@@ -38,7 +38,7 @@ function NumberCell({ value, placeholder, onSave, overridden, width = 92 }) {
 }
 
 const APPR_TEXT = {
-  SENT: ['#92400e', '#fffbeb', '#fde68a', 'With the Admin for approval. The sheet is locked until the Admin decides.'],
+  SENT: ['#92400e', '#fffbeb', '#fde68a', 'With the Admin for approval. Only the Admin can change it until the Admin decides.'],
   APPROVED: ['#166534', '#f0fdf4', '#bbf7d0', 'Approved by the Admin. It is back with HR: you can generate the payslips.'],
   REJECTED: ['#991b1b', '#fef2f2', '#fecaca', 'Sent back by the Admin. It is with HR again: change what was asked and send it again.'],
 };
@@ -178,6 +178,7 @@ export default function PayrollSalarySheet() {
   }, [rows, search]);
   const pageRows = paginate(filtered, page, pageSize);
   const total = (key) => filtered.reduce((t, r) => t + (Number(r[key]) || 0), 0);
+  const adminChanged = rows.filter(r => r.admin_changes && Object.keys(r.admin_changes).length > 0);
   const missingAttendance = rows.filter(r => !r.has_attendance).length;
 
   return (
@@ -233,6 +234,10 @@ export default function PayrollSalarySheet() {
         </div>
       )}
 
+      {adminChanged.length > 0 && !loading && (
+        <div className="ss-warn">The Admin changed {adminChanged.reduce((t, r) => t + Object.keys(r.admin_changes).length, 0)} value(s), shown in orange, for: {adminChanged.map(r => `${r.full_name} (${r.emp_code})`).join(', ')}.</div>
+      )}
+
       {missingAttendance > 0 && !loading && (
         <div className="ss-warn">{missingAttendance} employee(s) have no attendance for {MONTHS[month - 1]} {year}, so they are treated as fully paid. Sync attendance first if that is not right.</div>
       )}
@@ -240,7 +245,7 @@ export default function PayrollSalarySheet() {
       <div className="ss-card">
         <div className="ss-toolbar">
           <input className="ss-search" placeholder="Search employee..." value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
-          <span className="ss-hint">Insurance, Other Ded., Statutory Ded., Variable Pay, Incentive, EL Paid Days, Extra Work Days and EL on Payslip can be typed here for this month. Green = changed from the default (↺ resets it).</span>
+          <span className="ss-hint">Insurance, Other Ded., Statutory Ded., Variable Pay, Incentive, EL Paid Days, Extra Work Days and EL on Payslip can be typed here for this month. Green = changed from the default (↺ resets it). Orange = changed by the Admin (point at it to see the value before).</span>
         </div>
         <div className="ss-wrap">
           <table className="ss-table">
@@ -285,17 +290,17 @@ export default function PayrollSalarySheet() {
                   <td className="n" style={{ color: r.unpaid_days > 0 ? '#b91c1c' : undefined, fontWeight: r.unpaid_days > 0 ? 700 : 400 }}>{days(r.unpaid_days)}</td>
                   <td className="n">{money(r.per_day_salary)}</td>
                   <td className="n">{money(r.net_payable)}</td>
-                  <td className="n"><NumberCell value={r.insurance} overridden={r.insurance_overridden} width={84} onSave={v => save(r.emp_code, { insurance: v })} /></td>
-                  <td className="n"><NumberCell value={r.other_deductions} overridden={r.other_deductions_overridden} width={84} onSave={v => save(r.emp_code, { other_deductions: v })} /></td>
-                  <td className="n" title={(r.statutory || []).map(s => `${s.name}: ${s.employee}${s.employer ? ' (company ' + s.employer + ')' : ''}`).join('\n')}><NumberCell value={r.statutory_total} overridden={r.statutory_overridden} width={84} onSave={v => save(r.emp_code, { statutory: v })} /></td>
-                  <td className="n"><NumberCell value={r.variable_pay || ""} placeholder="0" onSave={v => save(r.emp_code, { variable_pay: v })} /></td>
-                  <td className="n"><NumberCell value={r.incentive} overridden={r.incentive_overridden} onSave={v => save(r.emp_code, { incentive: v })} /></td>
-                  <td className="n"><NumberCell value={r.el_days} overridden={r.el_days !== null} placeholder="auto" width={70} onSave={v => save(r.emp_code, { el_days: v })} /></td>
+                  <td className="n"><NumberCell value={r.insurance} overridden={r.insurance_overridden} width={84} mark={r.admin_changes?.insurance} onSave={v => save(r.emp_code, { insurance: v })} /></td>
+                  <td className="n"><NumberCell value={r.other_deductions} overridden={r.other_deductions_overridden} width={84} mark={r.admin_changes?.other_deductions} onSave={v => save(r.emp_code, { other_deductions: v })} /></td>
+                  <td className="n" title={(r.statutory || []).map(s => `${s.name}: ${s.employee}${s.employer ? ' (company ' + s.employer + ')' : ''}`).join('\n')}><NumberCell value={r.statutory_total} overridden={r.statutory_overridden} width={84} mark={r.admin_changes?.statutory} onSave={v => save(r.emp_code, { statutory: v })} /></td>
+                  <td className="n"><NumberCell value={r.variable_pay || ""} placeholder="0" mark={r.admin_changes?.variable_pay} onSave={v => save(r.emp_code, { variable_pay: v })} /></td>
+                  <td className="n"><NumberCell value={r.incentive} overridden={r.incentive_overridden} mark={r.admin_changes?.incentive} onSave={v => save(r.emp_code, { incentive: v })} /></td>
+                  <td className="n"><NumberCell value={r.el_days} overridden={r.el_days !== null} placeholder="auto" width={70} mark={r.admin_changes?.el_days} onSave={v => save(r.emp_code, { el_days: v })} /></td>
                   <td className="n">{money(r.el_pay)}</td>
-                  <td className="n"><NumberCell value={r.extra_work_days} overridden={r.extra_work_days_overridden} width={70} onSave={v => save(r.emp_code, { ew_days: v })} /></td>
+                  <td className="n"><NumberCell value={r.extra_work_days} overridden={r.extra_work_days_overridden} width={70} mark={r.admin_changes?.ew_days} onSave={v => save(r.emp_code, { ew_days: v })} /></td>
                   <td className="n">{money(r.extra_work_pay)}</td>
                   <td className="n">{r.el_earned || 0}</td>
-                  <td className="n"><NumberCell value={r.el_credited} overridden={r.el_credited_overridden} width={70} onSave={v => save(r.emp_code, { el_show: v })} /></td>
+                  <td className="n"><NumberCell value={r.el_credited} overridden={r.el_credited_overridden} width={70} mark={r.admin_changes?.el_show} onSave={v => save(r.emp_code, { el_show: v })} /></td>
                   <td className="n">{r.el_balance || 0}</td>
                   <td className="n">{r.cl_used || 0}</td>
                   <td className="n" style={r.cl_left < 0 ? { color: '#dc2626', fontWeight: 700 } : undefined}>{r.cl_left}</td>

@@ -39,7 +39,9 @@ async function PUT_handler(req: NextRequest) {
     const year = parseInt(body.year);
     if (!empCode || !(month >= 1 && month <= 12) || !year) return jsonError('emp_code, month and year are required', 422);
 
-    if ((await getSheetApproval(month, year)).status === 'SENT') return jsonError('This sheet is with the Admin for approval, so it cannot be changed now', 409);
+    // while the sheet is with the Admin, only the Admin may change it
+    const isAdmin = user.role === 'ADMIN';
+    if (!isAdmin && (await getSheetApproval(month, year)).status === 'SENT') return jsonError('This sheet is with the Admin for approval, so it cannot be changed now', 409);
     const patch: Record<string, number | null> = {};
     for (const key of ['incentive', 'el_days', 'variable_pay', 'ew_days', 'insurance', 'other_deductions', 'statutory', 'el_show']) {
       if (!(key in body)) continue;
@@ -52,7 +54,12 @@ async function PUT_handler(req: NextRequest) {
       const [now] = await computeSalarySheet(month, year, empCode);
       if (now && patch.el_show > now.el_balance) return jsonError(`The EL balance is only ${now.el_balance} day(s)`, 422);
     }
-    await saveAdjustment(empCode, month, year, patch, user.email);
+    let admin;
+    if (isAdmin) {
+      const [r] = await computeSalarySheet(month, year, empCode);
+      admin = { before: r ? { incentive: r.incentive, el_days: r.el_days, variable_pay: r.variable_pay, ew_days: r.extra_work_days, insurance: r.insurance, other_deductions: r.other_deductions, statutory: r.statutory_total, el_show: r.el_credited } : {} };
+    }
+    await saveAdjustment(empCode, month, year, patch, user.email, admin);
     await auditFrom(user, 'salary_adjustment_changed', 'salary', empCode, { month, year, ...patch });
     const [row] = await computeSalarySheet(month, year, empCode);
     return jsonSuccess({ message: 'Saved', row });

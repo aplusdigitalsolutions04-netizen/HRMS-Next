@@ -67,7 +67,13 @@ export async function ensureAdjustmentsTable() {
   if (!have.has('other_deductions')) await execute('ALTER TABLE salary_adjustments ADD COLUMN other_deductions FLOAT NULL');
   if (!have.has('statutory')) await execute('ALTER TABLE salary_adjustments ADD COLUMN statutory FLOAT NULL');
   if (!have.has('el_show')) await execute('ALTER TABLE salary_adjustments ADD COLUMN el_show FLOAT NULL');   // EL days HR puts on this month's payslip
+  // which values the Admin changed on the sheet: { field: { was, at } }, shown highlighted to HR
+  if (!have.has('admin_changes')) await execute('ALTER TABLE salary_adjustments ADD COLUMN admin_changes TEXT NULL');
   adjustmentsReady = true;
+}
+
+export function parseAdminChanges(v: any): Record<string, { was: number | null; at: string }> {
+  try { const o = typeof v === 'string' ? JSON.parse(v) : v; return o && typeof o === 'object' ? o : {}; } catch { return {}; }
 }
 
 export async function getMonthDaysMode(): Promise<'actual' | '30'> {
@@ -103,6 +109,7 @@ export interface SalarySheetRow {
   employer_contrib: number;  // what the company pays on top (not taken from the employee)
   incentive: number;
   incentive_overridden: boolean;
+  admin_changes: Record<string, { was: number | null; at: string }>;
   variable_pay: number;      // typed by HR for the month
   el_days: number | null;    // HR-entered EL days for this month, if any
   el_pay: number;
@@ -173,7 +180,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
     attBy.set(k, t);
   }
 
-  const adj = await query<RowDataPacket[]>('SELECT emp_code, incentive, el_days, variable_pay, ew_days, insurance, other_deductions, statutory, el_show FROM salary_adjustments WHERE month = ? AND year = ?', [month, year]);
+  const adj = await query<RowDataPacket[]>('SELECT emp_code, incentive, el_days, variable_pay, ew_days, insurance, other_deductions, statutory, el_show, admin_changes FROM salary_adjustments WHERE month = ? AND year = ?', [month, year]);
   const adjByEmp = new Map(adj.map(a => [String(a.emp_code), a]));
   const has = (v: any) => v !== null && v !== undefined;
 
@@ -315,6 +322,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
       basic_pay: basic, hra, conveyance_allowance: conv, food_vouchers: food, extra_components: [...extraPaid, ...extraDeds.map(x => ({ key: x.key, label: x.label, amount: r2(x.amount), type: 'deduction' as const })), ...extraAdjs.map(x => ({ key: x.key, label: x.label, amount: r2(x.amount), type: 'adjustment' as const }))], custom_deductions: customDeductions,
       insurance, insurance_overridden: insOverridden, other_deductions: otherDed, other_deductions_overridden: otherOverridden, statutory: stat.lines, statutory_total: stat.employee, statutory_overridden: statOverridden, employer_contrib: stat.employer,
       incentive, incentive_overridden: incentiveOverridden,
+      admin_changes: parseAdminChanges(o?.admin_changes),
       variable_pay: variablePay,
       el_days: elDays, el_pay: elPay,
       extra_work_days: ewDays, extra_work_days_overridden: ewOverridden, extra_work_pay: ewPay,
@@ -351,7 +359,9 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
 export type AdjustmentPatch = { incentive?: number | null; el_days?: number | null; variable_pay?: number | null; ew_days?: number | null; insurance?: number | null; other_deductions?: number | null; statutory?: number | null; el_show?: number | null };
 const ADJ_FIELDS = ['incentive', 'el_days', 'variable_pay', 'ew_days', 'insurance', 'other_deductions', 'statutory', 'el_show'] as const;
 
-export async function saveAdjustment(empCode: string, month: number, year: number, patch: AdjustmentPatch, by: string) {
+// `admin` is given when the Admin makes the change: the value each field showed before, so HR can see what was changed.
+// A later change by HR removes the mark of that field.
+export async function saveAdjustment(empCode: string, month: number, year: number, patch: AdjustmentPatch, by: string, admin?: { before: Record<string, number | null> }) {
   await ensureAdjustmentsTable();
   const existing = await query<RowDataPacket[]>('SELECT * FROM salary_adjustments WHERE emp_code = ? AND month = ? AND year = ?', [empCode, month, year]);
   const merged: Record<string, number | null> = {};
@@ -367,4 +377,13 @@ export async function saveAdjustment(empCode: string, month: number, year: numbe
       [empCode, month, year, merged.incentive, merged.el_days, merged.variable_pay, merged.ew_days, merged.insurance, merged.other_deductions, merged.statutory, merged.el_show, by]
     );
   }
+  const marks = parseAdminChanges(existing[0]?.admin_changes);
+  const at = new Date().toISOString();
+  for (const f of Object.keys(patch)) {
+    if (!admin) { delete marks[f]; continue; }
+    const was = marks[f] ? marks[f].was : admin.before[f] ?? null;
+    if (merged[f] !== null && was !== null && Number(merged[f]) === Number(was)) delete marks[f];   // put back as it was
+    else marks[f] = { was, at };
+  }
+  await execute('UPDATE salary_adjustments SET admin_changes = ? WHERE emp_code = ? AND month = ? AND year = ?', [Object.keys(marks).length ? JSON.stringify(marks) : null, empCode, month, year]);
 }
