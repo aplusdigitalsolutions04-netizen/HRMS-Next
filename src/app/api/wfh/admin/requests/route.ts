@@ -5,6 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission, parsePagination }
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { departmentsByDesignation, deptOf } from '@/lib/emp-dept';
+import { stepIndex, stepView, roleNameMap } from '@/lib/approvalEngine';
 
 // WFH requests for HR. By default the ones that wait for HR (or have no manager step, or whose employee has no reporting manager);
 // ?scope=all shows every request, each with the stage it is at (with_manager, manager_name).
@@ -30,7 +31,7 @@ async function GET_handler(req: NextRequest) {
     const reqs = await query<RowDataPacket[]>('SELECT * FROM wfh_requests ORDER BY applied_on DESC LIMIT 3000');
     const ids = [...new Set(reqs.map(r => clean(r.employee_id)).filter(Boolean))];
     const emps = ids.length
-      ? await query<RowDataPacket[]>(`SELECT id, full_name, emp_code, designation, manager_id FROM employees WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
+      ? await query<RowDataPacket[]>(`SELECT id, full_name, emp_code, email_id, designation, manager_id FROM employees WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
       : [];
     const byId = new Map(emps.map(e => [clean(e.id), e]));
     const mgrIds = [...new Set(emps.map(e => clean(e.manager_id)).filter(Boolean))];
@@ -42,6 +43,7 @@ async function GET_handler(req: NextRequest) {
     const stepType = new Map(steps.map(s => [`${clean(s.workflow_id)}:${Number(s.step_order)}`, s.approver_type]));
 
     const deptMap = await departmentsByDesignation();
+    const stepsBy = await stepIndex(), roleNames = await roleNameMap();
     const rows = [];
     for (const r of reqs) {
       const e = byId.get(clean(r.employee_id));
@@ -51,10 +53,10 @@ async function GET_handler(req: NextRequest) {
       const pending = clean(r.status).toLowerCase() === 'pending';
       const withManager = pending && type === 'MANAGER' && hasManager;
       // the same rule as before: HR sees what waits for HR, what has no workflow, what is decided, and what has nobody at the manager step
-      const forHr = type === 'HR' || !r.workflow_id || !pending || !hasManager;
+      const forHr = type !== 'MANAGER' || !r.workflow_id || !pending || !hasManager;
       if (empQ && clean(e.emp_code) !== empQ) continue;
       if (!all && !forHr) continue;
-      rows.push({ ...r, full_name: e.full_name, emp_code: e.emp_code, designation: e.designation || '', emp_dept: deptOf(deptMap, e.designation), step_type: type, manager_name: mgrName.get(clean(e.manager_id)) || null, with_manager: withManager });
+      rows.push({ ...r, full_name: e.full_name, emp_code: e.emp_code, designation: e.designation || '', emp_dept: deptOf(deptMap, e.designation), step_type: type, manager_name: mgrName.get(clean(e.manager_id)) || null, with_manager: withManager, ...(() => { const v = stepView(r.workflow_id ? stepsBy.get(`${clean(r.workflow_id)}:${Number(r.current_step)}`) || null : null, user, { hasManager: !!clean(e.manager_id), requesterEmail: e.email_id, roleNames, permission: 'approve_wfh' }); return { step_with: v.with, can_act: v.can_act, can_escalate: v.can_escalate }; })() });
     }
     // ?summary=1: one line for each employee (how many requests, in which state) - the Employee-wise view; ?emp_code= : the requests of one employee
     if (searchParams.get('summary')) {

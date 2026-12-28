@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import Pagination, { paginate } from '../shared/Pagination';
 import { appLocale, currencySymbol } from '@/lib/app-config-client';
+import useStatusMaster, { pillStyle } from '../shared/useStatusMaster';
+import { SourceTag, WasLine } from '../shared/AttSource';
 
 const API = '/api';
 const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token') });
@@ -35,7 +37,14 @@ function NumberCell({ value, placeholder, onSave, overridden, width = 92 }) {
   );
 }
 
+const APPR_TEXT = {
+  SENT: ['#92400e', '#fffbeb', '#fde68a', 'With the Admin for approval. The sheet is locked until the Admin decides.'],
+  APPROVED: ['#166534', '#f0fdf4', '#bbf7d0', 'Approved by the Admin. It is back with HR: you can generate the payslips.'],
+  REJECTED: ['#991b1b', '#fef2f2', '#fecaca', 'Sent back by the Admin. It is with HR again: change what was asked and send it again.'],
+};
+
 export default function PayrollSalarySheet() {
+  const sm = useStatusMaster();
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
@@ -47,6 +56,43 @@ export default function PayrollSalarySheet() {
   const [syncing, setSyncing] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [appr, setAppr] = useState({ status: '', can_send: false, can_decide: false });
+  const [att, setAtt] = useState(null);   // { name, code, days } of the employee whose attendance is open
+
+  const loadAppr = useCallback(() => {
+    fetch(`${API}/payroll/salary-sheet/approval?month=${month}&year=${year}`, { headers: auth() })
+      .then(r => r.json()).then(d => setAppr(d && d.status !== undefined ? d : { status: '', can_send: false, can_decide: false })).catch(() => {});
+  }, [month, year]);
+  useEffect(() => { loadAppr(); }, [loadAppr]);
+
+  // Send to the Admin / the Admin's decision. After the decision the sheet is with HR again.
+  const decide = async (action) => {
+    let note = '';
+    if (action === 'send' || action === 'reject') {
+      const r = await Swal.fire({ title: action === 'send' ? 'Send to the Admin for approval?' : 'Send back to HR', input: 'textarea', inputPlaceholder: action === 'send' ? 'Note for the Admin (optional)' : 'What needs to be changed?', showCancelButton: true, confirmButtonText: action === 'send' ? 'Send' : 'Send back' });
+      if (!r.isConfirmed) return;
+      note = r.value || '';
+      if (action === 'reject' && !note.trim()) { Swal.fire({ icon: 'warning', title: 'Write what needs to be changed' }); return; }
+    } else if (!(await Swal.fire({ title: 'Approve this Salary Sheet?', text: 'It goes back to HR to generate the payslips.', showCancelButton: true, confirmButtonText: 'Approve' })).isConfirmed) return;
+    try {
+      const res = await fetch(`${API}/payroll/salary-sheet/approval`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ month, year, action, note }) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || 'Failed');
+      Swal.fire({ icon: 'success', title: d.message, timer: 2200, showConfirmButton: false });
+      loadAppr();
+    } catch (e) { Swal.fire({ icon: 'error', title: 'Could not do that', text: e.message }); }
+  };
+
+  // The month of one employee, day by day (with what a changed day was before)
+  const openAtt = async (r) => {
+    setAtt({ name: r.full_name, code: r.emp_code, days: null });
+    try {
+      const res = await fetch(`${API}/payroll/salary-sheet/attendance?emp_code=${encodeURIComponent(r.emp_code)}&month=${month}&year=${year}`, { headers: auth() });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || 'Failed');
+      setAtt({ name: r.full_name, code: r.emp_code, days: d.days || [] });
+    } catch (e) { setAtt(null); Swal.fire({ icon: 'error', title: 'Attendance', text: e.message }); }
+  };
 
   const load = useCallback(() => {
     setLoading(true);
@@ -151,10 +197,31 @@ export default function PayrollSalarySheet() {
           </select>
           <button className="btn-o" onClick={syncAttendance} disabled={syncing || loading}>{syncing ? 'Syncing...' : '⟳ Refresh now'}</button>
           <button className="btn-o" onClick={exportExcel} disabled={exporting || loading}>{exporting ? 'Exporting...' : '⬇ Export Excel'}</button>
+          {appr.can_send && <button className="btn-o" onClick={() => decide('send')} disabled={loading} title="Give this month's sheet to the Admin to approve">Send to Admin</button>}
           <Link to="/payroll/guide" className="btn-o" style={{ textDecoration: 'none' }}>Guide</Link>
           <Link to="/payroll/generate" className="btn-p">Generate Payroll</Link>
         </div>
       </div>
+
+      {appr.status && APPR_TEXT[appr.status] && (
+        <div style={{ background: APPR_TEXT[appr.status][1], border: `1px solid ${APPR_TEXT[appr.status][2]}`, color: APPR_TEXT[appr.status][0], borderRadius: 10, padding: '10px 14px', fontSize: '.86rem', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <b>{MONTHS[month - 1]} {year}:</b> {APPR_TEXT[appr.status][3]}
+            <div style={{ fontSize: '.78rem', opacity: .85, marginTop: 2 }}>
+              Sent by {String(appr.sent_by || '').split('@')[0]} on {appr.sent_at}{appr.sent_note ? ` - "${appr.sent_note}"` : ''}
+              {appr.decided_at ? ` · ${appr.status === 'APPROVED' ? 'Approved' : 'Sent back'} by ${String(appr.decided_by || '').split('@')[0]} on ${appr.decided_at}${appr.decision_note ? ` - "${appr.decision_note}"` : ''}` : ''}
+            </div>
+          </div>
+          {appr.can_decide && (<>
+            <button className="btn-p" onClick={() => decide('approve')}>Approve</button>
+            <button className="btn-o" onClick={() => decide('reject')}>Send back to HR</button>
+          </>)}
+        </div>
+      )}
+
+      {!loading && rows.length > 0 && rows[0].till_date_days < rows[0].month_days && (
+        <div className="ss-warn" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af' }}>{MONTHS[month - 1]} is still running: salary is worked out only for the days that have come (1st to {rows[0].till_date_days}th), so the amounts are till date. The days still to come are counted in Unpaid Days until they pass.</div>
+      )}
 
       {!loading && (
         <div className="ss-kpis">
@@ -173,7 +240,7 @@ export default function PayrollSalarySheet() {
       <div className="ss-card">
         <div className="ss-toolbar">
           <input className="ss-search" placeholder="Search employee..." value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
-          <span className="ss-hint">Insurance, Other Ded., Statutory Ded., Variable Pay, Incentive, EL Days and Extra Work Days can be typed here for this month. Green = changed from the default (↺ resets it).</span>
+          <span className="ss-hint">Insurance, Other Ded., Statutory Ded., Variable Pay, Incentive, EL Paid Days, Extra Work Days and EL on Payslip can be typed here for this month. Green = changed from the default (↺ resets it).</span>
         </div>
         <div className="ss-wrap">
           <table className="ss-table">
@@ -191,12 +258,12 @@ export default function PayrollSalarySheet() {
                 <th className="n" title="PF, ESI, TDS ... as set up in Payroll > Statutory Deductions. The company's own share is not included.">Statutory Ded.</th>
                 <th className="n">Variable Pay</th>
                 <th className="n">Incentive / Payback</th>
-                <th className="n">EL Days</th>
+                <th className="n" title="EL days paid as money this month">EL Paid Days</th>
                 <th className="n">EL Pay</th>
                 <th className="n">Extra Work Days</th>
                 <th className="n">Extra Work Pay</th>
                 <th className="n" title="EL days earned this month: every Extra Work day earns one EL day">EL Earned</th>
-                <th className="n" title="EL days given this month by the EL period. With Quarterly / Half Yearly / Yearly all the days of the period are given together in its last month">EL Given</th>
+                <th className="n" title="EL days printed on this month's payslip. Type a number to choose it yourself; left alone it follows the employee's EL period">EL on Payslip</th>
                 <th className="n" title="All EL earned up to this month (every Extra Work day). It is only shown and saved; nothing uses it up">EL Balance</th>
                 <th className="n" title="Casual Leave days taken this year (CL = 1 day, CL/2 = half a day)">CL Used</th>
                 <th className="n" title="Casual Leave that can still be taken, by the rules of Masters → Leave Allocation (the days earned so far minus the days used)">CL Left</th>
@@ -228,12 +295,12 @@ export default function PayrollSalarySheet() {
                   <td className="n"><NumberCell value={r.extra_work_days} overridden={r.extra_work_days_overridden} width={70} onSave={v => save(r.emp_code, { ew_days: v })} /></td>
                   <td className="n">{money(r.extra_work_pay)}</td>
                   <td className="n">{r.el_earned || 0}</td>
-                  <td className="n">{r.el_credited ? <b style={{ color: '#15803d' }}>+{r.el_credited}</b> : 0}</td>
+                  <td className="n"><NumberCell value={r.el_credited} overridden={r.el_credited_overridden} width={70} onSave={v => save(r.emp_code, { el_show: v })} /></td>
                   <td className="n">{r.el_balance || 0}</td>
                   <td className="n">{r.cl_used || 0}</td>
                   <td className="n" style={r.cl_left < 0 ? { color: '#dc2626', fontWeight: 700 } : undefined}>{r.cl_left}</td>
                   <td className="n final">{money(r.final_salary)}</td>
-                  <td className="n"><button type="button" className="btn-o" style={{ height: 30, padding: '0 10px', fontSize: 12, whiteSpace: 'nowrap' }} onClick={() => viewSlip(r.emp_code)} title="The salary slip of this month, made from the numbers on this row">View salary slip</button></td>
+                  <td className="n"><button type="button" className="btn-o" style={{ height: 30, padding: '0 10px', fontSize: 12, whiteSpace: 'nowrap', marginRight: 6 }} onClick={() => openAtt(r)} title="The attendance of this employee for the month">View attendance</button><button type="button" className="btn-o" style={{ height: 30, padding: '0 10px', fontSize: 12, whiteSpace: 'nowrap' }} onClick={() => viewSlip(r.emp_code)} title="The salary slip of this month, made from the numbers on this row">View salary slip</button></td>
                 </tr>
               ))}
             </tbody>
@@ -264,6 +331,39 @@ export default function PayrollSalarySheet() {
         {!loading && <Pagination page={page} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={n => { setPageSize(n); setPage(1); }} itemLabel="employees" />}
       </div>
 
+      {att && (
+        <div onClick={() => setAtt(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, width: 'min(860px, 100%)', maxHeight: '86vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div><b style={{ color: '#0f172a' }}>{att.name}</b> <span style={{ color: '#64748b', fontSize: 13 }}>({att.code}) &middot; {MONTHS[month - 1]} {year}</span></div>
+              <button type="button" className="btn-o" onClick={() => setAtt(null)} style={{ height: 30, padding: '0 12px' }}>Close</button>
+            </div>
+            <div style={{ overflow: 'auto' }}>
+              {att.days === null ? <div className="ss-empty">Loading...</div> : att.days.length === 0 ? <div className="ss-empty">No attendance is recorded for this month.</div> : (
+                <table className="ss-table">
+                  <thead><tr><th>Date</th><th>In</th><th>Out</th><th className="n">Hours</th><th>Status</th><th>Remark</th></tr></thead>
+                  <tbody>
+                    {att.days.map(d => {
+                      const abs = (sm.attendance.find(x => x.code === d.status) || {}).behavior === 'absent';
+                      return (
+                        <tr key={d.d} style={abs ? { background: 'rgba(239,68,68,0.13)', boxShadow: 'inset 4px 0 0 #ef4444' } : undefined}>
+                          <td>{d.d.split('-').reverse().join('-')} <span style={{ color: '#94a3b8', fontSize: 12 }}>{String(d.day || '').slice(0, 3)}</span></td>
+                          <td>{d.in_time ? String(d.in_time).slice(0, 5) : '-'}</td>
+                          <td>{d.out_time ? String(d.out_time).slice(0, 5) : '-'}</td>
+                          <td className="n">{Number(d.working_hours || 0).toFixed(1)}</td>
+                          <td><span style={pillStyle(sm.find('attendance', d.status).color)} title={sm.find('attendance', d.status).label}>{d.status}</span></td>
+                          <td style={{ whiteSpace: 'normal' }}><SourceTag source={d.source} style={{ marginRight: 6 }} />{String(d.remark || '').replace(/^Manual entry( by HR)?[:\s-]*/, '')}<WasLine changes={d.changes} /></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <p className="ss-foot">Final Salary Transfer = Net Payable − Deductions + Additions. How every column is worked out, which setting decides what, and how to do each job: <Link to="/payroll/guide">open the Payroll Guide</Link>. Payslips of this month use exactly these numbers.</p>
     </div>
   );
@@ -272,7 +372,7 @@ export default function PayrollSalarySheet() {
 const styles = `
 .ss-page { padding: 0; }
 .ss-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 12px; }
-.ss-kpi { background: #fff; border: 1px solid #eadfd5; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.ss-kpi { background: #fff; border: 1px solid var(--brand-soft-2); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .ss-kpi span { font-size: .74rem; font-weight: 600; color: #64748b; }
 .ss-kpi b { font-family: 'Outfit', sans-serif; font-size: 1.3rem; color: #0f172a; line-height: 1.1; }
 .ss-table th.sn, .ss-table td.sn { width: 44px; text-align: center; color: #94a3b8; font-size: .78rem; font-weight: 600; }

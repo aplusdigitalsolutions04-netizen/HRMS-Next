@@ -1,3 +1,4 @@
+import { foreignEmpCodes } from './attendance-company';
 import { query, execute } from './db';
 import { uuidv4, calcHours } from './utils';
 import { getTeamOfficeApiUrl, getTeamOfficeApiKey, getHalfDayThreshold, resolveAttendanceStatus } from './teamoffice';
@@ -62,9 +63,11 @@ export async function importTeamOfficeMonth(month: number, year: number, byEmail
   const holidays = await getHolidayDates(`${year}-${pad(month)}-01`, `${year}-${pad(month)}-${pad(lastDayOf(year, month))}`);
   const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+  const foreign = await foreignEmpCodes();
   for (const rec of rawRecords) {
     const empCode = rec.Empcode || '';
     if (!empCode) { errors.push('Skipped record with no employee code'); continue; }
+    if (foreign.has(String(empCode))) continue;
     const attendanceDate = rec.DateString || '';
     if (!attendanceDate) { errors.push(`Skipped record for ${empCode}: no date`); continue; }
     const parts = attendanceDate.split('/');
@@ -93,13 +96,13 @@ export async function importTeamOfficeMonth(month: number, year: number, byEmail
     const remark = recognized ? 'Imported from TeamOffice' : `Imported from TeamOffice (raw status: ${rawStatus})`;
 
     try {
-      const existing = await query<RowDataPacket[]>('SELECT id, remark FROM attendance WHERE emp_code = ? AND attendance_date = ?', [empCode, dateStr]);
+      const existing = await query<RowDataPacket[]>('/*all-companies*/ SELECT id, remark FROM attendance WHERE emp_code = ? AND attendance_date = ?', [empCode, dateStr]);
       if (existing.length > 0 && String(existing[0].remark || '').startsWith('Manual entry')) {
         // HR's manual entry (e.g. Work From Home) wins over the sync.
       } else if (existing.length > 0) {
         // Department is not provided by this API - leave the existing value untouched.
         await execute(
-          'UPDATE attendance SET name=?, day=?, in_time=?, out_time=?, working_hours=?, status=?, remark=?, created_by=?, is_status=? WHERE id=?',
+          '/*all-companies*/ UPDATE attendance SET name=?, day=?, in_time=?, out_time=?, working_hours=?, status=?, remark=?, created_by=?, is_status=? WHERE id=?',
           [name || null, day, inTime || null, outTime || null, workingHours, status, remark, byEmail, 1, existing[0].id]
         );
       } else {
@@ -123,19 +126,19 @@ export async function importTeamOfficeMonth(month: number, year: number, byEmail
     const emps = await query<RowDataPacket[]>('SELECT full_name FROM employees WHERE emp_code = ?', [empCode]);
     const empName = emps.length > 0 ? emps[0].full_name : '';
     const metrics = await query<RowDataPacket[]>(
-      `SELECT COALESCE(SUM(${presentWeightSql}), 0) as present, COALESCE(SUM(${absentCountSql}), 0) as absent, COALESCE(SUM(working_hours), 0) as total_hours
+      `/*all-companies*/ SELECT COALESCE(SUM(${presentWeightSql}), 0) as present, COALESCE(SUM(${absentCountSql}), 0) as absent, COALESCE(SUM(working_hours), 0) as total_hours
        FROM attendance WHERE emp_code = ? AND MONTH(attendance_date) = ? AND YEAR(attendance_date) = ?`,
       [empCode, m, y]
     );
     const from = `${y}-${pad(m)}-01`;
     const to = `${y}-${pad(m)}-${pad(lastDayOf(y, m))}`;
     const existingSummary = await query<RowDataPacket[]>(
-      'SELECT id FROM attendance_summary WHERE employee_code = ? AND MONTH(attendance_from_date) = ? AND YEAR(attendance_from_date) = ?',
+      '/*all-companies*/ SELECT id FROM attendance_summary WHERE employee_code = ? AND MONTH(attendance_from_date) = ? AND YEAR(attendance_from_date) = ?',
       [empCode, m, y]
     );
     if (existingSummary.length > 0) {
       await execute(
-        'UPDATE attendance_summary SET employee_name=?, attendance_from_date=?, attendance_to_date=?, total_present_days=?, total_absent_days=?, total_working_hours=? WHERE id=?',
+        '/*all-companies*/ UPDATE attendance_summary SET employee_name=?, attendance_from_date=?, attendance_to_date=?, total_present_days=?, total_absent_days=?, total_working_hours=? WHERE id=?',
         [empName, from, to, metrics[0].present, metrics[0].absent, metrics[0].total_hours, existingSummary[0].id]
       );
     } else {

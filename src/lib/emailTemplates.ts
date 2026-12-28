@@ -1,3 +1,4 @@
+import { titleCase } from './name-case';
 // Shared {{placeholder}} substitution for employee-facing email templates
 // (welcome/credentials emails). Used by both the approval-flow draft creator
 // and the standalone draft-from-template endpoint, which had drifted into
@@ -26,7 +27,7 @@ export function fillEmployeeTemplate(rawBody: string, vars: EmployeeTemplateVars
   const put = (body: string, pattern: RegExp, value: string) => body.replace(pattern, () => value);
   const html = (v: string) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   let body = rawBody || '';
-  body = put(body, /\{{1,2}(candidate_name|name)\}{1,2}/gi, vars.fullName || 'Employee');
+  body = put(body, /\{{1,2}(candidate_name|name)\}{1,2}/gi, titleCase(vars.fullName) || 'Employee');
   body = put(body, /\{{1,2}email\}{1,2}/gi, vars.email || '');
   body = put(body, /\{{1,2}password\}{1,2}/gi, vars.password != null ? html(vars.password) : '********');
   body = put(body, /\{{1,2}emp_code\}{1,2}/gi, vars.empCode || '');

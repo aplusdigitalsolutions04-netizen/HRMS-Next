@@ -2,6 +2,7 @@ import { query, execute } from './db';
 import { RowDataPacket } from 'mysql2';
 import { uuidv4 } from './utils';
 import { attendanceByBehavior, attendanceCodesByBehavior } from './status-master';
+import { logAttendanceChange } from './attendance-changes';
 
 const pad = (v: number) => String(v).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -26,7 +27,7 @@ export async function markWfhDays(employeeId: string, start: any, end: any, by: 
   for (let d = new Date(from.getFullYear(), from.getMonth(), from.getDate()); d <= to; d.setDate(d.getDate() + 1)) {
     const date = ymd(d);
     const day = d.toLocaleDateString('en-US', { weekday: 'long' });
-    const existing = await query<RowDataPacket[]>('SELECT id, status FROM attendance WHERE emp_code = ? AND attendance_date = ?', [empCode, date]);
+    const existing = await query<RowDataPacket[]>('SELECT id, status, in_time, out_time FROM attendance WHERE emp_code = ? AND attendance_date = ?', [empCode, date]);
     if (existing.length > 0) {
       if (keepCodes.includes(existing[0].status)) continue;
       await execute(
@@ -39,6 +40,7 @@ export async function markWfhDays(employeeId: string, start: any, end: any, by: 
         [uuidv4(), empCode, name, null, date, day, wfhCode, by]
       );
     }
+    await logAttendanceChange(empCode, date, existing[0] || null, { in_time: null, out_time: null, status: wfhCode }, by, 'wfh', 'WFH approved');
     marked++;
   }
   return marked;

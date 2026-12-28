@@ -71,6 +71,24 @@ export async function ensureInviteReminderTemplate() {
   await markSeeded('invite_reminder_template_seeded');
 }
 
+// The mail that goes with an announcement. HR changes the words in Settings > Templates.
+export const ANNOUNCEMENT_CATEGORY = 'Announcement';
+export async function ensureAnnouncementTemplate() {
+  if (await seeded('announcement_template_seeded')) return;
+  await ensureTemplateCategories();
+  await execute('INSERT IGNORE INTO template_categories (name, request_kind, is_system) VALUES (?, NULL, 0)', [ANNOUNCEMENT_CATEGORY]);
+  const has = await query<RowDataPacket[]>('SELECT id FROM email_templates WHERE template_type = ? LIMIT 1', [ANNOUNCEMENT_CATEGORY]);
+  if (has.length === 0) {
+    const body = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2937;line-height:1.6;max-width:600px">
+<h2 style="margin:0 0 14px">{title}</h2>
+<p style="margin:0 0 14px">{message}</p>
+<p style="margin:0;color:#64748b">Regards,<br>{company_name}</p></div>`;
+    await execute('INSERT INTO email_templates (id, name, subject, body, variables, template_type, created_on) VALUES (UUID(),?,?,?,?,?,NOW())',
+      [ANNOUNCEMENT_CATEGORY, 'Announcement: {title}', body, JSON.stringify(['title', 'message', 'company_name']), ANNOUNCEMENT_CATEGORY]);
+  }
+  await markSeeded('announcement_template_seeded');
+}
+
 // The mail HR sends from an employee's Documents tab, asking for the papers they have to upload. Like the invite reminder
 // it is a normal template row (put there once), edited by HR in Template Management. {{documents}} becomes the list.
 export const DOCUMENT_REQUEST_TEMPLATE = 'Document Request';

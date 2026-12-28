@@ -49,7 +49,7 @@ export default function LeaveTypes() {
     <div>
       <style>{`
         .lt-t { width:100%; border-collapse:collapse; }
-        .lt-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; }
+        .lt-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid var(--brand-soft-2); text-align:left; }
         .lt-t td { padding:9px 12px; font-size:.84rem; color:#334155; border-bottom:1px solid #f4f6fa; vertical-align:middle; }
         .lt-b { height:28px; padding:0 11px; border-radius:7px; border:1px solid #e2e8f0; background:#fff; font-size:.75rem; font-weight:600; color:#475569; cursor:pointer; }
         .lt-b:hover:not(:disabled) { border-color:var(--brand-line); color:var(--brand-dark); background:var(--brand-soft); }
@@ -71,7 +71,7 @@ export default function LeaveTypes() {
         <button type="submit" className="btn-p" disabled={busy || !name.trim()}>+ Add leave type</button>
       </form>
 
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <table className="lt-t">
           <thead><tr><th style={{ width: 40 }}>#</th><th>Leave type</th><th>Requests</th><th>Status</th><th style={{ width: 180 }}>Actions</th></tr></thead>
           <tbody>

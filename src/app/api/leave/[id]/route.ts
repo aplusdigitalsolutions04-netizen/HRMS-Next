@@ -29,9 +29,12 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     if (type !== lr.leave_type && !(await activeLeaveTypes()).includes(type)) return jsonError('Please pick a leave type from the list', 422);
     if (new Date(end) < new Date(start)) return jsonError('End date must not be before the start date', 422);
     if (!reason) return jsonError('Please enter a reason', 422);
-    const duration = Math.max(1, Math.floor((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1);
+    const span = Math.max(1, Math.floor((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1);
+    const skipList = [...new Set(String(b.skip_dates || '').split(',').map(x => x.trim()).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= start && x <= end))];
+    if (skipList.length >= span) return jsonError('Pick at least one day', 422);
+    const duration = span - skipList.length;
 
-    await execute('UPDATE leave_requests SET leave_type=?, start_date=?, end_date=?, duration=?, reason=? WHERE id=?', [type, start, end, duration, reason, id]);
+    await execute('UPDATE leave_requests SET leave_type=?, start_date=?, end_date=?, duration=?, skip_dates=?, reason=? WHERE id=?', [type, start, end, duration, skipList.join(',') || null, reason, id]);
     const emp = (await query<RowDataPacket[]>('SELECT full_name, emp_code FROM employees WHERE id = ?', [user.id]))[0];
     void mailApproverOfUpdate({
       kind: 'leave', workflowId: lr.workflow_id, currentStep: lr.current_step, employeeId: String(user.id), asUser: { id: user.id, type: user.type },

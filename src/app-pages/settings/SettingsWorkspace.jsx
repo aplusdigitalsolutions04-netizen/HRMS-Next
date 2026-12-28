@@ -11,12 +11,15 @@ const NotificationSettings = lazy(() => import('./NotificationSettings'));
 const CommunicationSettings = lazy(() => import('./CommunicationSettings'));
 const TemplateManagement = lazy(() => import('./TemplateManagement'));
 const RoleManagement = lazy(() => import('./RoleManagement'));
+const ApprovalRules = lazy(() => import('./ApprovalRules'));
+const Companies = lazy(() => import('./Companies'));
 const GoogleDriveSettings = lazy(() => import('./GoogleDriveSettings'));
 const PayslipSettings = lazy(() => import('./PayslipSettings'));
 const HolidaySettings = lazy(() => import('./HolidaySettings'));
 const StatusMaster = lazy(() => import('./StatusMaster'));
 const RequestMails = lazy(() => import('./RequestMails'));
 const RulesLimits = lazy(() => import('./RulesLimits'));
+const AiSettings = lazy(() => import('./AiSettings'));
 
 export default function SettingsWorkspace() {
   const { section } = useParams();
@@ -46,6 +49,10 @@ function renderSection(key, saving, setSaving) {
       return <UserManagement />;
     case 'roles':
       return <RoleManagement />;
+    case 'companies':
+      return <Companies />;
+    case 'approval-rules':
+      return <ApprovalRules />;
     case 'interviews':
       return <InterviewSettings saving={saving} setSaving={setSaving} />;
     case 'attendance':
@@ -66,6 +73,8 @@ function renderSection(key, saving, setSaving) {
       return <RequestMails saving={saving} setSaving={setSaving} />;
     case 'rules':
       return <RulesLimits />;
+    case 'ai':
+      return <AiSettings />;
     case 'google-drive':
       return <GoogleDriveSettings />;
     default:

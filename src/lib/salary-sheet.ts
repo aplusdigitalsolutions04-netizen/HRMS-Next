@@ -6,7 +6,7 @@ import { employeeCodes, inList, attendanceWeights } from './status-master';
 import { applyStructureHistory } from './salary-history';
 import { loadStatutoryRules, computeStatutory } from './statutory';
 import { getLeaveCodes } from './leave-codes';
-import { getClRules } from './leave-attendance';
+import { getClRules, getClQuotas, withQuota } from './leave-attendance';
 import { getLeaveYearStart, fyOf, idxOf, fyMonths, fyStartDate, startIndexOf, getOpening, getOpeningElUpTo } from './leave-year';
 
 const n = (v: any) => Number(v) || 0;
@@ -18,7 +18,8 @@ const pad = (v: number) => String(v).padStart(2, '0');
 // Excel export and payslip generation, so all three always show the same numbers.
 //
 //   Month Days     actual days in the month (or a fixed 30, see Payslip Settings)
-//   UnPaid Days    absent (A) days + 0.5 for every half day (HD)
+//   UnPaid Days    Month Days - Paid Days: absent (A) days, 0.5 for every half day (HD) and, in the running
+//                  month, the days that have not come yet
 //                  - weekly offs, WFH, Extra Work and holidays are always paid
 //                  - a day that is in the Holiday Calendar (Settings) is paid even
 //                    if attendance says absent
@@ -49,6 +50,7 @@ export async function ensureAdjustmentsTable() {
     insurance FLOAT NULL,
     other_deductions FLOAT NULL,
     statutory FLOAT NULL,
+    el_show FLOAT NULL,
     updated_by VARCHAR(100) NULL,
     updated_at DATETIME NULL,
     UNIQUE KEY uq_adj (emp_code, month, year)
@@ -64,6 +66,7 @@ export async function ensureAdjustmentsTable() {
   if (!have.has('insurance')) await execute('ALTER TABLE salary_adjustments ADD COLUMN insurance FLOAT NULL');
   if (!have.has('other_deductions')) await execute('ALTER TABLE salary_adjustments ADD COLUMN other_deductions FLOAT NULL');
   if (!have.has('statutory')) await execute('ALTER TABLE salary_adjustments ADD COLUMN statutory FLOAT NULL');
+  if (!have.has('el_show')) await execute('ALTER TABLE salary_adjustments ADD COLUMN el_show FLOAT NULL');   // EL days HR puts on this month's payslip
   adjustmentsReady = true;
 }
 
@@ -77,6 +80,7 @@ export interface SalarySheetRow {
   full_name: string;
   designation: string;
   month_days: number;
+  till_date_days: number;    // days of the month counted so far: all of them for a month that is over, up to today for the running month
   paid_days: number;
   unpaid_days: number;
   has_attendance: boolean;
@@ -106,7 +110,8 @@ export interface SalarySheetRow {
   extra_work_days_overridden: boolean;
   extra_work_pay: number;
   el_earned: number;         // EL days earned this month (= Extra Work days)
-  el_credited: number;       // EL days given this month by the employee's EL period (the whole period at once, at its end)
+  el_credited: number;       // EL days shown as given on this month's payslip: what HR typed, else by the employee's EL period
+  el_credited_overridden: boolean;
   el_balance: number;        // all EL earned up to this month (only shown, never used up)
   cl_month: number;          // Casual Leave days taken this month (a half Casual Leave is half)
   upl_month: number;         // Unpaid Leave days taken this month
@@ -168,7 +173,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
     attBy.set(k, t);
   }
 
-  const adj = await query<RowDataPacket[]>('SELECT emp_code, incentive, el_days, variable_pay, ew_days, insurance, other_deductions, statutory FROM salary_adjustments WHERE month = ? AND year = ?', [month, year]);
+  const adj = await query<RowDataPacket[]>('SELECT emp_code, incentive, el_days, variable_pay, ew_days, insurance, other_deductions, statutory, el_show FROM salary_adjustments WHERE month = ? AND year = ?', [month, year]);
   const adjByEmp = new Map(adj.map(a => [String(a.emp_code), a]));
   const has = (v: any) => v !== null && v !== undefined;
 
@@ -218,6 +223,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
   for (const c of clRows) clUsedBy.set(String(c.emp_code), (clUsedBy.get(String(c.emp_code)) || 0) + n(c.c) * (c.status === clCodes.paidHalf ? 0.5 : 1));
   // Leave counted from the month of Masters > Leave Allocation > "Count leave from" (the portal started in the middle of a year): earlier months earn no EL
   const clRules = await getClRules();
+  const clQuotas = await getClQuotas();
   const cfm = /^(\d{4})-(\d{2})-\d{2}$/.exec(clRules.countFrom || '');
   const startKey = cfm ? Number(cfm[1]) * 12 + Number(cfm[2]) : 0;
   const beforeStart = (y: number, m: number) => startKey > 0 && y * 12 + m < startKey;
@@ -230,17 +236,18 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
   const clByEmpMonth = new Map<string, number>();
   for (const c of clMonthRows) { const k = `${c.emp_code}|${c.y}|${c.m}`; clByEmpMonth.set(k, (clByEmpMonth.get(k) || 0) + n(c.c) * (c.status === clCodes.paidHalf ? 0.5 : 1)); }
   const clLeftOf = (code: string, joined: string): number => {
+    const own = withQuota(clRules, clQuotas.get(code));
     const jm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(joined || ''));
     const joinedAt = jm ? new Date(+jm[1], +jm[2] - 1, +jm[3]) : null;
     let usedMonth = 0, usedYtd = openingBy.get(code)?.cl_used || 0;
     fyPairs.forEach(([py, pm], i) => { if (i + 1 > cur) return; const v = clByEmpMonth.get(`${code}|${py}|${pm}`) || 0; usedYtd += v; if (i + 1 === cur) usedMonth = v; });
-    if (clRules.afterMonths > 0 && joinedAt) {
+    if (own.afterMonths > 0 && joinedAt) {
       const since = (year - joinedAt.getFullYear()) * 12 + (month - 1 - joinedAt.getMonth());
-      if (since < clRules.afterMonths) return 0;
+      if (since < own.afterMonths) return 0;
     }
-    const start = startIndexOf(clRules, joinedAt, fy, ys);
-    let left = clRules.carry ? clRules.monthly * Math.max(1, cur - start + 1) - usedYtd : clRules.monthly - usedMonth;
-    if (clRules.yearly > 0) left = Math.min(left, clRules.yearly - usedYtd);
+    const start = startIndexOf(own, joinedAt, fy, ys);
+    let left = own.carry ? own.monthly * Math.max(1, cur - start + 1) - usedYtd : own.monthly - usedMonth;
+    if (own.yearly > 0) left = Math.min(left, own.yearly - usedYtd);
     return r2(Math.max(0, left));
   };
   const creditedIn = (code: string, y: number, m: number, period: number) => {
@@ -250,11 +257,14 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
     return t;
   };
 
+  // The running month is paid only for the days that have come (1st to today); the days still to come are not salary yet
+  const nowM = now.getFullYear() * 12 + now.getMonth() + 1, thisM = year * 12 + month;
+  const elapsed = thisM === nowM ? Math.min(monthDays, now.getDate()) : monthDays;
   const sheet = employees.map((e): SalarySheetRow => {
     const a = attBy.get(String(e.emp_code));
     const hasAtt = !!a && a.total > 0;
     const unpaid = hasAtt ? a!.unpaid : 0;
-    const paid = Math.max(0, Math.min(monthDays, monthDays - unpaid));
+    const paid = Math.max(0, Math.min(elapsed, monthDays) - unpaid);
     const factor = monthDays > 0 ? paid / monthDays : 0;
 
     const allExtras = parseExtraComponents(e.extra_components);
@@ -300,7 +310,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
 
     return {
       emp_code: String(e.emp_code), full_name: e.full_name || '', designation: e.designation || '',
-      month_days: monthDays, paid_days: paid, unpaid_days: unpaid, has_attendance: hasAtt,
+      month_days: monthDays, till_date_days: elapsed, paid_days: paid, unpaid_days: r2(Math.max(0, monthDays - paid)), has_attendance: hasAtt,
       salary: r2(salary), per_day_salary: r2(perDay), net_payable: netPayable,
       basic_pay: basic, hra, conveyance_allowance: conv, food_vouchers: food, extra_components: [...extraPaid, ...extraDeds.map(x => ({ key: x.key, label: x.label, amount: r2(x.amount), type: 'deduction' as const })), ...extraAdjs.map(x => ({ key: x.key, label: x.label, amount: r2(x.amount), type: 'adjustment' as const }))], custom_deductions: customDeductions,
       insurance, insurance_overridden: insOverridden, other_deductions: otherDed, other_deductions_overridden: otherOverridden, statutory: stat.lines, statutory_total: stat.employee, statutory_overridden: statOverridden, employer_contrib: stat.employer,
@@ -308,7 +318,7 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
       variable_pay: variablePay,
       el_days: elDays, el_pay: elPay,
       extra_work_days: ewDays, extra_work_days_overridden: ewOverridden, extra_work_pay: ewPay,
-      el_earned: beforeStart(year, month) ? 0 : r2(ewDays), el_credited: r2(creditedIn(code, year, month, period)), el_balance: r2(elBalance),
+      el_earned: beforeStart(year, month) ? 0 : r2(ewDays), el_credited: r2(o && has(o.el_show) ? n(o.el_show) : creditedIn(code, year, month, period)), el_credited_overridden: !!o && has(o.el_show), el_balance: r2(elBalance),
       cl_month: r2(clMonthBy.get(code) || 0), upl_month: r2(uplMonthBy.get(code) || 0),
       cl_used: r2((clUsedBy.get(code) || 0) + (openingBy.get(code)?.cl_used || 0)), cl_left: clLeftOf(code, e.joined),
       total_deductions: totalDed, total_adjustments: totalAdj,
@@ -338,8 +348,8 @@ export async function computeSalarySheet(month: number, year: number, onlyEmpCod
 
 // HR sets a month's manual entries for one employee. null clears an entry (back
 // to the salary structure / attendance value).
-export type AdjustmentPatch = { incentive?: number | null; el_days?: number | null; variable_pay?: number | null; ew_days?: number | null; insurance?: number | null; other_deductions?: number | null; statutory?: number | null };
-const ADJ_FIELDS = ['incentive', 'el_days', 'variable_pay', 'ew_days', 'insurance', 'other_deductions', 'statutory'] as const;
+export type AdjustmentPatch = { incentive?: number | null; el_days?: number | null; variable_pay?: number | null; ew_days?: number | null; insurance?: number | null; other_deductions?: number | null; statutory?: number | null; el_show?: number | null };
+const ADJ_FIELDS = ['incentive', 'el_days', 'variable_pay', 'ew_days', 'insurance', 'other_deductions', 'statutory', 'el_show'] as const;
 
 export async function saveAdjustment(empCode: string, month: number, year: number, patch: AdjustmentPatch, by: string) {
   await ensureAdjustmentsTable();
@@ -348,13 +358,13 @@ export async function saveAdjustment(empCode: string, month: number, year: numbe
   for (const f of ADJ_FIELDS) merged[f] = f in patch ? (patch as any)[f] : existing[0]?.[f] ?? null;
   if (existing.length > 0) {
     await execute(
-      'UPDATE salary_adjustments SET incentive = ?, el_days = ?, variable_pay = ?, ew_days = ?, insurance = ?, other_deductions = ?, statutory = ?, updated_by = ?, updated_at = NOW() WHERE id = ?',
-      [merged.incentive, merged.el_days, merged.variable_pay, merged.ew_days, merged.insurance, merged.other_deductions, merged.statutory, by, existing[0].id]
+      'UPDATE salary_adjustments SET incentive = ?, el_days = ?, variable_pay = ?, ew_days = ?, insurance = ?, other_deductions = ?, statutory = ?, el_show = ?, updated_by = ?, updated_at = NOW() WHERE id = ?',
+      [merged.incentive, merged.el_days, merged.variable_pay, merged.ew_days, merged.insurance, merged.other_deductions, merged.statutory, merged.el_show, by, existing[0].id]
     );
   } else {
     await execute(
-      'INSERT INTO salary_adjustments (emp_code, month, year, incentive, el_days, variable_pay, ew_days, insurance, other_deductions, statutory, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW())',
-      [empCode, month, year, merged.incentive, merged.el_days, merged.variable_pay, merged.ew_days, merged.insurance, merged.other_deductions, merged.statutory, by]
+      'INSERT INTO salary_adjustments (emp_code, month, year, incentive, el_days, variable_pay, ew_days, insurance, other_deductions, statutory, el_show, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW())',
+      [empCode, month, year, merged.incentive, merged.el_days, merged.variable_pay, merged.ew_days, merged.insurance, merged.other_deductions, merged.statutory, merged.el_show, by]
     );
   }
 }

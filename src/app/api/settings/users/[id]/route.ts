@@ -5,6 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, requireRole, now } from '@/lib/uti
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { hashPassword } from '@/lib/auth';
+import { saveUserCompanies, currentCompanyId } from '@/lib/company';
 import { validatePassword } from '@/lib/password-policy';
 import { auditFrom } from '@/lib/audit';
 import { roleName, EMAIL_RE } from '@/lib/admin-users';
@@ -68,7 +69,13 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
       sets.push('must_change_password = ?'); vals.push(body.must_change_password === false ? 0 : 1);
       changes.password_reset = true;
     }
-    if (!sets.length) return jsonSuccess({ message: 'Nothing to change' });
+    // the companies this login may work in (not for the Admin account, who works in all of them)
+    if (!isAdminAccount && (body.company_ids !== undefined || body.all_companies_access !== undefined)) {
+      const coErr = await saveUserCompanies(id, body, await currentCompanyId(req, user));
+      if (coErr) return jsonError(coErr, 422);
+      changes.companies = body.all_companies_access ? 'all' : (body.company_ids || []).length;
+    }
+    if (!sets.length) return jsonSuccess({ message: changes.companies !== undefined ? 'User updated' : 'Nothing to change' });
     sets.push('updated_at = ?'); vals.push(now());
     await execute(`UPDATE hr_admins SET ${sets.join(', ')} WHERE id = ?`, [...vals, id]);
     await auditFrom(user, 'admin_user_updated', 'admin_user', id, { email: changes.email || t.email, ...changes });

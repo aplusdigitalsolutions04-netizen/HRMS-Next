@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import Swal from 'sweetalert2';
 import { API, auth, SettingsCard, FormField, SaveButton } from './shared';
+import { applyCompanyTheme, THEME_PRESETS, DEFAULT_THEME } from '@/lib/company-theme';
 
 export default function CompanySettings({ saving, setSaving }) {
-  const [form, setForm] = useState({ company_name: '', company_website: '', company_email: '', company_phone: '', company_address: '', office_address: '', hr_contact_name: '', hr_contact_phone: '' });
+  const [form, setForm] = useState({ company_name: '', company_website: '', company_email: '', company_phone: '', company_address: '', office_address: '', joining_address: '', theme_color: '', hr_contact_name: '', hr_contact_phone: '' });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -16,6 +17,7 @@ export default function CompanySettings({ saving, setSaving }) {
       const res = await fetch(`${API}/settings/company`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || 'Save failed');
+      applyCompanyTheme(form.theme_color || '');
       Swal.fire({ icon: 'success', title: 'Saved!', text: 'Company settings updated.', timer: 1500, showConfirmButton: false });
     } catch (e) {
       Swal.fire({ icon: 'error', title: 'Error', text: e.message });
@@ -65,6 +67,21 @@ export default function CompanySettings({ saving, setSaving }) {
         <FormField label="Office Address" fullWidth>
           <textarea className="settings-input" rows={3} value={form.office_address || ''} onChange={e => setForm(f => ({ ...f, office_address: e.target.value }))} placeholder="Where the employees work, if it is different from the company address" />
           <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Letters use it as {'{{office_address}}'}. Add your own words for letters under Letters &gt; Letter words, or from the text of a letter.</div>
+        </FormField>
+        <FormField label="Theme Colour" fullWidth>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <input type="color" aria-label="Theme colour" value={form.theme_color || DEFAULT_THEME} onChange={e => { setForm(f => ({ ...f, theme_color: e.target.value })); applyCompanyTheme(e.target.value, false); }} style={{ width: 46, height: 38, padding: 2, border: '1px solid var(--border)', borderRadius: 8, background: 'transparent', cursor: 'pointer' }} />
+            {THEME_PRESETS.map(([n, c]) => (
+              <button type="button" key={c} title={n} aria-label={n} onClick={() => { setForm(f => ({ ...f, theme_color: c === DEFAULT_THEME ? '' : c })); applyCompanyTheme(c, false); }}
+                style={{ width: 28, height: 28, borderRadius: '50%', border: (form.theme_color || DEFAULT_THEME) === c ? '3px solid var(--text-main)' : '2px solid var(--border)', background: c, cursor: 'pointer' }} />
+            ))}
+            <button type="button" className="btn-o" onClick={() => { setForm(f => ({ ...f, theme_color: '' })); applyCompanyTheme('', false); }}>Standard colour</button>
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>The colour of the buttons, menus and highlights for everyone of this company (employees, HR and the Admin). The page shows it at once; press Save Settings to keep it.</div>
+        </FormField>
+        <FormField label="Joining Address" fullWidth>
+          <textarea className="settings-input" rows={3} value={form.joining_address || ''} onChange={e => setForm(f => ({ ...f, joining_address: e.target.value }))} placeholder="Where a new employee reports on the first day. Empty means the office address" />
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Letters use it as {'{{joining_address}}'}, for example in the offer letter.</div>
         </FormField>
       </div>
       <div className="settings-actions"><SaveButton onClick={save} saving={saving} /></div>

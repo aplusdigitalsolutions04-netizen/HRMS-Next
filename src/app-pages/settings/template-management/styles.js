@@ -17,7 +17,7 @@ export const templateManagementStyles = `
         border-color: var(--brand);
         background: var(--brand-soft-2);
         transform: scale(1.01);
-        box-shadow: 0 0 0 4px rgba(111,78,55,.15);
+        box-shadow: 0 0 0 4px rgba(var(--brand-rgb),.15);
     }
     .drop-zone:hover { border-color: var(--brand-mid); background: var(--brand-soft); }
     .file-pill {
@@ -43,13 +43,13 @@ export const templateManagementStyles = `
         background: linear-gradient(135deg, var(--brand-dark), var(--brand));
         color: #fff; border: none; border-radius: 12px;
         padding: 13px 24px; font-size: 1rem; font-weight: 700;
-        cursor: pointer; box-shadow: 0 6px 20px rgba(78,54,38,.3);
+        cursor: pointer; box-shadow: 0 6px 20px rgba(var(--brand-dark-rgb),.3);
         transition: all .25s ease; margin-top: 20px;
         font-family: 'Outfit', sans-serif;
     }
     .extract-btn:hover:not(:disabled) {
         transform: translateY(-2px);
-        box-shadow: 0 10px 30px rgba(78,54,38,.4);
+        box-shadow: 0 10px 30px rgba(var(--brand-dark-rgb),.4);
         filter: brightness(1.08);
     }
     .extract-btn:disabled { opacity: .65; cursor: not-allowed; transform: none !important; }
@@ -87,7 +87,7 @@ export const templateManagementStyles = `
         transition: all .2s; font-family: 'Inter', sans-serif;
         outline: none;
     }
-    .pinput:focus { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 4px rgba(111,78,55,.12); }
+    .pinput:focus { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 4px rgba(var(--brand-rgb),.12); }
     .ptextarea {
         width: 100%; padding: 12px 14px;
         border: 1.5px solid #e2e8f0; border-radius: 10px;
@@ -95,7 +95,7 @@ export const templateManagementStyles = `
         transition: all .2s; font-family: 'monospace';
         outline: none; resize: vertical; min-height: 180px; line-height: 1.6;
     }
-    .ptextarea:focus { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 4px rgba(111,78,55,.12); }
+    .ptextarea:focus { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 4px rgba(var(--brand-rgb),.12); }
     .var-chip {
         display: inline-flex; align-items: center; gap: 4px;
         padding: 4px 12px; border-radius: 50px;

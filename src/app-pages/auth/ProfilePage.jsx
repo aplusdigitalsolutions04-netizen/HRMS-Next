@@ -183,7 +183,7 @@ export default function ProfilePage() {
           display: flex;
           align-items: center;
           justify-content: center;
-          box-shadow: 0 8px 20px rgba(111,78,55, 0.15);
+          box-shadow: 0 8px 20px rgba(var(--brand-rgb), 0.15);
           overflow: hidden;
           border: 2px solid white;
         }

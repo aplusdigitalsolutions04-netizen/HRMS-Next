@@ -263,7 +263,7 @@ export default function EmployeeDashboard() {
                 <rect width="32" height="32" rx="8" fill="url(#brand-grad)"/>
                 <path d="M8 20V12l8-4 8 4v8l-8 4-8-4z" fill="rgba(255,255,255,.2)"/>
                 <circle cx="16" cy="16" r="4" fill="#fff"/>
-                <defs><linearGradient id="brand-grad" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6f4e37"/><stop offset="1" stopColor="#8a6a52"/></linearGradient></defs>
+                <defs><linearGradient id="brand-grad" x1="0" y1="0" x2="32" y2="32"><stop stopColor="var(--brand)"/><stop offset="1" stopColor="var(--brand-mid)"/></linearGradient></defs>
               </svg>
             )}
           </div>

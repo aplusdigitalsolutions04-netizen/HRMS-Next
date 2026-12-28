@@ -5,9 +5,10 @@ import { randomInt } from 'crypto';
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { hashPassword } from '@/lib/auth';
-import { sendEmailDetailed } from '@/lib/email';
+import { sendOtpMail } from '@/lib/login-otp';
 import { employeeCodes, getStatuses } from '@/lib/status-master';
 import { ensureOtpTable, getOtpRow, normEmail, OTP_MINUTES, OTP_RESEND_SECONDS } from '@/lib/password-reset';
+import { titleCase } from '@/lib/name-case';
 
 // Employee enters the email -> an OTP is mailed. The answer is the same whether the email exists or not (nobody can find out who works here).
 async function POST_handler(req: NextRequest) {
@@ -38,14 +39,14 @@ async function POST_handler(req: NextRequest) {
        ON DUPLICATE KEY UPDATE otp_hash = VALUES(otp_hash), expires_at = VALUES(expires_at), attempts = 0, created_at = NOW()`,
       [email, hashPassword(otp)]
     );
-    const name = String(emps[0].full_name || 'there').replace(/[<>&]/g, '');
+    const name = (titleCase(emps[0].full_name) || 'there').replace(/[<>&]/g, '');
     const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#33231a"><p>Hello ${name},</p>
       <p>Your OTP to reset your password is:</p><p style="font-size:26px;font-weight:700;letter-spacing:6px;margin:12px 0">${otp}</p>
       <p>It is valid for ${OTP_MINUTES} minutes and can be used once. If you did not ask for it, you can ignore this mail.</p></div>`;
-    const sent = await sendEmailDetailed(email, 'Your password reset OTP', html);
-    if (!sent.success) {
+    const sent = await sendOtpMail(email, 'Your password reset OTP', html);
+    if (!sent) {
       await execute('DELETE FROM password_reset_otps WHERE email = ?', [email]);
-      console.error('[forgot-password] OTP mail failed:', sent.error);
+      console.error('[forgot-password] OTP mail failed');
       return NextResponse.json({ detail: 'Could not send the OTP email right now. Please contact HR.' }, { status: 503 });
     }
     return NextResponse.json(generic);

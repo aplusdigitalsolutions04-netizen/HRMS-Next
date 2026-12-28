@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Pagination, { paginate } from '../shared/Pagination';
 import useStatusMaster, { pillStyle } from '../shared/useStatusMaster';
 import { Link, useLocation } from 'react-router-dom';
+import { SourceTag, WasLine } from '../shared/AttSource';
 
 const API = '/api';
 const PAGE_SIZE = 10;
@@ -13,9 +14,9 @@ const s = {
   sub: { fontSize: 14, color: '#64748b', margin: '4px 0 0 0' },
   ctrls: { display: 'flex', gap: 12, alignItems: 'center' },
   sel: { height: 36, padding: '0 28px 0 11px', borderRadius: 9, border: '1px solid #e2e8f0', fontSize: 13, color: '#334155', background: '#fff', outline: 'none', cursor: 'pointer' },
-  card: { background: '#fff', borderRadius: 12, border: '1px solid #eadfd5', overflow: 'hidden' },
+  card: { background: '#fff', borderRadius: 12, border: '1px solid var(--brand-soft-2)', overflow: 'hidden' },
   tableWrap: { width: '100%', overflowX: 'auto' },
-  th: { padding: '9px 12px', background: '#f8fafc', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px', borderBottom: '1px solid #eadfd5', textAlign: 'left', whiteSpace: 'nowrap', position: 'sticky', top: 0, zIndex: 1 },
+  th: { padding: '9px 12px', background: '#f8fafc', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px', borderBottom: '1px solid var(--brand-soft-2)', textAlign: 'left', whiteSpace: 'nowrap', position: 'sticky', top: 0, zIndex: 1 },
   td: { padding: '8px 12px', fontSize: 13, color: '#334155', borderBottom: '1px solid #f4f6fa', whiteSpace: 'nowrap' },
   tr: { transition: 'background 0.2s', cursor: 'pointer' },
   backBtn: { display: 'inline-flex', alignItems: 'center', gap: 6, height: 34, padding: '0 13px', borderRadius: 9, border: '1px solid var(--brand-line)', background: '#fff', color: 'var(--brand)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' },
@@ -39,6 +40,7 @@ export default function DailyAttendance() {
   const sm = useStatusMaster();
   const L = (behavior, fallback) => (sm.attendance.find(x => x.behavior === behavior) || {}).label || fallback;
   const [records, setRecords] = useState([]);
+  const [changes, setChanges] = useState({});
   const [loading, setLoading] = useState(true);
   const [selectedEmpCode, setSelectedEmpCode] = useState(null);
 
@@ -119,6 +121,8 @@ export default function DailyAttendance() {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
+      fetch(`${API}/attendance/changes?month=${month}&year=${year}`, { headers: { 'Authorization': `Bearer ${token}` } })
+        .then(r => r.json()).then(c => setChanges(c.changes || {})).catch(() => setChanges({}));
       if (json.success) {
         setRecords(json.data || []);
       } else {
@@ -225,6 +229,10 @@ export default function DailyAttendance() {
   const [mDept, setMDept] = useState('');
   const mDepts = useMemo(() => [...new Set(employees.map(e => e.department).filter(Boolean))].sort(), [employees]);
   // the record of one day, and which group of statuses it belongs to
+  // A whole row is coloured when the day is Absent: red, and amber when leave was applied for that day but nobody has approved it yet
+  const isAbsent = (r) => !!r && !r.missing && (sm.attendance.find(x => x.code === r.status) || {}).behavior === 'absent';
+  const hiRow = (r) => (!isAbsent(r) ? {} : r.pending_leave ? { background: 'rgba(245,158,11,0.20)', boxShadow: 'inset 4px 0 0 #f59e0b' } : { background: 'rgba(239,68,68,0.13)', boxShadow: 'inset 4px 0 0 #ef4444' });
+  const hiTip = (r) => (!isAbsent(r) ? undefined : r.pending_leave ? 'Absent: leave was applied for this day but is not approved yet' : 'Absent');
   const dayRec = (e) => e.days.find(r => String(r.attendance_date).slice(0, 10) === day) || null;
   const groupOf = (rec) => {
     if (!rec) return 'nomark';
@@ -356,7 +364,7 @@ export default function DailyAttendance() {
                     const isEditing = editing && editing.date === String(r.attendance_date).slice(0, 10);
                     const inp = { ...s.sel, padding: '4px 6px', fontSize: 13 };
                     return (
-                      <tr key={r.id} style={{ ...s.tr, cursor: 'default' }}>
+                      <tr key={r.id} style={{ ...s.tr, cursor: 'default', ...hiRow(r) }} title={hiTip(r)}>
                         <td style={{ ...s.td, fontWeight: 500 }}>{fmtDate(r.attendance_date)}<div style={{ fontSize: 12, color: '#94a3b8' }}>{r.day}</div></td>
                         {isEditing ? (
                           <>
@@ -382,7 +390,7 @@ export default function DailyAttendance() {
                             <td style={s.td}>
                               {r.missing ? <span style={{ color: '#94a3b8' }}>No record</span> : <span style={pillStyle(sm.find('attendance', r.status).color)} title={sm.find('attendance', r.status).description}>{sm.find('attendance', r.status).label}</span>}
                             </td>
-                            <td style={{ ...s.td, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.remark}>{r.remark || '-'}</td>
+                            <td style={{ ...s.td, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.remark}><SourceTag source={r.source} style={{ marginRight: 6 }} />{r.remark ? r.remark.replace(/^Manual entry( by HR)?(: updated by HR)?[:\s-]*/, '') : (r.source ? '' : '-')}<WasLine changes={changes[`${r.emp_code}|${String(r.attendance_date).slice(0, 10)}`]} /></td>
                             <td style={s.td}><button style={s.backBtn} onClick={() => startEdit(r)}>{r.missing ? 'Add' : 'Edit'}</button></td>
                           </>
                         )}
@@ -426,10 +434,11 @@ export default function DailyAttendance() {
                   pageEmployees.map((emp, idx) => (
                     <tr
                       key={emp.emp_code}
-                      style={s.tr}
+                      style={{ ...s.tr, ...(day ? hiRow(dayRec(emp)) : {}) }}
+                      title={day ? hiTip(dayRec(emp)) : undefined}
                       onClick={() => setSelectedEmpCode(emp.emp_code)}
                       onMouseOver={e => e.currentTarget.style.background = '#f8fafc'}
-                      onMouseOut={e => e.currentTarget.style.background = 'transparent'}
+                      onMouseOut={e => e.currentTarget.style.background = (day ? hiRow(dayRec(emp)).background : '') || 'transparent'}
                     >
                       <td style={s.td}>{(page - 1) * pageSize + idx + 1}</td>
                       <td style={{ ...s.td, fontWeight: 500 }}>
@@ -448,7 +457,7 @@ export default function DailyAttendance() {
                           <td style={s.td}>{r ? t(r.in_time) : '-'}</td>
                           <td style={s.td}>{r ? t(r.out_time) : '-'}</td>
                           <td style={s.td}>{r ? fmtHours(r.working_hours) : '-'}</td>
-                          <td style={{ ...s.td, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r ? r.remark : ''}>{(r && r.remark) || '-'}</td>
+                          <td style={{ ...s.td, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r ? r.remark : ''}>{r && <SourceTag source={r.source} style={{ marginRight: 6 }} />}{(r && r.remark) ? r.remark.replace(/^Manual entry( by HR)?(: updated by HR)?[:\s-]*/, '') : (r && r.source ? '' : '-')}{r && <WasLine changes={changes[`${r.emp_code}|${String(r.attendance_date).slice(0, 10)}`]} />}</td>
                         </>);
                       })() : (<>
                         <td style={s.td}><span style={s.countPill('#166534', '#dcfce7')}>{emp.present}</span></td>

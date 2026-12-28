@@ -4,11 +4,9 @@ import { RowDataPacket } from 'mysql2';
 import { ALL_PERMISSIONS } from './permissions';
 
 // The people who sign in to run the system (hr_admins) and the role each one has.
-// A role is one of the three built-in ones, or the id of a role made on the Roles page (system_roles).
+// The only built-in role is Admin (the company head). Every other role is made on the Roles page (system_roles).
 export const BUILT_IN_ROLES: { id: string; name: string; note: string }[] = [
-  { id: 'ADMIN', name: 'Admin', note: 'Everything, always. Cannot be limited.' },
-  { id: 'HR', name: 'HR', note: 'HR team. What this person may do is set under Permissions.' },
-  { id: 'HR_STAFF', name: 'HR Staff', note: 'Limited HR work. What this person may do is set under Permissions.' },
+  { id: 'ADMIN', name: 'Admin', note: 'The company head. Everything, always. Cannot be limited.' },
 ];
 export const isBuiltInRole = (r: string) => BUILT_IN_ROLES.some(b => b.id === r);
 
@@ -36,4 +34,4 @@ export function cleanPermissions(raw: any): Record<string, boolean> {
 }
 
 // a role made on the Roles page cannot be called by the name of a built-in one
-export const isReservedRoleName = (n: string) => ['admin', 'hr', 'hr staff', 'hr_staff', 'user'].includes(String(n || '').trim().toLowerCase());
+export const isReservedRoleName = (n: string) => ['admin', 'user'].includes(String(n || '').trim().toLowerCase());

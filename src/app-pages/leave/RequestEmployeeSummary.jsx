@@ -9,14 +9,14 @@ const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token')
 const fmtDate = (d) => { try { return new Date(d + 'T00:00:00').toLocaleDateString(appLocale(), { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d || '—'; } };
 
 export const REQUEST_STYLES = `
-.re-card { background:#fff; border:1px solid #eadfd5; border-radius:12px; overflow:hidden; }
+.re-card { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; overflow:hidden; }
 .re-t { width:100%; border-collapse:collapse; }
-.re-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:10px 14px; border-bottom:1px solid #eadfd5; text-align:left; white-space:nowrap; }
+.re-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:10px 14px; border-bottom:1px solid var(--brand-soft-2); text-align:left; white-space:nowrap; }
 .re-t td { padding:11px 14px; font-size:.84rem; color:#334155; border-bottom:1px solid #f4f6fa; vertical-align:middle; }
-.re-row { cursor:pointer; } .re-row:hover td { background:#faf6f2; }
+.re-row { cursor:pointer; } .re-row:hover td { background:var(--brand-tint); }
 .re-name { font-weight:600; color:#0f172a; } .re-sub { font-size:.72rem; color:#94a3b8; font-weight:500; }
 .re-num { text-align:center; font-weight:700; } .re-zero { color:#cbd5e1; font-weight:600; }
-.re-mh td { background:#faf6f2; font-weight:700; color:#0f172a; border-top:1px solid #eadfd5; }
+.re-mh td { background:var(--brand-tint); font-weight:700; color:#0f172a; border-top:1px solid var(--brand-soft-2); }
 .re-go { color:var(--brand); font-weight:600; font-size:.8rem; white-space:nowrap; }
 .re-chip { display:inline-block; padding:2px 10px; border-radius:20px; font-weight:700; font-size:12px; }
 .re-seg { display:inline-flex; border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; background:#fff; }

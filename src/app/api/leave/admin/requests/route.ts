@@ -6,6 +6,7 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission, parsePagination }
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { departmentsByDesignation, deptOf } from '@/lib/emp-dept';
+import { stepIndex, stepView, roleNameMap } from '@/lib/approvalEngine';
 
 // Leave requests for HR: every request, each with the stage it is at (with_manager, manager_name), so the list always matches the counts
 // above it. A request that still waits for the reporting manager is shown as "With the manager" and cannot be decided here.
@@ -33,7 +34,7 @@ async function GET_handler(req: NextRequest) {
     const reqs = publicLeave(await query<RowDataPacket[]>('SELECT * FROM leave_requests ORDER BY applied_on DESC LIMIT 3000'));
     const ids = [...new Set(reqs.map(r => clean(r.employee_id)).filter(Boolean))];
     const emps = ids.length
-      ? await query<RowDataPacket[]>(`SELECT id, full_name, emp_code, profile_photo, designation, manager_id FROM employees WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
+      ? await query<RowDataPacket[]>(`SELECT id, full_name, emp_code, email_id, profile_photo, designation, manager_id FROM employees WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
       : [];
     const byId = new Map(emps.map(e => [clean(e.id), e]));
     const mgrIds = [...new Set(emps.map(e => clean(e.manager_id)).filter(Boolean))];
@@ -45,6 +46,7 @@ async function GET_handler(req: NextRequest) {
     const stepType = new Map(steps.map(s => [`${clean(s.workflow_id)}:${Number(s.step_order)}`, s.approver_type]));
 
     const deptMap = await departmentsByDesignation();
+    const stepsBy = await stepIndex(), roleNames = await roleNameMap();
     const rows = [];
     for (const r of reqs) {
       const e = byId.get(clean(r.employee_id));
@@ -58,7 +60,7 @@ async function GET_handler(req: NextRequest) {
       if (search && !`${e.full_name || ''} ${e.emp_code || ''}`.toLowerCase().includes(search)) continue;
       const stype = r.workflow_id ? stepType.get(`${clean(r.workflow_id)}:${Number(r.current_step)}`) || null : null;
       const withManager = clean(r.status).toLowerCase() === 'pending' && stype === 'MANAGER' && !!clean(e.manager_id);
-      rows.push({ ...r, emp_name: e.full_name, emp_code: e.emp_code, profile_photo: e.profile_photo, designation: e.designation || '', emp_dept: deptOf(deptMap, e.designation), step_type: stype, manager_name: mgrName.get(clean(e.manager_id)) || null, with_manager: withManager });
+      rows.push({ ...r, emp_name: e.full_name, emp_code: e.emp_code, profile_photo: e.profile_photo, designation: e.designation || '', emp_dept: deptOf(deptMap, e.designation), step_type: stype, manager_name: mgrName.get(clean(e.manager_id)) || null, with_manager: withManager, ...(() => { const v = stepView(r.workflow_id ? stepsBy.get(`${clean(r.workflow_id)}:${Number(r.current_step)}`) || null : null, user, { hasManager: !!clean(e.manager_id), requesterEmail: e.email_id, roleNames, permission: 'approve_leave' }); return { step_with: v.with, can_act: v.can_act, can_escalate: v.can_escalate }; })() });
     }
     // ?summary=1: one line for each employee (how many requests, in which state) - the Employee-wise view; ?emp_code= : the requests of one employee
     if (searchParams.get('summary')) {

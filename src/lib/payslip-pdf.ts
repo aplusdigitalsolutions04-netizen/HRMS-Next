@@ -50,13 +50,14 @@ async function withSheetInfo(p: any, needSheet: boolean) {
     const { computeSalarySheet } = await import('./salary-sheet');
     const [r] = await computeSalarySheet(Number(q.month), Number(q.year), String(q.emp_code));
     if (!r) return q;
-    if (needLeave) q = { ...q, leave_availed: Math.round((r.cl_month + r.upl_month) * 100) / 100, casual_leave: r.cl_month, earned_leave: r.el_earned, el_balance: r.el_balance, cl_left: r.cl_left };
+    if (needLeave) q = { ...q, leave_availed: Math.round((r.cl_month + r.upl_month) * 100) / 100, casual_leave: r.cl_month, earned_leave: r.el_credited, el_balance: r.el_balance, cl_left: r.cl_left };
     if (!q.sheet) q = { ...q, sheet: r };
     return q;
   } catch { return q; }
 }
 
 import { getPayslipLayout, buildSections } from './payslip-layout';
+import { titleCase } from './name-case';
 
 export interface PayslipData {
   el_balance?: number; cl_left?: number; leave_info_set?: number; sheet_json?: string | null;  // the leave lines, and the Salary Sheet row of the month kept in the payslip
@@ -76,29 +77,44 @@ export interface PayslipData {
 export async function generatePDF(p0: PayslipData): Promise<Buffer> {
   const layout = await getPayslipLayout();   // Masters > Payslip Layout: which lines the payslip shows
   const p: any = await withSheetInfo(p0, layout.some(l => l.show && l.source.startsWith('sheet:')));
-  const monthLabel = (monthNames[p.month - 1] || String(p.month)).toUpperCase();
+  const monthLabel = monthNames[p.month - 1] || String(p.month);
   const net = Number(p.net_salary || 0);
-  const netWords = net > 0 ? numberToWords(net) + ' Rupees Only' : '---';
+  const paise = Math.round(net * 100) % 100;
+  const netWords = net > 0 ? 'Rupees ' + numberToWords(Math.floor(Math.round(net * 100) / 100)) + (paise ? ' and ' + twoDigits(paise) + ' Paise' : '') + ' Only' : '-';
 
   const esc = (v: any) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  // Signatures are stored as image data URLs; only those are allowed into the HTML.
-  const signImg = (v?: string) => v && /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? `<img class="sign-img" src="${v}" />` : '<div class="sign-name"></div>';
-  const bracket = (v?: string) => v && v.trim() ? `(${esc(v.trim())})` : '';
-  const row = (label: string, value: any) => `<div class="ip-cell"><span class="ip-label">${label} :</span><span class="ip-value">${value === undefined || value === null || value === '' ? '---' : esc(value)}</span></div>`;
-  const amt = (v: any) => (v === undefined || v === null || v === '') ? '---' : fmt(v);
 
-  // The lines of the four parts, as set in Masters > Payslip Layout (by default: the days and leave, the earnings with the extra columns of the structure,
-  // Medical Insurance and Total Deductions, and the adjustments). The table has as many rows as the longest column.
+  // The structure the company asked for: name and address with the logo, employee details, the month, days and leave,
+  // Particulars beside Deductions, Net Salary and in words, then the footer. A zero amount is printed as "-".
+  // What the layout calls Adjustments (incentive, EL encashment, extra work ...) is money added, so it is under Particulars.
+  const FIXED_INFO = ['paid_days', 'leave_availed', 'casual_leave', 'earned_leave'];   // printed in their own places below
+  const parts = buildSections(p, layout.filter(l => !(l.section === 'info' && FIXED_INFO.includes(l.source))), esc);
   type Cell = [string, string];
-  const parts = buildSections(p, layout, esc);
-  const earnings: Cell[] = parts.earnings, deductions: Cell[] = parts.deductions, adjustments: Cell[] = parts.adjustments;
-  const infoCells: Cell[] = parts.info;
-  const rowCount = Math.max(earnings.length, deductions.length, adjustments.length, 1);
-  const cell = (c?: Cell) => (c ? `<td>${c[0]}</td><td class="col-amt">${c[1]}</td>` : '<td></td><td></td>');
-  // two to a row under the title
-  const infoRowsHtml = (() => { let h = ''; for (let i = 0; i < infoCells.length; i += 2) h += `<div class="ip-row">${row(infoCells[i][0], infoCells[i][1])}${infoCells[i + 1] ? row(infoCells[i + 1][0], infoCells[i + 1][1]) : '<div class="ip-cell"></div>'}</div>`; return h; })();
+  const money = (v: any) => {
+    const n = Math.round(Number(v || 0) * 100) / 100;
+    return n ? n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }) : '-';
+  };
+  const count = (v: any) => String(Math.round(Number(v || 0) * 100) / 100);
+  const earnings: Cell[] = [...parts.earnings, ...parts.adjustments].map(c => [c[0], money(c[1])]);
+  const deductions: Cell[] = parts.deductions.map(c => [c[0], money(c[1])]);
+  const totalEarnings = money(Number(p.gross_salary || 0) + Number(p.total_adjustments || 0));
+  const totalDeductions = money(p.total_deductions);
+  const shown = (v: any) => (v === undefined || v === null || v === '' || v === 'N/A' ? '-' : String(v));
+  const doj = (() => { const d = p.date_of_joining ? new Date(p.date_of_joining) : null; return d && !isNaN(d.getTime()) ? d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '-'; })();
+  const left: Cell[] = [['Employee Name', shown(titleCase(p.full_name))], ['Employee ID', shown(p.emp_code)], ['Date of Joining', doj], ['Location', shown(titleCase(p.location))], ['PAN', shown(p.pan)]];
+  const right: Cell[] = [['Designation', shown(titleCase(p.designation))], ['PayMode', shown(p.pay_mode || 'Bank')], ['Account No', shown(p.account_number)], ['Bank Name', shown(p.bank_name)], ['UAN', shown(p.uan)]];
+  const paidDays = count(p.paid_days), availed = count(p.leave_availed);
+  // EL is printed only when some is given this month: with a Quarterly (or longer) EL period the months in between show no EL at all
+  const leaves: Cell[] = [['CL', count(p.casual_leave)], ...(Number(p.earned_leave) > 0 ? [['EL', count(p.earned_leave)] as Cell] : [])];
+  const extra: Cell[] = parts.info;   // any other line switched on in Payslip Layout
+  const rowCount = Math.max(earnings.length, deductions.length, 1);
+  const period = `${String(monthLabel).slice(0, 3).toUpperCase()}-${String(p.year).slice(-2)}`;
+
+  const detailRows = left.map((l, i) => `<tr><td>${l[0]}:</td><td${i === 0 ? ' class="b"' : ''}>${esc(l[1])}</td><td>${right[i][0]}:</td><td>${esc(right[i][1])}</td></tr>`).join('');
+  const side = (c?: Cell) => (c ? `<td>${c[0]}</td><td class="amt">${c[1]}</td>` : '<td></td><td></td>');
   let bodyRows = '';
-  for (let i = 0; i < rowCount; i++) bodyRows += `<tr>${cell(earnings[i])}${cell(deductions[i])}${cell(adjustments[i])}</tr>`;
+  for (let i = 0; i < rowCount; i++) bodyRows += `<tr>${side(earnings[i])}${side(deductions[i])}<td></td></tr>`;
+  const extraRows = extra.length ? `<div class="leaves">${extra.map(c => `<span><b>${c[0]}:</b> ${c[1]}</span>`).join('')}</div>` : '';
 
   const html = `
     <!DOCTYPE html>
@@ -106,109 +122,62 @@ export async function generatePDF(p0: PayslipData): Promise<Buffer> {
     <head>
       <meta charset="utf-8" />
       <style>
-        :root { --accent: #15803d; --accent-soft: #f1f8f3; --tint: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; }
         * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         @page { size: A4; }
         html, body { background: #fff; color-scheme: light; }
-        body { font-family: 'Segoe UI', Calibri, Arial, 'Helvetica Neue', sans-serif; color: var(--ink); margin: 0; padding: 8px 22px; font-size: 12.5px; line-height: 1.45; }
-        .slip { position: relative; background: var(--tint); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; page-break-inside: avoid; }
-
-        .border-line { display: none; }
-        .header { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 22px 26px 18px; border-bottom: 1px solid var(--line); border-top: 5px solid var(--accent); }
-        .company-name { font-size: 22px; font-weight: 800; letter-spacing: .2px; margin: 0 0 5px; color: var(--ink); }
-        .company-address { font-size: 11.5px; font-weight: 500; margin: 0; color: var(--muted); max-width: 440px; white-space: pre-line; line-height: 1.5; }
-        .logo { max-height: 50px; max-width: 180px; object-fit: contain; }
-
-        .payslip-title { text-align: center; font-weight: 700; font-size: 12.5px; letter-spacing: 2px; padding: 11px 0; background: var(--accent-soft); border-bottom: 1px solid var(--line); text-transform: uppercase; color: var(--accent); }
-
-        .info-grid { margin: 0; border: 0; }
-        .ip-row { display: flex; border-bottom: 1px solid #eef1f5; }
-        .ip-row:last-child { border-bottom: 0; }
-        .ip-cell { flex: 1; display: flex; align-items: baseline; gap: 10px; padding: 9px 26px; min-width: 0; }
-        .ip-cell:first-child { border-right: 1px solid #eef1f5; }
-        .ip-label { font-weight: 600; font-size: 10.5px; letter-spacing: .7px; text-transform: uppercase; color: var(--muted); min-width: 118px; flex-shrink: 0; }
-        .ip-value { font-weight: 600; color: var(--ink); word-break: break-word; }
-
-        .attendance { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #f8fafc; }
-        .attendance .ip-row { border-bottom-color: #e8ecf1; }
-
-        table.main { width: 100%; border-collapse: collapse; margin: 0; }
-        table.main th { text-align: left; font-weight: 700; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--accent); padding: 11px 14px; background: var(--accent-soft); border-bottom: 1px solid #cfe5d6; }
-        table.main th:nth-child(2), table.main th:nth-child(3) { border-left: 1px solid #e5e7eb; }
-        table.main td { padding: 9px 14px; border-bottom: 1px solid #f0f2f5; vertical-align: middle; }
-        table.main td:nth-child(2), table.main td:nth-child(4) { border-right: 1px solid #eef1f5; }
-        .col-amt { width: 88px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
-        .section-head-row td { font-weight: 700; border-bottom: 1px solid #000; padding-top: 10px; }
-        table.main tr.total-row td { font-weight: 700; background: #f8fafc; border-top: 1.5px solid #cbd5e1; border-bottom: 0; padding-top: 11px; padding-bottom: 11px; }
-
-        .net-row { display: flex; justify-content: space-between; align-items: center; padding: 13px 26px; margin: 0; background: var(--accent-soft); color: var(--ink); border-top: 2px solid var(--accent); font-size: 14px; font-weight: 700; letter-spacing: .4px; }
-        .net-row span:last-child { font-size: 19px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
-        .words-row { display: flex; padding: 10px 26px 12px; font-style: italic; color: #475569; border-bottom: 1px solid var(--line); background: transparent; }
-
-        .sign-area { display: flex; justify-content: space-between; gap: 48px; margin: 0; padding: 46px 40px 26px; border-top: 0; }
-        .sign-box { text-align: center; width: 44%; display: flex; flex-direction: column; justify-content: flex-end; }
-        .sign-name { font-size: 16px; font-family: 'Brush Script MT', cursive; margin-bottom: 4px; min-height: 46px; }
-        .sign-img { max-height: 48px; max-width: 100%; object-fit: contain; margin: 0 auto 4px; }
-        .watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 5; overflow: hidden; }
-        .watermark img { width: 66%; max-height: 40%; object-fit: contain; opacity: .07; transform: rotate(-30deg); }
-        .watermark span { font-size: 64px; font-weight: 800; letter-spacing: 4px; color: #15803d; opacity: .06; transform: rotate(-28deg); text-align: center; text-transform: uppercase; white-space: nowrap; }
-        .sign-label { font-weight: 700; color: #1e293b; border-top: 1.5px solid #94a3b8; padding-top: 7px; line-height: 1.5; }
+        body { font-family: Calibri, 'Segoe UI', Arial, 'Helvetica Neue', sans-serif; color: #000; margin: 0; padding: 8px 22px; font-size: 13px; line-height: 1.4; }
+        .slip { page-break-inside: avoid; }
+        .header { display: flex; align-items: center; gap: 12px; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 10px 4px 4px; }
+        .company { flex: 1; text-align: center; min-width: 0; }
+        .company-name { font-size: 23px; font-weight: 700; }
+        .company-address { font-size: 11.5px; font-weight: 700; white-space: pre-line; }
+        .logo { max-height: 100px; max-width: 290px; object-fit: contain; }
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        td, th { padding: 1.5px 4px; text-align: left; vertical-align: top; word-break: break-word; }
+        .details { border-bottom: 1.5px solid #000; }
+        .b { font-weight: 700; }
+        .title { text-align: center; font-weight: 700; font-size: 16px; padding: 2px 0 24px; }
+        .days { display: flex; border-bottom: 1.5px solid #000; padding: 2px 4px; }
+        .days span:nth-child(1) { width: 24%; } .days span:nth-child(2) { width: 36%; text-align: center; } .days span:nth-child(3) { width: 24%; } .days span:nth-child(4) { width: 16%; }
+        .leaves { display: flex; flex-wrap: wrap; border-bottom: 1.5px solid #000; padding: 1px 4px; }
+        .leaves span { width: 20%; }
+        .leaves b { display: inline-block; min-width: 38px; }
+        .pay th { background: #f0f0f0; border-bottom: 1.5px solid #000; }
+        .pay tbody td:nth-child(3), .pay thead th:nth-child(2) { padding-left: 14px; }
+        .pay .amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .pay tr.total td { font-weight: 700; border-top: 1.5px solid #000; border-bottom: 4px double #000; }
+        .net { display: flex; margin-top: 22px; background: #f0f0f0; border-bottom: 1.5px solid #000; padding: 2px 4px; }
+        .net span:first-child { width: 29%; } .net span:last-child { width: 11%; text-align: right; font-weight: 700; white-space: nowrap; }
+        .words { display: flex; padding: 9px 4px 12px; border-bottom: 1.5px solid #000; }
+        .words span:first-child { width: 19%; flex-shrink: 0; } .words span:last-child { font-weight: 700; }
+        .foot { display: flex; justify-content: space-between; padding: 22px 14px 0 4px; font-weight: 700; }
       </style>
     </head>
     <body>
       <div class="slip">
-      <div class="watermark">${p.company_logo && /^(data:image\/|https?:\/\/)/.test(p.company_logo) ? `<img src="${p.company_logo}" />` : `<span>${esc(p.company_name || '')}</span>`}</div>
       <div class="header">
-        <div>
+        <div class="company">
           <div class="company-name">${esc(p.company_name || '')}</div>
           <div class="company-address">${esc(p.company_address)}</div>
         </div>
         ${p.company_logo ? `<img class="logo" src="${p.company_logo}" />` : ''}
       </div>
-
-      <div class="info-grid">
-        <div class="ip-row">${row('Name', p.full_name)}${row('Designation', p.designation)}</div>
-        <div class="ip-row">${row('Employee Id', p.emp_code)}${row('Pay Mode', p.pay_mode || 'Online')}</div>
-        <div class="ip-row">${row('Date of Joining', fmtDate(p.date_of_joining))}${row('Account No', p.account_number)}</div>
-        <div class="ip-row">${row('Location', p.location)}${row('Bank Name', p.bank_name)}</div>
-        <div class="ip-row">${row('PAN', p.pan)}${row('UAN', p.uan || 'N/A')}</div>
-      </div>
-
-      <div class="payslip-title">PAYSLIP FOR THE MONTH OF ${monthLabel}</div>
-
-      ${infoCells.length ? `<div class="attendance">${infoRowsHtml}</div>` : ''}
-
-      <table class="main">
-        <thead>
-          <tr>
-            <th colspan="2" style="width:36%">Earnings</th>
-            <th colspan="2" style="width:34%">Deductions</th>
-            <th colspan="2" style="width:30%">Adjustments</th>
-          </tr>
-        </thead>
+      <table class="details"><colgroup><col style="width:19%"><col style="width:41%"><col style="width:12%"><col style="width:28%"></colgroup>${detailRows}</table>
+      <div class="title">PAYSLIP FOR THE MONTH OF ${period}</div>
+      <div class="days"><span>No of Paid Days:</span><span>${paidDays}</span><span>Leaves Availed:</span><span>${availed}</span></div>
+      <div class="leaves">${leaves.map(c => `<span><b>${c[0]}:</b> ${c[1]}</span>`).join('')}</div>
+      ${extraRows}
+      <table class="pay">
+        <colgroup><col style="width:29%"><col style="width:11%"><col style="width:22%"><col style="width:13%"><col style="width:25%"></colgroup>
+        <thead><tr><th colspan="2">Particulars</th><th colspan="3">Deductions</th></tr></thead>
         <tbody>
           ${bodyRows}
-          <tr class="total-row">
-            <td>Gross Total</td><td class="col-amt">${fmt(p.gross_salary)}</td>
-            <td>Total</td><td class="col-amt">${fmt(p.total_deductions)}</td>
-            <td>Total</td><td class="col-amt">${fmt(p.total_adjustments)}</td>
-          </tr>
+          <tr class="total"><td>Total Payable</td><td class="amt">${totalEarnings}</td><td>Total Deductions</td><td class="amt">${totalDeductions}</td><td></td></tr>
         </tbody>
       </table>
-
-      <div class="net-row"><span>Net Salary&nbsp;:&nbsp;</span><span>${fmt(net)}</span></div>
-      <div class="words-row">Rupees ${netWords}</div>
-
-      <div class="sign-area">
-        <div class="sign-box">
-          ${signImg(p.prepared_signature)}
-          <div class="sign-label">${bracket(p.prepared_by)}<br/>Prepared By</div>
-        </div>
-        <div class="sign-box">
-          ${signImg(p.authorised_signature)}
-          <div class="sign-label">${bracket(p.authorised_by)}<br/>Authorised By</div>
-        </div>
-      </div>
+      <div class="net"><span>Net Salary:</span><span>${money(net)}</span></div>
+      <div class="words"><span>Net Salary in Words:</span><span>${netWords}</span></div>
+      <div class="foot"><span>System Generated, Signature Not Required</span><span>Authorised Signatory</span></div>
       </div>
     </body>
     </html>
@@ -218,7 +187,7 @@ export async function generatePDF(p0: PayslipData): Promise<Buffer> {
     return await withBrowser(html);
   } catch (e: any) {
     console.error('[payslip-pdf] the PDF browser is not available, using the built-in PDF writer:', String(e?.message || e).split(/\r?\n/)[0]);
-    return drawPayslipWithPdfKit(p, { earnings, deductions, adjustments, info: infoCells, rowCount, netWords, monthLabel });
+    return drawPayslipWithPdfKit(p, { left, right, paidDays, availed, leaves, extra, earnings, deductions, rowCount, totalEarnings, totalDeductions, netText: money(net), netWords, period });
   }
 }
 
@@ -252,137 +221,79 @@ const dataImage = async (v?: string): Promise<Buffer | null> => {
 // the standard PDF fonts hold Latin letters only; anything else would print as junk
 const latin = (v: any) => String(v ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/[^\x20-\x7e\xa0-\xff]/g, '');
 
-async function drawPayslipWithPdfKit(p: PayslipData, t: { earnings: [string, string][]; deductions: [string, string][]; adjustments: [string, string][]; info: [string, string][]; rowCount: number; netWords: string; monthLabel: string }): Promise<Buffer> {
+type Pair = [string, string];
+async function drawPayslipWithPdfKit(p: PayslipData, t: { left: Pair[]; right: Pair[]; paidDays: string; availed: string; leaves: Pair[]; extra: Pair[]; earnings: Pair[]; deductions: Pair[]; rowCount: number; totalEarnings: string; totalDeductions: string; netText: string; netWords: string; period: string }): Promise<Buffer> {
   const PDFDocument = (await import('pdfkit')).default as any;
   const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: `Payslip ${p.emp_code} ${p.month}/${p.year}` } });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
 
-  const GREEN = '#15803d', SOFT = '#f1f8f3', INK = '#0f172a', MUTED = '#64748b', LINE = '#e2e8f0';
   const X = 28, W = 539;
-  let y = 28;
-  const txt = (str: any, x: number, yy: number, w: number, o: any = {}) => doc.text(latin(str), x, yy, { width: w, lineBreak: false, ellipsis: true, ...o });
-  const hline = (yy: number, color = LINE) => doc.moveTo(X, yy).lineTo(X + W, yy).lineWidth(0.6).strokeColor(color).stroke();
-
-  // watermark: the company logo, faint and tilted (the company name when there is no logo); drawn first so the text sits on top
-  const mark = await dataImage(p.company_logo);
-  doc.save();
-  doc.rotate(-30, { origin: [X + W / 2, 420] });
-  doc.fillOpacity(0.07);
-  let marked = false;
-  if (mark) { try { doc.opacity(0.07); doc.image(mark, X + W * 0.17, 330, { fit: [W * 0.66, 190], align: 'center', valign: 'center' }); marked = true; } catch { marked = false; } }
-  if (!marked) {
-    doc.fillColor(GREEN).fillOpacity(0.06).font('Helvetica-Bold').fontSize(54);
-    doc.text(latin(p.company_name || '').toUpperCase(), X - 60, 400, { width: W + 120, align: 'center', lineBreak: false });
-  }
-  doc.restore();
-  doc.fillOpacity(1).opacity(1);
+  let y = 30;
+  const txt = (str: any, x: number, yy: number, w: number, bold = false, size = 9.5, o: any = {}) =>
+    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor('#000').text(latin(str), x, yy, { width: w, lineBreak: false, ellipsis: true, ...o });
+  const rule = (yy: number) => doc.moveTo(X, yy).lineTo(X + W, yy).lineWidth(1.1).strokeColor('#000').stroke();
 
   // header
-  doc.rect(X, y, W, 5).fill(GREEN);
-  y += 5;
+  rule(y);
   const logo = await dataImage(p.company_logo);
-  doc.fillColor(INK).font('Helvetica-Bold').fontSize(19);
-  txt(p.company_name || '', X + 20, y + 18, W - 230);
-  doc.fillColor(MUTED).font('Helvetica').fontSize(8.5);
-  doc.text(latin(p.company_address || ''), X + 20, y + 44, { width: W - 230, height: 34 });
-  if (logo) { try { doc.image(logo, X + W - 170, y + 14, { fit: [150, 52], align: 'right' }); } catch { /* a logo that cannot be read is left out */ } }
-  y += 86;
-  hline(y);
+  txt(p.company_name || '', X + 140, y + 22, W - 300, true, 17, { align: 'center' });
+  doc.font('Helvetica-Bold').fontSize(8).text(latin(p.company_address || ''), X + 140, y + 45, { width: W - 300, height: 20, align: 'center' });
+  if (logo) { try { doc.image(logo, X + W - 154, y + 5, { fit: [152, 70], align: 'right', valign: 'center' }); } catch { /* a logo that cannot be read is left out */ } }
+  y += 80;
+  rule(y);
 
   // employee details
-  const info: [string, any, string, any][] = [
-    ['Name', p.full_name, 'Designation', p.designation],
-    ['Employee Id', p.emp_code, 'Pay Mode', p.pay_mode || 'Online'],
-    ['Date of Joining', fmtDate(p.date_of_joining), 'Account No', p.account_number],
-    ['Location', p.location, 'Bank Name', p.bank_name],
-    ['PAN', p.pan, 'UAN', p.uan || 'N/A'],
-  ];
-  const shown = (v: any) => (v === undefined || v === null || v === '' ? '---' : v);
-  const infoRow = (l1: string, v1: any, l2: string, v2: any, yy: number, fill?: string) => {
-    if (fill) doc.rect(X, yy, W, 22).fill(fill);
-    const half = W / 2;
-    [[l1, v1, X], [l2, v2, X + half]].forEach(([l, v, x]: any) => {
-      doc.fillColor(MUTED).font('Helvetica-Bold').fontSize(7).text(latin(String(l).toUpperCase()) + ' :', x + 18, yy + 8, { width: 78, lineBreak: false });
-      doc.fillColor(INK).font('Helvetica-Bold').fontSize(9.5);
-      txt(shown(v), x + 98, yy + 6.5, half - 112);
-    });
-    doc.moveTo(X + half, yy).lineTo(X + half, yy + 22).lineWidth(0.5).strokeColor('#eef1f5').stroke();
-    doc.moveTo(X, yy + 22).lineTo(X + W, yy + 22).lineWidth(0.5).strokeColor('#eef1f5').stroke();
+  y += 3;
+  t.left.forEach(([k, v], i) => {
+    txt(`${k}:`, X + 3, y, 98); txt(v, X + 104, y, 215, i === 0);
+    txt(`${t.right[i][0]}:`, X + 326, y, 68); txt(t.right[i][1], X + 396, y, W - 398);
+    y += 14;
+  });
+  rule(y);
+  txt(`PAYSLIP FOR THE MONTH OF ${t.period}`, X, y + 4, W, true, 12, { align: 'center' });
+  y += 42;
+
+  // days and leave
+  txt('No of Paid Days:', X + 3, y, 120); txt(t.paidDays, X + 135, y, 180, false, 9.5, { align: 'center' });
+  txt('Leaves Availed:', X + 326, y, 90); txt(t.availed, X + 440, y, 60);
+  y += 13; rule(y);
+  const cellsRow = (cells: Pair[]) => {
+    for (let i = 0; i < cells.length; i += 5) {
+      cells.slice(i, i + 5).forEach(([k, v], n) => { txt(`${k}:`, X + 3 + n * (W / 5), y + 3, 70, true); txt(v, X + 3 + n * (W / 5) + Math.max(36, doc.widthOfString(`${latin(k)}:`) + 6), y + 3, 40); });
+      y += 14;
+    }
+    rule(y);
   };
-  info.forEach(r => { infoRow(r[0], r[1], r[2], r[3], y); y += 22; });
+  cellsRow(t.leaves);
+  if (t.extra.length) cellsRow(t.extra);
 
-  // title band
-  doc.rect(X, y, W, 26).fill(SOFT);
-  doc.fillColor(GREEN).font('Helvetica-Bold').fontSize(10.5).text(`PAYSLIP FOR THE MONTH OF ${t.monthLabel}`, X, y + 8, { width: W, align: 'center', characterSpacing: 1.6, lineBreak: false });
-  y += 26;
-  hline(y);
-
-  // days and leave (two to a row)
-  for (let i = 0; i < t.info.length; i += 2) { infoRow(t.info[i][0], t.info[i][1], t.info[i + 1] ? t.info[i + 1][0] : '', t.info[i + 1] ? t.info[i + 1][1] : '', y, '#f8fafc'); y += 22; }
-
-  // earnings / deductions / adjustments
-  const gw = W / 3, aw = 56;
-  doc.rect(X, y, W, 24).fill(SOFT);
-  ['EARNINGS', 'DEDUCTIONS', 'ADJUSTMENTS'].forEach((h, i) => {
-    doc.fillColor(GREEN).font('Helvetica-Bold').fontSize(8.5).text(h, X + i * gw + 12, y + 8, { width: gw - 20, characterSpacing: 1, lineBreak: false });
-  });
-  y += 24;
-  const groups = [t.earnings, t.deductions, t.adjustments];
+  // particulars beside deductions
+  doc.rect(X, y, W, 15).fill('#f0f0f0');
+  rule(y);
+  txt('Particulars', X + 3, y + 3.5, 140, true); txt('Deductions', X + 221, y + 3.5, 140, true);
+  y += 15; rule(y); y += 3;
   for (let i = 0; i < t.rowCount; i++) {
-    groups.forEach((g, gi) => {
-      const c = g[i];
-      if (!c) return;
-      doc.fillColor(INK).font('Helvetica').fontSize(9.5);
-      txt(c[0], X + gi * gw + 12, y + 6.5, gw - aw - 18);
-      doc.font('Helvetica-Bold');
-      txt(c[1], X + gi * gw + gw - aw - 8, y + 6.5, aw, { align: 'right' });
-    });
-    doc.moveTo(X, y + 22).lineTo(X + W, y + 22).lineWidth(0.5).strokeColor('#f0f2f5').stroke();
-    y += 22;
+    const a = t.earnings[i], b = t.deductions[i];
+    if (a) { txt(a[0], X + 3, y, 150); txt(a[1], X + 145, y, 68, false, 9.5, { align: 'right' }); }
+    if (b) { txt(b[0], X + 221, y, 112); txt(b[1], X + 334, y, 68, false, 9.5, { align: 'right' }); }
+    y += 14;
   }
-  doc.rect(X, y, W, 24).fill('#f8fafc');
-  const totals: [string, string][] = [['Gross Total', fmt(p.gross_salary)], ['Total', fmt(p.total_deductions)], ['Total', fmt(p.total_adjustments)]];
-  totals.forEach(([l, v], gi) => {
-    doc.fillColor(INK).font('Helvetica-Bold').fontSize(9.5);
-    txt(l, X + gi * gw + 12, y + 7.5, gw - aw - 18);
-    txt(v, X + gi * gw + gw - aw - 8, y + 7.5, aw, { align: 'right' });
-  });
-  doc.moveTo(X, y).lineTo(X + W, y).lineWidth(1.2).strokeColor('#cbd5e1').stroke();
-  // column dividers over the whole table
-  const top = y - (t.rowCount * 22) - 24;
-  [1, 2].forEach(i => doc.moveTo(X + i * gw, top).lineTo(X + i * gw, y + 24).lineWidth(0.5).strokeColor('#e5e7eb').stroke());
-  y += 24;
+  rule(y);
+  txt('Total Payable', X + 3, y + 3, 140, true); txt(t.totalEarnings, X + 145, y + 3, 68, true, 9.5, { align: 'right' });
+  txt('Total Deductions', X + 221, y + 3, 112, true); txt(t.totalDeductions, X + 334, y + 3, 68, true, 9.5, { align: 'right' });
+  y += 16; rule(y); rule(y + 2.6);
 
   // net salary
-  doc.rect(X, y, W, 34).fill(SOFT);
-  doc.moveTo(X, y).lineTo(X + W, y).lineWidth(1.8).strokeColor(GREEN).stroke();
-  doc.fillColor(INK).font('Helvetica-Bold').fontSize(12).text('Net Salary :', X + 20, y + 11, { lineBreak: false });
-  doc.fillColor(GREEN).fontSize(16);
-  txt(fmt(p.net_salary), X + W - 220, y + 8.5, 200, { align: 'right' });
-  y += 34;
-  doc.fillColor('#475569').font('Helvetica-Oblique').fontSize(9.5);
-  txt(`Rupees ${t.netWords}`, X + 20, y + 9, W - 40);
-  y += 30;
-  hline(y);
-
-  // signatures
-  const sign = async (label: string, name: string | undefined, img: string | undefined, x: number) => {
-    const bw = 190;
-    const buf = await dataImage(img);
-    if (buf) { try { doc.image(buf, x + (bw - 120) / 2, y + 16, { fit: [120, 44], align: 'center' }); } catch { /* left out */ } }
-    doc.moveTo(x, y + 68).lineTo(x + bw, y + 68).lineWidth(1).strokeColor('#94a3b8').stroke();
-    doc.fillColor('#1e293b').font('Helvetica-Bold').fontSize(9.5);
-    if (name && name.trim()) doc.text(`(${latin(name.trim())})`, x, y + 74, { width: bw, align: 'center', lineBreak: false });
-    doc.text(label, x, y + 87, { width: bw, align: 'center', lineBreak: false });
-  };
-  await sign('Prepared By', p.prepared_by, p.prepared_signature, X + 40);
-  await sign('Authorised By', p.authorised_by, p.authorised_signature, X + W - 40 - 190);
-  y += 112;
-
-  // frame around the whole slip
-  doc.rect(X, 28, W, y - 28).lineWidth(0.8).strokeColor(LINE).stroke();
+  y += 22;
+  doc.rect(X, y, W, 16).fill('#f0f0f0');
+  txt('Net Salary:', X + 3, y + 4, 140); txt(t.netText, X + 145, y + 4, 68, true, 9.5, { align: 'right' });
+  y += 16; rule(y);
+  txt('Net Salary in Words:', X + 3, y + 9, 105); txt(t.netWords, X + 112, y + 9, W - 114, true);
+  y += 30; rule(y);
+  txt('System Generated, Signature Not Required', X + 3, y + 20, 300, true);
+  txt('Authorised Signatory', X + W - 190, y + 20, 182, true, 9.5, { align: 'right' });
   doc.end();
   return done;
 }

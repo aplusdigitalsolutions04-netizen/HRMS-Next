@@ -98,7 +98,7 @@ export default function HelpDesk() {
       <style>{`
         .hd-row { cursor: pointer; } .hd-row:hover td { background: #f8fafc; }
         .hd-input { width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 10px; font-size: .88rem; font-family: inherit; outline: none; background: #fff; }
-        .hd-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(111,78,55,.12); }
+        .hd-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(var(--brand-rgb),.12); }
       `}</style>
       <div className="ph">
         <div>
@@ -111,7 +111,7 @@ export default function HelpDesk() {
       </div>
 
       {form && (
-        <form onSubmit={submit} style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 16, marginBottom: 14 }}>
+        <form onSubmit={submit} style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 16, marginBottom: 14 }}>
           <div style={{ fontWeight: 700, marginBottom: 10 }}>New question for HR</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
             <div>
@@ -153,7 +153,7 @@ export default function HelpDesk() {
 
       {error && <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '10px 14px', borderRadius: 10, marginBottom: 12, fontSize: '.85rem' }}>{error}</div>}
 
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           {byEmployee ? (
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -274,7 +274,7 @@ function Thread({ id, isHr, statuses, onBack }) {
       </div>
 
       <style>{`.hd-input { padding: 8px 10px; border: 1.5px solid #e2e8f0; border-radius: 10px; font-size: .85rem; font-family: inherit; outline: none; background: #fff; } .hd-input:focus { border-color: var(--brand); }`}</style>
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 14 }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 14 }}>
         <div style={{ display: 'grid', gap: 10, maxHeight: '55vh', overflowY: 'auto', paddingRight: 4 }}>
           {messages.map(m => {
             const mine = isHr ? m.author_type === 'hr' : m.author_type === 'employee';

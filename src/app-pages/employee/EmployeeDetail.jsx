@@ -242,14 +242,17 @@ const EmployeeDetail = () => {
     const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
     const initials = (employee.full_name || '?').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
     const st = sm.find('employee', employee.status);
+    // Transfer to another company has a page of its own (EmployeeTransfer)
+    const canTransfer = (sessionStorage.getItem('role') === 'ADMIN' || (() => { try { return JSON.parse(sessionStorage.getItem('permissions') || '{}').transfer_employee === true; } catch { return false; } })()) && ['active', 'approved'].includes(String(employee.status || '').toLowerCase());
+    const transfer = () => navigate(`/employees/transfer/${employee.id}`);
     const joined = employee.date_of_joining || employee.created_on;
 
     const Row = ({ label, value }) => (
         <div className="ed-row"><span>{label}</span><b>{value || value === 0 ? value : <em>&mdash;</em>}</b></div>
     );
     const docs = [
-        ['identity_proof', 'Identity Proof'], ['resume_path', 'Latest Resume'], ['marksheet10', '10th Marksheet'], ['marksheet12', '12th Marksheet'],
-        ['ug_document', 'UG Degree'], ['pg_document', 'PG Degree'], ['offer_letter', 'Offer Letter'], ['address_proof', 'Address Proof'],
+        ['identity_proof', 'Identity Proof (PAN Card)'], ['resume_path', 'Latest Resume'], ['marksheet10', '10th Marksheet'], ['marksheet12', '12th Marksheet'],
+        ['ug_document', 'UG Degree'], ['pg_document', 'PG Degree'], ['offer_letter', 'Offer Letter'], ['address_proof', 'Address Proof (Aadhaar Card)'],
         ['appointment_letter', 'Appointment Letter'], ['internship_certificate', 'Internship Certificate'], ['photograph', 'Photograph'],
     ].filter(([k]) => employee[k]);
 
@@ -258,7 +261,7 @@ const EmployeeDetail = () => {
             <style>{`
                 .emp-detail-page { min-height: 60vh; }
                 .ed-grid { display: grid; grid-template-columns: 300px 1fr; gap: 14px; align-items: start; }
-                .ed-card { background: #fff; border: 1px solid #eadfd5; border-radius: 12px; padding: 16px; }
+                .ed-card { background: #fff; border: 1px solid var(--brand-soft-2); border-radius: 12px; padding: 16px; }
                 .ed-card h3 { margin: 0 0 10px; font-size: .78rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .5px; }
                 .ed-profile { text-align: center; }
                 .ed-avatar { width: 84px; height: 84px; border-radius: 50%; margin: 4px auto 10px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg,var(--brand),var(--brand-mid)); color: #fff; font-family: 'Outfit',sans-serif; font-size: 1.7rem; font-weight: 700; overflow: hidden; border: 3px solid var(--brand-soft-2); }
@@ -273,7 +276,7 @@ const EmployeeDetail = () => {
                 .ed-row em { color: #cbd5e1; font-style: normal; }
                 .ed-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
                 .ed-docs { display: grid; grid-template-columns: repeat(auto-fill,minmax(220px,1fr)); gap: 8px; }
-                .ed-doc { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid #eadfd5; border-radius: 10px; color: var(--brand-dark); font-size: .82rem; font-weight: 600; text-decoration: none; background: #f8fbff; }
+                .ed-doc { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid var(--brand-soft-2); border-radius: 10px; color: var(--brand-dark); font-size: .82rem; font-weight: 600; text-decoration: none; background: #f8fbff; }
                 .ed-doc:hover { background: var(--brand-soft); border-color: var(--brand-line); }
                 .ed-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #eef2f7; }
                 @media (max-width: 960px) { .ed-grid { grid-template-columns: 1fr; } .ed-two { grid-template-columns: 1fr; } }
@@ -285,6 +288,7 @@ const EmployeeDetail = () => {
                     <p>Full details, education and uploaded documents.</p>
                 </div>
                 <div className="ph-actions">
+                    {canTransfer && <button type="button" className="btn-p" onClick={transfer} title="The employee leaves this company and joins another one">Transfer to another company</button>}
                     <button type="button" className="btn-o" onClick={() => fromPending ? navigate('/employees/pending') : navigate(-1)}>&larr; Back</button>
                 </div>
             </div>
@@ -297,6 +301,7 @@ const EmployeeDetail = () => {
                     {employee.status && <span style={pillStyle(st.color)}>{st.label}</span>}
                     <div className="ed-facts">
                         <Row label="Employee ID" value={employee.emp_code} />
+                        <Row label="Employee Code" value={employee.employee_code || '—'} />
                         <Row label="Email" value={employee.email_id} />
                         <Row label="Phone" value={employee.mobile_no} />
                         <Row label="Department" value={employee.department} />
@@ -368,7 +373,7 @@ const EmployeeDetail = () => {
                                 <Row label="PAN" value={employee.pan} />
                                 <Row label="UAN" value={employee.uan} />
                                 <Row label="Pay Mode" value={employee.pay_mode} />
-                                <div style={{ marginTop: 14, padding: '10px 12px', border: '1px solid #eadfd5', borderRadius: 10, background: '#f8fafc', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                                <div style={{ marginTop: 14, padding: '10px 12px', border: '1px solid var(--brand-soft-2)', borderRadius: 10, background: '#f8fafc', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                                     <span style={{ fontSize: '.8rem', color: '#475569', flex: 1, minWidth: 220 }}>
                                         The employee can see these details but cannot change them. Allow them to update their bank and contact details once.
                                         {Number(employee.profile_edit_allowed) ? <b style={{ color: '#15803d' }}> Allowed now.</b> : null}
@@ -390,7 +395,7 @@ const EmployeeDetail = () => {
                                     : (
                                         <div style={{ overflowX: 'auto' }}>
                                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '.82rem' }}>
-                                                <thead><tr>{['Tag', 'Asset', 'Given', 'Returned', 'Condition'].map(h => <th key={h} style={{ textAlign: 'left', padding: '7px 10px', fontSize: 11, textTransform: 'uppercase', color: '#64748b', background: '#f8fafc', borderBottom: '1px solid #eadfd5' }}>{h}</th>)}</tr></thead>
+                                                <thead><tr>{['Tag', 'Asset', 'Given', 'Returned', 'Condition'].map(h => <th key={h} style={{ textAlign: 'left', padding: '7px 10px', fontSize: 11, textTransform: 'uppercase', color: '#64748b', background: '#f8fafc', borderBottom: '1px solid var(--brand-soft-2)' }}>{h}</th>)}</tr></thead>
                                                 <tbody>{assets.map(a => (
                                                     <tr key={a.assignment_id}>
                                                         <td style={{ padding: '7px 10px', fontWeight: 700 }}>{a.asset_tag}</td>
@@ -409,7 +414,7 @@ const EmployeeDetail = () => {
                             <>
                                 <style>{`
                                     .dp-t { width:100%; border-collapse:collapse; }
-                                    .dp-t th { text-align:left; font-size:.68rem; text-transform:uppercase; letter-spacing:.4px; color:#64748b; padding:6px 10px; background:#f8fafc; border-bottom:1px solid #eadfd5; white-space:nowrap; }
+                                    .dp-t th { text-align:left; font-size:.68rem; text-transform:uppercase; letter-spacing:.4px; color:#64748b; padding:6px 10px; background:#f8fafc; border-bottom:1px solid var(--brand-soft-2); white-space:nowrap; }
                                     .dp-t td { padding:5px 10px; font-size:.8rem; border-bottom:1px solid #f1f5f9; vertical-align:middle; }
                                     .dp-t tr:last-child td { border-bottom:none; }
                                 `}</style>
@@ -417,7 +422,7 @@ const EmployeeDetail = () => {
                                     <h3 style={{ margin: 0 }}>Documents</h3>
                                     <span style={{ fontSize: '.76rem', color: '#64748b' }}>Tick the documents the employee must upload. Once a document is in, the employee cannot upload it again unless you allow it (one upload at a time).</span>
                                 </div>
-                                <div style={{ border: '1px solid #eadfd5', borderRadius: 10, overflow: 'hidden', marginBottom: 10 }}>
+                                <div style={{ border: '1px solid var(--brand-soft-2)', borderRadius: 10, overflow: 'hidden', marginBottom: 10 }}>
                                     <table className="dp-t">
                                         <thead><tr><th>Document</th><th>Status</th><th style={{ textAlign: 'center' }}>Compulsory</th><th>Valid till</th><th>Upload permission</th></tr></thead>
                                         <tbody>

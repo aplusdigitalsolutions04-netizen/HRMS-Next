@@ -48,6 +48,19 @@ export default function AdminWFHManagement() {
 
   useEffect(() => { fetchRequests(1); }, [scope]);
 
+
+  // "Send to Admin": the rule of this request lets this person pass it up instead of deciding it
+  const handleEscalate = async (r, kind) => {
+    const note = window.prompt('Send this request to the Admin for a decision? You can add a short note for the Admin (optional):');
+    if (note === null) return;
+    setProcessing(true);
+    try {
+      const res = await fetch(`${API}/approvals/escalate`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, id: r.id, note }) });
+      const d = await res.json(); if (!res.ok) throw new Error(d.detail || d.message || 'Failed');
+      setReviewReq(null); fetchRequests(page);
+    } catch (err) { alert(err.message); } finally { setProcessing(false); }
+  };
+
   const handleApprove = async (id) => {
     setProcessing(true);
     try { 
@@ -163,9 +176,9 @@ export default function AdminWFHManagement() {
                       <td style={{ padding: '12px 16px', fontSize: 13, whiteSpace: 'nowrap', color: '#475569' }}>{formatDT(r.start_date)} - {formatDT(r.end_date)}</td>
                       <td style={{ padding: '12px 16px', fontSize: 13, color: '#475569', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.reason}</td>
                       <td style={{ padding: '12px 16px', fontSize: 13, whiteSpace: 'nowrap', color: '#475569' }}>{formatDT(r.applied_on)}</td>
-                      <td style={{ padding: '12px 16px', fontSize: 13 }}>{statusBadge(r.status)}{r.with_manager ? <div style={{ fontSize: 11.5, color: '#b45309', marginTop: 4 }}>With the manager{r.manager_name ? ': ' + r.manager_name : ''}</div> : null}</td>
+                      <td style={{ padding: '12px 16px', fontSize: 13 }}>{statusBadge(r.status)}{r.with_manager ? <div style={{ fontSize: 11.5, color: '#b45309', marginTop: 4 }}>With the manager{r.manager_name ? ': ' + r.manager_name : ''}</div> : (r.status || '').toLowerCase() === 'pending' && r.can_act === false && r.step_with ? <div style={{ fontSize: 11.5, color: '#b45309', marginTop: 4 }}>With {r.step_with}</div> : null}</td>
                       <td style={{ padding: '12px 16px' }}>
-                        {(r.status || '').toLowerCase() === 'pending' && !r.with_manager ? (
+                        {(r.status || '').toLowerCase() === 'pending' && !r.with_manager && r.can_act !== false ? (
                           <button onClick={() => setReviewReq(r)} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#10b981', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Review</button>
                         ) : (
                           <button onClick={() => setReviewReq(r)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}>View</button>
@@ -205,11 +218,13 @@ export default function AdminWFHManagement() {
             <h5 style={{ fontSize: 13, color: '#10b981', fontWeight: 600, marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Reason</h5>
             <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: '#f8fafc', fontSize: 13, color: '#0f172a', lineHeight: 1.5 }}>{reviewReq.reason || 'No reason provided.'}</div>
             
-            {(reviewReq.status || '').toLowerCase() === 'pending' && !reviewReq.with_manager && (
+            {(reviewReq.status || '').toLowerCase() === 'pending' && !reviewReq.with_manager && reviewReq.can_act === false && reviewReq.step_with && <div style={{ marginBottom: 16, padding: '10px 14px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 13 }}>This request is with {reviewReq.step_with} for a decision. You can look at it here.</div>}
+            {(reviewReq.status || '').toLowerCase() === 'pending' && !reviewReq.with_manager && reviewReq.can_act !== false && (
               <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 {!showRejectInput ? (
                   <>
                     <button disabled={processing} onClick={() => handleApprove(reviewReq.id)} style={{ padding: '10px 24px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', flex: 1 }}>{processing ? 'Processing...' : 'Approve Request'}</button>
+                    {reviewReq.can_escalate && <button disabled={processing} onClick={() => handleEscalate(reviewReq, 'wfh')} style={{ padding: '10px 18px', borderRadius: 8, border: '1px solid #c7d2fe', background: '#eef2ff', color: '#3730a3', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Send to Admin</button>}
                     <button disabled={processing} onClick={() => setShowRejectInput(true)} style={{ padding: '10px 24px', borderRadius: 8, border: '1px solid #fecaca', background: '#fff', color: '#dc2626', fontSize: 14, fontWeight: 600, cursor: 'pointer', flex: 1 }}>Reject Request</button>
                   </>
                 ) : (

@@ -44,7 +44,7 @@ async function handleChangePassword(req: NextRequest) {
       await execute('UPDATE employee_credentials SET password = ? WHERE employee_id = ? ORDER BY created_at DESC LIMIT 1', [encryptSecret(new_password), user.id]).catch(() => {});
     }
     await applySessionConfig();
-    const access_token = createToken({ sub: String(user.id), email: user.email, role: user.role, type: user.type, must_change_password: false, pf: passwordFingerprint(hashed) });
+    const access_token = createToken({ sub: String(user.id), email: user.email, role: user.role, type: user.type, must_change_password: false, pf: passwordFingerprint(hashed), cid: user.companyId });
     return NextResponse.json({ message: 'Password changed successfully', access_token });
   } catch (e: any) {
     return jsonError(e, 500);

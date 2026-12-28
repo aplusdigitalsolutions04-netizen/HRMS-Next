@@ -1,3 +1,4 @@
+import { foreignEmpCodes } from './attendance-company';
 import { query, execute } from './db';
 import { calcHours, uuidv4 } from './utils';
 import { isHoliday } from './holidays';
@@ -98,6 +99,8 @@ export async function resolveAttendanceStatus(o: {
   const offDay = weeklyOff || o.isHoliday
     || (!knownDate && (behavior === 'week_off' || behavior === 'holiday' || existing?.behavior === 'week_off' || existing?.behavior === 'extra_work'));
   if (offDay && punched) return { status: await code('extra_work', 'EW'), recognized };
+  // Came in but never punched out (a day that is over): a Half Day, until the person applies for a correction and HR approves it
+  if (!o.live && punched && !complete && !weeklyOff && !o.isHoliday) return { status: await code('half_day', 'HD'), recognized };
   if (weeklyOff && !o.isHoliday) return { status: await code('week_off', 'WO'), recognized };
   if (o.isHoliday && behavior === 'absent') return { status: await code('holiday', 'HOL'), recognized };
   if (behavior === 'present') {
@@ -117,7 +120,17 @@ export async function resolveAttendanceStatus(o: {
 // with an IN punch is counted in right away, even before their OUT punch exists, and
 // the OUT time is filled in the next time this runs. People with no punch are left
 // alone (not marked absent mid-day). HR's manual entries are never overwritten.
-export async function syncTodayPunches(empCode: string, createdBy: string, date: Date = new Date()): Promise<{ synced: boolean; count: number; reason?: string }> {
+// Two syncs running at the same moment (the background timer, a page poll, a hot reload) would both find "no row yet"
+// and both insert it, so the same day appeared many times. Runs are therefore queued: one at a time, process-wide.
+const gl = globalThis as any;
+export function syncTodayPunches(empCode: string, createdBy: string, date: Date = new Date()): Promise<{ synced: boolean; count: number; reason?: string }> {
+  const run = () => syncTodayPunchesNow(empCode, createdBy, date);
+  const next = (gl.__punchSyncChain || Promise.resolve()).then(run, run);
+  gl.__punchSyncChain = next.catch(() => undefined);
+  return next;
+}
+
+async function syncTodayPunchesNow(empCode: string, createdBy: string, date: Date): Promise<{ synced: boolean; count: number; reason?: string }> {
   const apiKey = await getTeamOfficeApiKey();
   if (!apiKey) return { synced: false, count: 0, reason: 'TeamOffice not configured' };
   const apiUrl = await getTeamOfficeApiUrl();
@@ -138,14 +151,15 @@ export async function syncTodayPunches(empCode: string, createdBy: string, date:
   const threshold = await getHalfDayThreshold();
   const todayIsHoliday = await isHoliday(dateStr);
   let count = 0;
+  const foreign = await foreignEmpCodes();
   for (const rec of data.InOutPunchData || []) {
     const code = String(rec.Empcode || '');
     const inTime = parsePunchTime(rec.INTime);
-    if (!code || !inTime) continue;
+    if (!code || !inTime || foreign.has(code)) continue;
     const outTime = parsePunchTime(rec.OUTTime);
     const hours = parseFloat(calcHours(inTime, outTime)) || 0;
 
-    const existing = await query<RowDataPacket[]>('SELECT id, status, remark FROM attendance WHERE emp_code = ? AND attendance_date = ?', [code, dateStr]);
+    const existing = await query<RowDataPacket[]>('/*all-companies*/ SELECT id, status, remark FROM attendance WHERE emp_code = ? AND attendance_date = ?', [code, dateStr]);
     // Manual entries (e.g. Work From Home) are never overwritten by a sync.
     if (existing[0]?.remark?.startsWith('Manual entry')) continue;
     const { status } = await resolveAttendanceStatus({
@@ -154,7 +168,7 @@ export async function syncTodayPunches(empCode: string, createdBy: string, date:
     });
     if (existing.length > 0) {
       await execute(
-        'UPDATE attendance SET in_time=?, out_time=?, working_hours=?, status=?, remark=?, is_status=1 WHERE id=?',
+        '/*all-companies*/ UPDATE attendance SET in_time=?, out_time=?, working_hours=?, status=?, remark=?, is_status=1 WHERE id=?',
         [inTime, outTime || null, hours, status, 'Imported from TeamOffice', existing[0].id]
       );
     } else {

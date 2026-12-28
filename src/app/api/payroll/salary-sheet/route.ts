@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, checkPermission } from '@/lib/utils';
 import { computeSalarySheet, saveAdjustment, getMonthDaysMode } from '@/lib/salary-sheet';
 import { auditFrom } from '@/lib/audit';
+import { getSheetApproval } from '@/lib/salary-sheet-approval';
 
 function period(searchParams: URLSearchParams) {
   const now = new Date();
@@ -38,13 +39,18 @@ async function PUT_handler(req: NextRequest) {
     const year = parseInt(body.year);
     if (!empCode || !(month >= 1 && month <= 12) || !year) return jsonError('emp_code, month and year are required', 422);
 
+    if ((await getSheetApproval(month, year)).status === 'SENT') return jsonError('This sheet is with the Admin for approval, so it cannot be changed now', 409);
     const patch: Record<string, number | null> = {};
-    for (const key of ['incentive', 'el_days', 'variable_pay', 'ew_days', 'insurance', 'other_deductions', 'statutory']) {
+    for (const key of ['incentive', 'el_days', 'variable_pay', 'ew_days', 'insurance', 'other_deductions', 'statutory', 'el_show']) {
       if (!(key in body)) continue;
       if (body[key] === null || body[key] === '') { patch[key] = null; continue; }
       const v = Number(body[key]);
       if (isNaN(v) || v < 0) return jsonError(`${key} must be a non-negative number`, 422);
       patch[key] = v;
+    }
+    if (patch.el_show != null) {
+      const [now] = await computeSalarySheet(month, year, empCode);
+      if (now && patch.el_show > now.el_balance) return jsonError(`The EL balance is only ${now.el_balance} day(s)`, 422);
     }
     await saveAdjustment(empCode, month, year, patch, user.email);
     await auditFrom(user, 'salary_adjustment_changed', 'salary', empCode, { month, year, ...patch });

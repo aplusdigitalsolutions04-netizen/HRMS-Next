@@ -89,7 +89,7 @@ export default function Navigation({ collapsed, onToggleCollapse, pathname }) {
                   <rect width="32" height="32" rx="8" fill="url(#brand-grad)"/>
                   <path d="M8 20V12l8-4 8 4v8l-8 4-8-4z" fill="rgba(255,255,255,.2)"/>
                   <circle cx="16" cy="16" r="4" fill="#fff"/>
-                  <defs><linearGradient id="brand-grad" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6f4e37"/><stop offset="1" stopColor="#8a6a52"/></linearGradient></defs>
+                  <defs><linearGradient id="brand-grad" x1="0" y1="0" x2="32" y2="32"><stop stopColor="var(--brand)"/><stop offset="1" stopColor="var(--brand-mid)"/></linearGradient></defs>
                 </svg>
               )}
             </div>
@@ -146,6 +146,7 @@ export default function Navigation({ collapsed, onToggleCollapse, pathname }) {
             {navDropdown('leave-wfh', 'Leave & WFH',
               '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
               <>
+                {navLink('/leave/overview', null, 'Leave Overview', 'view_leave', true)}
                 {navLink('/leave/manage', null, 'Leave Management', 'view_leave', true)}
                 {navLink('/wfh/manage', null, 'WFH Management', 'view_wfh', true)}
               </>,

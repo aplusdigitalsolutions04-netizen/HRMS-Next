@@ -5,6 +5,7 @@ import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { auditFrom } from '@/lib/audit';
 import { recalcAttendanceSummary } from '@/lib/attendance-summary';
+import { logAttendanceChange } from '@/lib/attendance-changes';
 
 async function POST_handler(req: NextRequest) {
   try {
@@ -43,9 +44,10 @@ async function POST_handler(req: NextRequest) {
     const workingHours = parseFloat(calcHours(inTime || undefined, outTime || undefined)) || 0;
 
     await execute(
-      "UPDATE attendance SET in_time=?, out_time=?, working_hours=?, status=?, remark='Manual entry: updated by HR', created_by=?, is_status=1 WHERE id=?",
+      "UPDATE attendance SET in_time=?, out_time=?, working_hours=?, status=?, remark='Manual entry by HR', created_by=?, is_status=1 WHERE id=?",
       [inTime, outTime, workingHours, status, user.email, attendanceId]
     );
+    await logAttendanceChange(rows[0].emp_code, rows[0].d, { in_time: rows[0].in_time, out_time: rows[0].out_time, status: rows[0].status }, { in_time: inTime, out_time: outTime, status }, user.email, 'manual', body.reason || null);
     // the month in the Attendance Summary follows the corrected day at once
     const [yy, mm] = String(rows[0].d).split('-').map(Number);
     if (yy && mm) await recalcAttendanceSummary(rows[0].emp_code, mm, yy);

@@ -18,7 +18,7 @@ async function GET_handler(req: NextRequest) {
     if (!user) return jsonError('Not authenticated', 401);
     const emp = (await query<RowDataPacket[]>("SELECT emp_code, DATE_FORMAT(date_of_joining, '%Y-%m-%d') AS joined FROM employees WHERE email_id = ?", [user.email || user.id]))[0];
     if (!emp) return jsonError('Employee not found', 404);
-    const rules = await getClRules();
+    const rules = await getClRules(emp.emp_code);
     const lc = await getLeaveCodes();
     const now = new Date(); const y = now.getFullYear(), m = now.getMonth() + 1;
     const ys = await getLeaveYearStart();

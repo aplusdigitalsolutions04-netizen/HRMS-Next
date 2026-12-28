@@ -5,6 +5,7 @@ import { getAuthUser, checkPermission } from '@/lib/utils';
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { employeeCodesWithout } from '@/lib/status-master';
+import { attendanceSource, cleanRemark } from '@/lib/attendance-changes';
 
 async function GET_handler(req: NextRequest) {
   try {
@@ -58,7 +59,17 @@ async function GET_handler(req: NextRequest) {
 
     const records = await query<RowDataPacket[]>(sql, [month, year, ...excluded, month, year]);
 
-    return NextResponse.json({ success: true, data: records });
+    // leave that was applied for but is not approved yet: its days are flagged so an Absent day under it stands out
+    const pend = await query<RowDataPacket[]>(
+      `SELECT e.emp_code, DATE_FORMAT(lr.start_date, '%Y-%m-%d') AS s, DATE_FORMAT(lr.end_date, '%Y-%m-%d') AS en, lr.skip_dates
+       FROM leave_requests lr JOIN employees e ON e.id = lr.employee_id
+       WHERE lr.status = 'Pending' AND lr.end_date >= STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d') AND lr.start_date <= LAST_DAY(STR_TO_DATE(CONCAT(?, '-', ?, '-01'), '%Y-%m-%d'))`,
+      [year, month, year, month]).catch(() => [] as RowDataPacket[]);
+    const pendBy = new Map<string, any[]>();
+    for (const p of pend) { const a = pendBy.get(p.emp_code) || []; a.push(p); pendBy.set(p.emp_code, a); }
+    const isPending = (x: any) => (pendBy.get(x.emp_code) || []).some(p => x.attendance_date >= p.s && x.attendance_date <= p.en && !String(p.skip_dates || '').split(',').includes(x.attendance_date));
+
+    return NextResponse.json({ success: true, data: records.map((x: any) => ({ ...x, source: attendanceSource(x.remark), remark: cleanRemark(x.remark), pending_leave: !!x.attendance_date && isPending(x) })) });
   } catch (e: any) {
     return NextResponse.json({ success: false, error: e?.message || 'Server error' }, { status: 500 });
   }

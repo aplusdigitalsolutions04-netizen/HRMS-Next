@@ -120,11 +120,11 @@ export default function RequestMails({ saving, setSaving }) {
 }
 
 const CSS = `
-.rq-how { background:var(--brand-soft,#f4ede7); border:1px solid var(--brand-line,#d9c5b3); border-radius:10px; padding:11px 14px; margin-bottom:14px; font-size:.84rem; color:#475569; line-height:1.55; }
+.rq-how { background:var(--brand-soft,var(--brand-soft)); border:1px solid var(--brand-line,var(--brand-line)); border-radius:10px; padding:11px 14px; margin-bottom:14px; font-size:.84rem; color:#475569; line-height:1.55; }
 .rq-how > b { display:block; font-size:.72rem; text-transform:uppercase; letter-spacing:.4px; color:var(--brand-dark); margin-bottom:3px; } .rq-how p { margin:0; }
 .rq-how a, .rq-vars a { color:var(--brand); font-weight:600; }
-.rq-card { background:#fff; border:1px solid #eadfd5; border-radius:12px; margin-bottom:12px; overflow:hidden; }
-.rq-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:11px 16px; background:#fbf8f5; border-bottom:1px solid #f1e8df; }
+.rq-card { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; margin-bottom:12px; overflow:hidden; }
+.rq-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:11px 16px; background:#fbf8f5; border-bottom:1px solid var(--brand-tint-2); }
 .rq-head h3 { margin:0; font-size:.95rem; } .rq-head small { font-size:.74rem; color:#94a3b8; }
 .rq-rows { padding:2px 16px; }
 .rq-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:14px; align-items:center; padding:10px 0; border-bottom:1px solid #f4f0ec; }
@@ -133,14 +133,14 @@ const CSS = `
 .rq-dot { width:7px; height:7px; border-radius:50%; background:#f59e0b; display:inline-block; flex-shrink:0; }
 .rq-pick { display:flex; gap:6px; align-items:center; min-width:0; }
 .rq-sel { flex:1; min-width:0; border:1px solid #e2e8f0; border-radius:9px; padding:7px 10px; font-size:.84rem; font-family:inherit; background:#fff; color:#1e293b; }
-.rq-sel:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
+.rq-sel:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
 .rq-row.changed .rq-sel { border-color:#f59e0b; }
 .um-b { height:30px; padding:0 11px; border-radius:7px; border:1px solid #e2e8f0; background:#fff; font-size:.75rem; font-weight:600; color:#475569; cursor:pointer; font-family:inherit; white-space:nowrap; }
 .um-b:hover { border-color:var(--brand-line); color:var(--brand-dark); background:var(--brand-soft); }
-.rq-vars { background:#f8fafc; border:1px solid #eadfd5; border-radius:10px; padding:10px 14px; margin:4px 0 14px; font-size:.82rem; color:#64748b; }
+.rq-vars { background:#f8fafc; border:1px solid var(--brand-soft-2); border-radius:10px; padding:10px 14px; margin:4px 0 14px; font-size:.82rem; color:#64748b; }
 .rq-vars summary { cursor:pointer; font-weight:700; color:#334155; font-size:.84rem; } .rq-vars p { margin:8px 0; }
 .rq-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:4px 16px; } .rq-grid code { color:var(--brand-dark); }
-.rq-bar { position:sticky; bottom:12px; z-index:20; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#fff; border:1px solid #eadfd5; border-radius:12px; padding:10px 14px; box-shadow:0 10px 30px -14px rgba(78,54,38,.4); font-size:.84rem; color:#64748b; }
+.rq-bar { position:sticky; bottom:12px; z-index:20; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; padding:10px 14px; box-shadow:0 10px 30px -14px rgba(var(--brand-dark-rgb),.4); font-size:.84rem; color:#64748b; }
 .rq-bar.on { border-color:#f59e0b; color:#92400e; background:#fffbeb; }
 .rq-bar-actions { display:flex; gap:8px; } .rq-bar .btn-o, .rq-bar .btn-premium { height:32px; padding:0 16px; font-size:.82rem; } .rq-bar .btn-premium:disabled, .rq-bar .btn-o:disabled { opacity:.45; cursor:default; }
 @media (max-width:760px) { .rq-row { grid-template-columns:1fr; gap:6px; } .rq-pick { flex-wrap:wrap; } }

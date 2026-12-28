@@ -5,7 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission } from '@/lib/util
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { getStatuses, clearStatusCache } from '@/lib/status-master';
-import { getClRules, rebalanceAllLeaves } from '@/lib/leave-attendance';
+import { getClRules, getClQuotas, ensureClQuotaTable, rebalanceAllLeaves } from '@/lib/leave-attendance';
 import { getLeaveCodes, getLeaveAllocOrder, LEAVE_CODE_KEYS } from '@/lib/leave-codes';
 import { auditFrom } from '@/lib/audit';
 
@@ -28,7 +28,9 @@ async function GET_handler(req: NextRequest) {
     if (!user) return jsonError('Not authenticated', 401);
     if (user.type !== 'admin') return jsonError('Insufficient permissions', 403);
     const statuses = (await getStatuses('attendance', false)).map(s => ({ code: s.code, label: s.label, color: s.color, behavior: s.behavior, unpaid_weight: s.unpaid_weight, present_weight: s.present_weight }));
-    return jsonSuccess({ order: await getLeaveAllocOrder(), codes: await getLeaveCodes(), rules: await getClRules(), statuses, can_edit: !!can(user) });
+    const quotas = await getClQuotas();
+    const employees = await query<RowDataPacket[]>("SELECT emp_code, full_name, status FROM employees WHERE is_deleted = 0 AND status <> 'dropped' ORDER BY full_name");
+    return jsonSuccess({ employees: employees.map(e => ({ emp_code: e.emp_code, full_name: e.full_name })), quotas: employees.filter(e => quotas.has(String(e.emp_code))).map(e => ({ emp_code: e.emp_code, full_name: e.full_name, ...quotas.get(String(e.emp_code)) })), order: await getLeaveAllocOrder(), codes: await getLeaveCodes(), rules: await getClRules(), statuses, can_edit: !!can(user) });
   } catch (e: any) { return jsonError(e, 500); }
 }
 
@@ -89,6 +91,19 @@ async function POST_handler(req: NextRequest) {
     if (!user) return jsonError('Not authenticated', 401);
     if (!can(user)) return jsonError('Insufficient permissions', 403);
     const b = await req.json().catch(() => ({}));
+    if (b.action === 'quota') {
+      const code = String(b.emp_code || '').trim();
+      if (!(await query<RowDataPacket[]>('SELECT emp_code FROM employees WHERE emp_code = ? AND is_deleted = 0', [code])).length) return jsonError('Pick an employee', 422);
+      const val = (v: any, hi: number) => { if (v === '' || v === null || v === undefined) return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= hi ? n : NaN; };
+      const monthly = val(b.monthly, 31), yearly = val(b.yearly, 366);
+      if (Number.isNaN(monthly)) return jsonError('Days a month must be between 0 and 31', 422);
+      if (Number.isNaN(yearly)) return jsonError('Days a year must be between 0 and 366', 422);
+      await ensureClQuotaTable();
+      if (monthly === null && yearly === null) await execute('DELETE FROM employee_cl_quota WHERE emp_code = ?', [code]);
+      else await execute('INSERT INTO employee_cl_quota (emp_code, monthly, yearly, updated_by, updated_at) VALUES (?,?,?,?,NOW()) ON DUPLICATE KEY UPDATE monthly = VALUES(monthly), yearly = VALUES(yearly), updated_by = VALUES(updated_by), updated_at = NOW()', [code, monthly, yearly, user.email || String(user.id)]);
+      await auditFrom(user, 'leave_allocation_changed', 'settings', 'leave_allocation', { emp_code: code, monthly, yearly });
+      return jsonSuccess({ message: monthly === null && yearly === null ? 'The company rule applies again' : 'Saved' });
+    }
     if (b.action !== 'rebalance') return jsonError('Unknown action', 422);
     const year = b.year ? parseInt(b.year) : undefined;
     const r = await rebalanceAllLeaves(user.email || String(user.id), year);

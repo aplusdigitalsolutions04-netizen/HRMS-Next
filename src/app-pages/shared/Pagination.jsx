@@ -16,7 +16,7 @@ const css = `
 .pgn-left { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:12px; color:#64748b; }
 .pgn .pgn-size { display:flex; align-items:center; gap:6px; white-space:nowrap; margin:0; font-size:12px; font-weight:500; color:#64748b; width:auto; }
 .pgn .pgn-size select { height:28px !important; width:auto !important; min-width:54px; padding:0 22px 0 8px !important; margin:0; border-radius:7px; border:1px solid #e2e8f0; font-size:12px !important; font-weight:500; color:#475569; background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 7px center; appearance:none; -webkit-appearance:none; cursor:pointer; outline:none; }
-.pgn .pgn-size select:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
+.pgn .pgn-size select:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
 .pgn .pgn-range { color:#64748b; font-size:12px; white-space:nowrap; }
 .pgn-nav { display:flex; align-items:center; gap:8px; }
 .pgn .pgn-b { width:28px !important; height:28px !important; min-width:0; border-radius:7px; border:1px solid #e2e8f0; background:#fff; color:#0f172a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; transition:all .15s; padding:0 !important; margin:0; }

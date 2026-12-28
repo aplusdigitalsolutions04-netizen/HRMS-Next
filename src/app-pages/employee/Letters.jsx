@@ -319,28 +319,28 @@ const LW_CSS = `
 .lw-steps li button:disabled { cursor:default; opacity:.65; }
 .lw-steps i { width:30px; height:30px; border-radius:50%; border:2px solid #cbd5e1; display:flex; align-items:center; justify-content:center; font-style:normal; font-weight:700; font-size:.85rem; background:#fff; color:#64748b; flex:none; }
 .lw-steps span { display:flex; flex-direction:column; font-weight:700; font-size:.9rem; color:#334155; } .lw-steps small { font-weight:400; font-size:.72rem; color:#94a3b8; }
-.lw-steps li.on i { background:var(--brand,#6f4e37); border-color:var(--brand,#6f4e37); color:#fff; } .lw-steps li.done i { background:#16a34a; border-color:#16a34a; color:#fff; }
+.lw-steps li.on i { background:var(--brand,var(--brand)); border-color:var(--brand,var(--brand)); color:#fff; } .lw-steps li.done i { background:#16a34a; border-color:#16a34a; color:#fff; }
 .lw-line { flex:1; height:2px; background:#e2e8f0; max-width:160px; }
-.lw-card { background:#fff; border:1px solid #e7ded5; border-radius:12px; padding:18px 20px; margin-bottom:14px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+.lw-card { background:#fff; border:1px solid var(--brand-tint-2); border-radius:12px; padding:18px 20px; margin-bottom:14px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
 .lw-card > header { margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid #f1ebe5; } .lw-card h2 { font-size:1rem; margin:0; color:#1e293b; } .lw-card header p { margin:3px 0 0; font-size:.8rem; color:#64748b; }
 .lw-row { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; }
 .lw-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:14px 16px; }
 .lw-f label { display:block; font-size:.74rem; font-weight:700; color:#475569; margin-bottom:5px; letter-spacing:.2px; }
 .lw-f input, .lw-f select, .lw-comp input { width:100%; box-sizing:border-box; padding:9px 12px; border:1.5px solid #dbe2ea; border-radius:9px; font-size:.88rem; outline:none; background:#fff; font-family:inherit; color:#1e293b; }
-.lw-f input:focus, .lw-f select:focus, .lw-comp input:focus { border-color:var(--brand,#6f4e37); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
+.lw-f input:focus, .lw-f select:focus, .lw-comp input:focus { border-color:var(--brand,var(--brand)); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
 .lw-pick { display:flex; align-items:center; gap:10px; border:1.5px solid #dbe2ea; border-radius:9px; padding:6px 10px; } .lw-pick > span:nth-child(2) { display:flex; flex-direction:column; line-height:1.25; flex:1; } .lw-pick small, .lw-sum small, .lw-drop small { color:#94a3b8; font-size:.74rem; display:block; }
 .lw-pick button { border:none; background:none; cursor:pointer; color:#94a3b8; font-size:.9rem; }
-.lw-av { width:34px; height:34px; border-radius:50%; background:#efe6dd; color:var(--brand,#6f4e37); font-weight:700; font-size:.8rem; display:flex; align-items:center; justify-content:center; flex:none; }
-.lw-drop { position:absolute; z-index:6; left:0; right:0; top:100%; margin-top:4px; background:#fff; border:1px solid #dbe2ea; border-radius:10px; box-shadow:0 10px 28px rgba(15,23,42,.15); overflow:hidden; } .lw-drop > div { padding:8px 12px; cursor:pointer; border-top:1px solid #f1f5f9; } .lw-drop > div:first-child { border-top:none; } .lw-drop > div:hover { background:#faf6f2; }
+.lw-av { width:34px; height:34px; border-radius:50%; background:var(--brand-tint-2); color:var(--brand,var(--brand)); font-weight:700; font-size:.8rem; display:flex; align-items:center; justify-content:center; flex:none; }
+.lw-drop { position:absolute; z-index:6; left:0; right:0; top:100%; margin-top:4px; background:#fff; border:1px solid #dbe2ea; border-radius:10px; box-shadow:0 10px 28px rgba(15,23,42,.15); overflow:hidden; } .lw-drop > div { padding:8px 12px; cursor:pointer; border-top:1px solid #f1f5f9; } .lw-drop > div:first-child { border-top:none; } .lw-drop > div:hover { background:var(--brand-tint); }
 .lw-sw { display:flex; align-items:center; gap:8px; font-size:.86rem; font-weight:600; color:#334155; cursor:pointer; }
 .lw-note { font-size:.8rem; color:#64748b; margin:0 0 12px; line-height:1.5; }
-.lw-comps { border:1px solid #eee5dc; border-radius:10px; padding:10px 12px; background:#fdfaf7; max-width:720px; }
+.lw-comps { border:1px solid #eee5dc; border-radius:10px; padding:10px 12px; background:var(--brand-tint); max-width:720px; }
 .lw-comps-h, .lw-comp { display:grid; grid-template-columns:minmax(0,1fr) 140px 100px 34px; gap:8px; align-items:center; } .lw-comps-h { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:#94a3b8; margin-bottom:6px; } .lw-comp { margin-bottom:8px; }
 .lw-x { border:none; background:none; color:#94a3b8; cursor:pointer; font-size:.9rem; } .lw-x:hover:not(:disabled) { color:#b91c1c; } .lw-x:disabled { opacity:.3; cursor:default; }
 .lw-comps-f { display:flex; gap:16px; align-items:center; flex-wrap:wrap; font-size:.86rem; color:#475569; padding-top:6px; border-top:1px dashed #e6dbcf; }
 .lw-warn { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:9px; padding:8px 12px; font-size:.82rem; margin-top:10px; }
-.lw-bar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#fff; border:1px solid #e7ded5; border-radius:12px; padding:12px 18px; font-size:.86rem; color:#475569; } .lw-bar > span:last-child { display:flex; gap:10px; flex-wrap:wrap; }
-.lw-sum { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid #e7ded5; border-radius:12px; padding:10px 16px; margin-bottom:14px; } .lw-sum b { display:block; }
+.lw-bar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#fff; border:1px solid var(--brand-tint-2); border-radius:12px; padding:12px 18px; font-size:.86rem; color:#475569; } .lw-bar > span:last-child { display:flex; gap:10px; flex-wrap:wrap; }
+.lw-sum { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid var(--brand-tint-2); border-radius:12px; padding:10px 16px; margin-bottom:14px; } .lw-sum b { display:block; }
 .lw-tag { font-size:.62rem; font-weight:700; padding:1px 7px; border-radius:20px; margin-left:6px; text-transform:none; letter-spacing:0; } .lw-tag.ok { background:#dcfce7; color:#15803d; } .lw-tag.need { background:#fee2e2; color:#b91c1c; } .lw-tag.fix { background:#e2e8f0; color:#475569; }
 .lw-f input:disabled { background:#f8fafc; color:#475569; cursor:default; }
 html[data-theme="dark"] .lw-tag.fix { background:rgba(148,163,184,.2); color:#cbd5e1; } html[data-theme="dark"] .lw-f input:disabled { background:var(--d-surface-2); color:var(--d-ink-2); }
@@ -526,7 +526,7 @@ export function Issued({ isHr }) {
         </select>
       </div>
       {error && <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '10px 14px', borderRadius: 10, marginBottom: 12, fontSize: '.85rem' }}>{error}</div>}
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}><th style={cell}>#</th><th style={cell}>Reference</th>{isHr && <th style={cell}>Employee</th>}<th style={cell}>Letter</th><th style={cell}>Date</th>{isHr && <th style={cell}>Made by</th>}{isHr && <th style={cell}>Emailed</th>}<th style={cell}></th></tr></thead>
@@ -602,7 +602,7 @@ function Letterhead() {
           const d = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(d.detail || 'Could not read this PDF');
           setF(x => ({ ...x, image: d.image, ...(d.top_mm != null ? { top_mm: d.top_mm, bottom_mm: d.bottom_mm } : {}) }));
-          Swal.fire({ icon: 'success', title: 'PDF added', text: d.top_mm != null ? `The empty space was set for you: ${d.top_mm} mm at the top and ${d.bottom_mm} mm at the bottom. Check the preview and press Save.` : 'Check the preview, set the empty space if needed, and press Save.', confirmButtonColor: '#6f4e37' });
+          Swal.fire({ icon: 'success', title: 'PDF added', text: d.top_mm != null ? `The empty space was set for you: ${d.top_mm} mm at the top and ${d.bottom_mm} mm at the bottom. Check the preview and press Save.` : 'Check the preview, set the empty space if needed, and press Save.', confirmButtonColor: 'var(--brand)' });
         } catch (err) { Swal.fire({ icon: 'error', title: 'Could not use this PDF', text: err.message }); }
         setBusy(false);
       };
@@ -720,13 +720,13 @@ function Letterhead() {
 }
 
 const LH_CSS = `
-.lh-wrap { display:grid; grid-template-columns:minmax(0,1fr) 250px; gap:16px; align-items:start; background:#fff; border:1px solid #eadfd5; border-radius:12px; padding:18px; }
+.lh-wrap { display:grid; grid-template-columns:minmax(0,1fr) 250px; gap:16px; align-items:start; background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; padding:18px; }
 .lh-main h3 { margin:0 0 2px; font-size:1.02rem; } .lh-sub { margin:0 0 14px; font-size:.82rem; color:#64748b; }
 .lh-modes { display:grid; gap:8px; }
 .lh-mode { display:flex; gap:12px; align-items:flex-start; text-align:left; border:1px solid #e2e8f0; background:#fff; border-radius:11px; padding:11px 14px; cursor:pointer; font-family:inherit; }
 .lh-mode b { display:block; font-size:.88rem; color:#1e293b; } .lh-mode small { display:block; font-size:.76rem; color:#64748b; margin-top:2px; line-height:1.4; }
 .lh-mode:hover { border-color:var(--brand-line); background:var(--brand-soft); }
-.lh-mode.on { border-color:var(--brand); background:var(--brand-soft); box-shadow:0 0 0 3px rgba(111,78,55,.1); }
+.lh-mode.on { border-color:var(--brand); background:var(--brand-soft); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.1); }
 .lh-dot { width:16px; height:16px; border-radius:50%; border:2px solid #cbd5e1; flex-shrink:0; margin-top:2px; box-sizing:border-box; }
 .lh-mode.on .lh-dot { border-color:var(--brand); background:radial-gradient(var(--brand) 45%, transparent 50%); }
 .lh-block { margin-top:16px; }
@@ -734,19 +734,19 @@ const LH_CSS = `
 .lh-small { display:block; font-size:.74rem; color:#64748b; margin-bottom:3px; }
 .lh-row { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
 .lh-num { width:130px; border:1px solid #e2e8f0; border-radius:8px; padding:7px 10px; font-size:.88rem; font-family:inherit; background:#fff; }
-.lh-num:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
+.lh-num:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
 .lh-hint { font-size:.74rem; color:#94a3b8; line-height:1.45; max-width:420px; }
 .lh-note { margin:14px 0 0; font-size:.8rem; color:#64748b; }
 .lh-rm { color:#b91c1c !important; }
-.lh-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:18px; padding-top:14px; border-top:1px solid #f1e8df; }
+.lh-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:18px; padding-top:14px; border-top:1px solid var(--brand-tint-2); }
 .lh-actions .btn-premium:disabled { opacity:.45; cursor:default; }
 .lh-dirty { font-size:.72rem; font-weight:700; color:#b45309; background:#fef3c7; border-radius:20px; padding:3px 10px; }
 .lh-side { display:flex; flex-direction:column; gap:6px; align-items:center; }
-.lh-page { position:relative; width:210px; aspect-ratio:210/297; background:#fff; border:1px solid #d8cdc2; border-radius:4px; box-shadow:0 8px 24px -12px rgba(78,54,38,.4); overflow:hidden; }
+.lh-page { position:relative; width:210px; aspect-ratio:210/297; background:#fff; border:1px solid #d8cdc2; border-radius:4px; box-shadow:0 8px 24px -12px rgba(var(--brand-dark-rgb),.4); overflow:hidden; }
 .lh-page img { position:absolute; display:block; }
 .lh-sel { border:1px solid #e2e8f0; border-radius:8px; padding:7px 10px; font-size:.86rem; font-family:inherit; background:#fff; min-width:260px; max-width:100%; }
-.lh-sel:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
-.lh-zone { position:absolute; left:0; right:0; background:repeating-linear-gradient(135deg, rgba(111,78,55,.12) 0 6px, transparent 6px 12px); display:flex; align-items:flex-end; justify-content:center; }
+.lh-sel:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
+.lh-zone { position:absolute; left:0; right:0; background:repeating-linear-gradient(135deg, rgba(var(--brand-rgb),.12) 0 6px, transparent 6px 12px); display:flex; align-items:flex-end; justify-content:center; }
 .lh-zone.top { top:0; border-bottom:1px dashed var(--brand); } .lh-zone.bottom { bottom:0; border-top:1px dashed var(--brand); }
 .lh-zone span { font-size:.6rem; color:var(--brand-dark); background:rgba(255,255,255,.85); padding:0 6px; border-radius:4px 4px 0 0; }
 .lh-co { position:absolute; left:8%; right:8%; top:5%; display:flex; flex-direction:column; align-items:flex-end; border-bottom:2px solid #2563eb; padding-bottom:5px; height:9%; }
@@ -809,7 +809,7 @@ function Words() {
   const shown = data.words.filter(v => !q.trim() || (v.key + ' ' + v.label).toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 16 }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 16 }}>
         <h3 style={{ margin: '0 0 4px', fontSize: '1rem' }}>Add a word</h3>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: '#64748b' }}>A word is written in a letter text as <code>{'{{word}}'}</code> and replaced when the letter is made. It can come from <b>data</b> (the employee's profile, the company, the salary), be a <b>fixed text</b> (an HR phone number, the notice period), or be <b>typed each time</b> a letter is made (a bonus amount, a reason).</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
@@ -821,7 +821,7 @@ function Words() {
         <div style={{ marginTop: 12 }}><button className="btn-premium" onClick={add} disabled={busy}>Add the word</button></div>
       </div>
 
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 16 }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 16 }}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
           <h3 style={{ margin: 0, fontSize: '1rem', marginRight: 'auto' }}>Words ({data.words.length})</h3>
           <input style={{ ...input, width: 200 }} placeholder="Search words" value={q} onChange={e => setQ(e.target.value)} />

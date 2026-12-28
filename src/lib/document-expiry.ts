@@ -1,10 +1,12 @@
 // @ts-nocheck
+import { forEachCompany } from './company';
 import { query, execute } from './db';
 import { RowDataPacket } from 'mysql2';
 import { createNotification } from './utils';
 import { DOC_OPTIONS } from './documents';
 import { sendEmailDetailed } from './email';
 import { getConfig } from './app-config';
+import { titleCase } from './name-case';
 
 // Document expiry reminders. Each document with an expiry date is reminded at the points set in Settings > Rules & Limits (days before it
 // expires; 0 is the day it expires and after). Each point is sent once (the last one sent is kept in document_expiry.last_notice, and a new expiry date starts again).
@@ -35,7 +37,7 @@ export async function runDocumentExpiryCheck(): Promise<{ checked: number; remin
     await createNotification(`Document ${days <= 0 ? 'expired' : 'expiring'}: ${r.full_name}`, `${r.full_name} (${r.emp_code}): ${doc} ${when}.`, 'document_expiry', String(r.employee_id), true, null);
     if (mailOn && r.email_id) {
       sendEmailDetailed(r.email_id, `Your ${doc} ${days <= 0 ? 'has expired' : 'is about to expire'}`,
-        `<p>Hello ${String(r.full_name).replace(/</g, '&lt;')},</p><p>Your <b>${doc}</b> ${when}.</p><p>Please upload a new document in the portal (Documents) or contact HR.</p>`).catch(() => {});
+        `<p>Hello ${titleCase(r.full_name).replace(/</g, '&lt;')},</p><p>Your <b>${doc}</b> ${when}.</p><p>Please upload a new document in the portal (Documents) or contact HR.</p>`).catch(() => {});
     }
     await execute('UPDATE document_expiry SET last_notice = ? WHERE id = ?', [point, r.id]);
     reminded++;
@@ -48,7 +50,7 @@ export function startDocumentExpiryJob() {
   const g = globalThis as any;
   if (g.__docExpiryStarted) return;
   g.__docExpiryStarted = true;
-  const run = () => { runDocumentExpiryCheck().catch(e => console.error('[document-expiry] failed:', e?.message || e)); };
+  const run = () => { forEachCompany(async () => { await runDocumentExpiryCheck(); }).catch(e => console.error('[document-expiry] failed:', e?.message || e)); };
   setTimeout(run, 120_000);
   setInterval(run, 6 * 60 * 60 * 1000);
 }

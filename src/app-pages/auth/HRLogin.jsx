@@ -21,7 +21,7 @@ const css = `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 .ap-root{font-family:Inter,'Segoe UI',system-ui,sans-serif;--bg:#1b1411;--card:#241a15;--line:rgba(244,218,185,.16);--text:#f6ece2;--muted:#a8978a;--input:rgba(242,207,171,.05);--input-solid:#2a1f19;--brand:#c9915f;--brand-d:#b27a49;--on-brand:#2a1a10;--accent-text:#e6b886;--err-bg:rgba(220,70,60,.12);--err-line:rgba(240,120,110,.4);--err:#ff9d96;
  position:fixed;inset:0;height:100vh;height:100dvh;width:100%;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(400px,.95fr);background:var(--bg);color:var(--text);overflow:hidden;transition:background .35s,color .35s}
-.ap-root[data-theme=light]{--bg:#f8f3ed;--card:#ffffff;--line:rgba(102,63,36,.16);--text:#33231a;--muted:#7a6656;--input:#fbf7f2;--input-solid:#fbf7f2;--brand:#8a5a36;--brand-d:#744a2b;--on-brand:#fff;--accent-text:#8a5a36;--err-bg:#fef2f2;--err-line:#fecaca;--err:#b91c1c}
+.ap-root[data-theme=light]{--bg:var(--brand-tint);--card:#ffffff;--line:rgba(102,63,36,.16);--text:#33231a;--muted:#7a6656;--input:#fbf7f2;--input-solid:#fbf7f2;--brand:var(--brand-dark);--brand-d:#744a2b;--on-brand:#fff;--accent-text:var(--brand-dark);--err-bg:#fef2f2;--err-line:#fecaca;--err:#b91c1c}
 .ap-root *{box-sizing:border-box}.ap-root button,.ap-root input{font:inherit}.ap-root button{cursor:pointer}
 .ap-root button:focus-visible,.ap-root a:focus-visible,.ap-root input:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
 .ap-root a{color:var(--brand);text-decoration:none}.ap-root a:hover{text-decoration:underline}

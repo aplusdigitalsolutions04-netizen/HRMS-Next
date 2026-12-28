@@ -20,6 +20,7 @@ const GROUPS = [
       { key: 'smtp', label: 'SMTP Settings', icon: svgMail(), perm: 'settings_smtp' },
       { key: 'google-drive', label: 'Google Drive', icon: svgDrive(), perm: null },
       { key: 'rules', label: 'Rules & Limits', icon: svgChart(), perm: 'settings_company' },
+      { key: 'ai', label: 'AI & Tokens', icon: svgChart(), perm: null, adminOnly: true },
     ],
   },
   {
@@ -47,6 +48,8 @@ const GROUPS = [
     items: [
       { key: 'users', label: 'User Management', icon: svgUsers(), perm: null },
       { key: 'roles', label: 'Roles & Permissions', icon: svgUsers(), perm: 'manage_departments' },
+      { key: 'companies', label: 'Companies', icon: svgUsers(), perm: 'manage_companies' },
+      { key: 'approval-rules', label: 'Approval Rules', icon: svgUsers(), perm: null, adminOnly: true },
     ],
   },
   {
@@ -78,7 +81,7 @@ const sidebarStyles = `
 .sg-sub .nav-link .nav-icon { display:none; }
 .sg-sub .nav-link.active { font-weight:700; }
 .sg-single { text-decoration:none; }
-.sg-single.has-active { background:rgba(111,78,55,.12); color:var(--brand-dark); }
+.sg-single.has-active { background:rgba(var(--brand-rgb),.12); color:var(--brand-dark); }
 .sg-btn .sg-lb { white-space:nowrap; }
 .sg-count { font-size:.68rem; font-weight:700; background:var(--brand-soft); color:var(--brand); border-radius:14px; padding:1px 7px; }
 `;
@@ -103,7 +106,7 @@ export default function SettingsSidebar({ collapsed, onToggleCollapse }) {
 
   const filteredGroups = GROUPS.map(group => ({
     ...group,
-    items: group.items.filter(item => hasPerm(item.perm)),
+    items: group.items.filter(item => hasPerm(item.perm) && (!item.adminOnly || role === 'ADMIN')),
   })).filter(group => group.items.length > 0);
 
   const [openGroups, setOpenGroups] = useState(readOpen);
@@ -144,7 +147,7 @@ export default function SettingsSidebar({ collapsed, onToggleCollapse }) {
               <rect width="32" height="32" rx="8" fill="url(#brand-grad)"/>
               <path d="M8 20V12l8-4 8 4v8l-8 4-8-4z" fill="rgba(255,255,255,.2)"/>
               <circle cx="16" cy="16" r="4" fill="#fff"/>
-              <defs><linearGradient id="brand-grad" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6f4e37"/><stop offset="1" stopColor="#8a6a52"/></linearGradient></defs>
+              <defs><linearGradient id="brand-grad" x1="0" y1="0" x2="32" y2="32"><stop stopColor="var(--brand)"/><stop offset="1" stopColor="var(--brand-mid)"/></linearGradient></defs>
             </svg>
           )}
         </div>

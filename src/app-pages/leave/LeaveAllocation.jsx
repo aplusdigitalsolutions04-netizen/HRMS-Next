@@ -5,12 +5,15 @@ const API = '/api';
 const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token') });
 const pjson = (extra = {}) => ({ ...auth(), 'Content-Type': 'application/json', ...extra });
 
-const card = { background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: '16px 18px', marginBottom: 14 };
+const card = { background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: '16px 18px', marginBottom: 14 };
 const h3 = { margin: '0 0 3px', fontSize: '1rem', fontWeight: 700, color: '#0f172a' };
 const sub = { margin: '0 0 12px', fontSize: '.82rem', color: '#64748b', lineHeight: 1.5 };
 const inp = { height: 36, padding: '0 10px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: '.88rem', background: '#fff', color: '#0f172a', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', width: '100%' };
 const lab = { display: 'block', fontSize: '.74rem', fontWeight: 700, color: '#475569', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '.3px' };
 const hint = { fontSize: '.72rem', color: '#94a3b8', marginTop: 3 };
+
+// outside the page component, so typing in a box does not remake it and lose the cursor
+const Field = ({ l, h, children }) => <div><label style={lab}>{l}</label>{children}{h && <div style={hint}>{h}</div>}</div>;
 
 function Switch({ on, onChange, label }) {
   return (
@@ -29,6 +32,7 @@ export default function LeaveAllocation() {
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [q, setQ] = useState({ emp_code: '', monthly: '', yearly: '' });
 
   const load = useCallback(() => {
     fetch(`${API}/settings/leave-allocation`, { headers: auth() }).then(r => r.json()).then(j => {
@@ -67,6 +71,20 @@ export default function LeaveAllocation() {
     m > 0 ? `Example: a ${sample}-day leave in one month is ${usedPaid} ${paid}${usedUnpaid ? ` + ${usedUnpaid} ${unpaid}` : ''}.` : null,
   ].filter(Boolean);
 
+  const saveQuota = async (body) => {
+    try {
+      const res = await fetch(`${API}/settings/leave-allocation`, { method: 'POST', headers: pjson(), body: JSON.stringify({ action: 'quota', ...body }) });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.detail || 'Could not save');
+      Swal.fire({ icon: 'success', title: j.message, timer: 1400, showConfirmButton: false });
+      setQ({ emp_code: '', monthly: '', yearly: '' });
+      // only the list is read again, so changes typed above and not yet saved stay
+      const fresh = await fetch(`${API}/settings/leave-allocation`, { headers: auth() }).then(x => x.json());
+      if (fresh.rules) setD(fresh);
+    } catch (e) { Swal.fire({ icon: 'error', title: 'Not saved', text: e.message }); }
+  };
+  const pickQuota = (code) => { const x = (d.quotas || []).find(o => o.emp_code === code); setQ({ emp_code: code, monthly: x?.monthly ?? '', yearly: x?.yearly ?? '' }); };
+
   const save = async () => {
     setSaving(true);
     try {
@@ -104,7 +122,6 @@ export default function LeaveAllocation() {
       {paidOpts.map(s => <option key={s.code} value={s.code}>{s.code} - {s.label}</option>)}
     </select>
   );
-  const Field = ({ l, h, children }) => <div><label style={lab}>{l}</label>{children}{h && <div style={hint}>{h}</div>}</div>;
   const num = (k, max, step = 1) => <input type="number" min="0" max={max} step={step} style={inp} disabled={!canEdit} value={r[k]} onChange={e => setRule(k, e.target.value)} />;
   const Row = ({ l, h, on, set }) => (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, padding: '9px 0', borderBottom: '1px solid #f4f6fa' }}>
@@ -118,9 +135,9 @@ export default function LeaveAllocation() {
       <style>{`
         .la-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; }
         .la-step { display:flex; gap:14px; align-items:flex-start; padding:12px 0; border-bottom:1px solid #f4f6fa; } .la-step:last-child { border-bottom:none; }
-        .la-no { width:30px; height:30px; border-radius:50%; background:var(--brand-soft-2, #f3e8dd); color:var(--brand-dark, #6f4e37); font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+        .la-no { width:30px; height:30px; border-radius:50%; background:var(--brand-soft-2, #f3e8dd); color:var(--brand-dark, var(--brand)); font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
         .la-opt { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid #e2e8f0; border-radius:10px; cursor:pointer; margin-bottom:8px; }
-        .la-opt.on { border-color:var(--brand); background:var(--brand-soft, #faf6f2); }
+        .la-opt.on { border-color:var(--brand); background:var(--brand-soft, var(--brand-tint)); }
         .la-sum li { margin:6px 0; font-size:.86rem; color:#334155; line-height:1.5; }
         html[data-theme="dark"] .la-card { background:var(--d-surface) !important; border-color:var(--d-line) !important; }
         html[data-theme="dark"] .la-card h3, html[data-theme="dark"] .la-sum li { color:var(--d-ink) !important; }
@@ -190,6 +207,32 @@ export default function LeaveAllocation() {
           <Row l="A half-day leave uses half a day of paid leave" h="On: half paid leave when there is one, otherwise an unpaid Half Day. Off: always an unpaid Half Day." on={r.halfRule === 'cl'} set={v => setRule('halfRule', v ? 'cl' : 'unpaid')} />
           <Row l="Sandwich days can use the paid leave" h="Off: week offs and holidays counted as leave (Attendance Settings > sandwich leave) are always unpaid." on={!!r.sandwichUsesCl} set={v => setRule('sandwichUsesCl', v)} />
         </div>
+      </div>
+
+      <div className="la-card" style={card}>
+        <h3 style={h3}>A different quota for an employee</h3>
+        <p style={sub}>Only for the people who get more or less than the company rule above. A box left empty follows the company rule. To give more days in a year, raise the days a month too.</p>
+        {canEdit && (
+          <div className="la-grid" style={{ alignItems: 'end' }}>
+            <Field l="Employee">
+              <select style={inp} value={q.emp_code} onChange={e => pickQuota(e.target.value)}>
+                <option value="">Select an employee</option>
+                {(d.employees || []).map(e => <option key={e.emp_code} value={e.emp_code}>{e.full_name} ({e.emp_code})</option>)}
+              </select>
+            </Field>
+            <Field l="Days earned in a month"><input type="number" min="0" max="31" step="0.5" style={inp} value={q.monthly} placeholder={`Company: ${d.rules.monthly}`} onChange={e => setQ({ ...q, monthly: e.target.value })} /></Field>
+            <Field l="Most days in a year"><input type="number" min="0" max="366" step="0.5" style={inp} value={q.yearly} placeholder={`Company: ${d.rules.yearly}`} onChange={e => setQ({ ...q, yearly: e.target.value })} /></Field>
+            <button type="button" className="btn-p" disabled={!q.emp_code} onClick={() => saveQuota(q)} style={{ height: 36, padding: '0 18px' }}>Save quota</button>
+          </div>
+        )}
+        {(d.quotas || []).length === 0 ? <div style={{ ...hint, marginTop: 10 }}>Everyone follows the company rule.</div> : (d.quotas || []).map(x => (
+          <div key={x.emp_code} style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', padding: '9px 0', borderBottom: '1px solid #f4f6fa', fontSize: '.86rem' }}>
+            <b style={{ flex: 1, minWidth: 160 }}>{x.full_name} ({x.emp_code})</b>
+            <span>{x.monthly ?? d.rules.monthly} a month</span>
+            <span>{x.yearly ?? d.rules.yearly} a year</span>
+            {canEdit && <button type="button" className="btn-o" onClick={() => saveQuota({ emp_code: x.emp_code, monthly: '', yearly: '' })} style={{ height: 30, padding: '0 12px' }}>Remove</button>}
+          </div>
+        ))}
       </div>
 
       <div className="la-card" style={card}>

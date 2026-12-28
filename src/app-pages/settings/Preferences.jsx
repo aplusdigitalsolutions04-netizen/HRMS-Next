@@ -55,7 +55,7 @@ export default function Preferences() {
     finally { setSaving(false); }
   };
 
-  const card = { background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 16, marginBottom: 14 };
+  const card = { background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 16, marginBottom: 14 };
   const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '9px 0', borderBottom: '1px solid #f4f6fa' };
   const Switch = ({ on, onChange, label }) => (
     <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onChange}

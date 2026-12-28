@@ -190,7 +190,7 @@ function MonthCardsRow({ goTo, docCount, notificationsCount }) {
     small: bal.eligible ? `${nf(bal.used_year)} taken in ${bal.year}` : `CL starts ${bal.after_months} months after joining`,
     hint: 'Casual Leave you can take now, by the rules HR has set',
   });
-  extra.push({ label: 'Documents', color: '#8a6a52', value: String(docCount ?? 0), small: 'available', hint: 'Your documents', onClick: () => goTo && goTo('documents') });
+  extra.push({ label: 'Documents', color: 'var(--brand-mid)', value: String(docCount ?? 0), small: 'available', hint: 'Your documents', onClick: () => goTo && goTo('documents') });
   extra.push({ label: 'Notifications', color: '#ef4444', value: String(notificationsCount ?? 0), small: 'unread', hint: 'Your notifications', onClick: () => goTo && goTo('notifications') });
   return <MonthCards data={data} extra={extra} />;
 }
@@ -210,8 +210,8 @@ const homeStyles = `
 .td-quick { border-top:1px solid var(--glass-line, #f1f5f9); margin-top:16px; padding-top:14px; }
 .td-quick-t { font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#94a3b8; margin-bottom:10px; }
 .td-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }
-.td-act { display:flex; align-items:center; gap:11px; text-align:left; padding:10px 12px; border-radius:12px; border:1px solid var(--glass-line, #e8edf6); background:color-mix(in srgb, var(--brand, #8a5a36) 7%, transparent); color:var(--ink, #0f172a); cursor:pointer; font-family:inherit; transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease, background .18s ease; }
-.td-act:hover { transform:translateY(-2px); border-color:var(--brand-line); background:var(--brand-soft); box-shadow:0 8px 18px -12px rgba(111,78,55,.45); }
+.td-act { display:flex; align-items:center; gap:11px; text-align:left; padding:10px 12px; border-radius:12px; border:1px solid var(--glass-line, #e8edf6); background:color-mix(in srgb, var(--brand, var(--brand-dark)) 7%, transparent); color:var(--ink, #0f172a); cursor:pointer; font-family:inherit; transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease, background .18s ease; }
+.td-act:hover { transform:translateY(-2px); border-color:var(--brand-line); background:var(--brand-soft); box-shadow:0 8px 18px -12px rgba(var(--brand-rgb),.45); }
 .td-act b { display:block; font-size:.84rem; font-weight:600; }
 .td-act small { display:block; font-size:.72rem; color:#94a3b8; margin-top:1px; }
 .td-act-ic { width:34px; height:34px; border-radius:10px; flex-shrink:0; display:flex; align-items:center; justify-content:center; background:var(--brand-soft-2); color:var(--brand-dark); transition:transform .18s ease; }

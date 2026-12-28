@@ -6,6 +6,7 @@ import { employeeCodes, getStatuses } from '@/lib/status-master';
 import { clientIp, lockedMinutes, recordFailure, clearFailures } from '@/lib/login-guard';
 import { recordFailedLogin } from '@/lib/login-history';
 import { RowDataPacket } from 'mysql2';
+import { loginOtpEnabled, startLoginOtp } from '@/lib/login-otp';
 
 // One message for every failed login, so nobody can find out which emails have an account.
 const BAD_LOGIN = 'Invalid email or password';
@@ -48,6 +49,10 @@ async function POST_handler(req: NextRequest) {
           role: authResult.user.role,
         },
       };
+      if (await loginOtpEnabled()) {
+        const ch = await startLoginOtp(authResult.user.email || email, authResult.user.name || '', resp);
+        return ch.error ? NextResponse.json({ detail: ch.error }, { status: 503 }) : NextResponse.json(ch);
+      }
       return NextResponse.json(resp);
     }
 
@@ -92,6 +97,10 @@ async function POST_handler(req: NextRequest) {
       },
     };
 
+    if (await loginOtpEnabled()) {
+      const ch = await startLoginOtp(authResult.user.email || email, authResult.user.name || '', resp);
+      return ch.error ? NextResponse.json({ detail: ch.error }, { status: 503 }) : NextResponse.json(ch);
+    }
     return NextResponse.json(resp);
   } catch (e: any) {
     const msg = e?.message || e?.code || (e?.errors?.map((x: any) => x.message).join('; ')) || 'Login failed';

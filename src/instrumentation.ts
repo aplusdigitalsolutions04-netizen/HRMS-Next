@@ -7,6 +7,8 @@ export async function register() {
   setTimeout(() => { encryptStoredSecrets(); }, 15000);
   const { runLeaveAllocationOnce } = await import('./lib/leave-attendance');
   setTimeout(() => { runLeaveAllocationOnce(); }, 25000);
+  const { runAttendanceFixesOnce } = await import('./lib/attendance-fixes');
+  setTimeout(() => { runAttendanceFixesOnce(); }, 35000);
   const { startAttendanceAutoSync } = await import('./lib/attendance-auto-sync');
   startAttendanceAutoSync();
   const { startPayslipAutoDraft } = await import('./lib/payslip-auto-draft');

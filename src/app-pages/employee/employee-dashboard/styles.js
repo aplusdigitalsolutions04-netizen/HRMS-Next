@@ -94,7 +94,7 @@ export const empDashboardStyles = `
     font-family: inherit; transition: all 0.2s ease;
   }
   .emp-sidebar-support button:hover {
-    transform: translateY(-1px); box-shadow: 0 4px 12px rgba(111,78,55,0.3);
+    transform: translateY(-1px); box-shadow: 0 4px 12px rgba(var(--brand-rgb),0.3);
   }
 
   .emp-main {
@@ -432,7 +432,7 @@ export const empDashboardStyles = `
     color: #fff; border: none;
   }
   .emp-btn-primary:hover {
-    box-shadow: 0 4px 15px rgba(111,78,55,0.3);
+    box-shadow: 0 4px 15px rgba(var(--brand-rgb),0.3);
     transform: translateY(-1px);
   }
   .emp-btn-outline {
@@ -486,16 +486,16 @@ export const empDashboardStyles = `
   }
 
   /* ── Employee portal: same warm brown glass look and compact size as the HR side ── */
-  .emp-sidebar { background: linear-gradient(180deg, rgba(255,255,255,.88) 0%, rgba(250,244,238,.84) 100%); backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3); border-right: 1px solid var(--glass-line); width: 240px; min-width: 240px; box-shadow: 6px 0 30px -18px rgba(78,54,38,.28); }
-  .emp-sidebar::-webkit-scrollbar-thumb { background: rgba(111,78,55,.22); }
+  .emp-sidebar { background: linear-gradient(180deg, rgba(255,255,255,.88) 0%, rgba(250,244,238,.84) 100%); backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3); border-right: 1px solid var(--glass-line); width: 240px; min-width: 240px; box-shadow: 6px 0 30px -18px rgba(var(--brand-dark-rgb),.28); }
+  .emp-sidebar::-webkit-scrollbar-thumb { background: rgba(var(--brand-rgb),.22); }
   .emp-sidebar .sidebar-brand { border-bottom: 1px solid var(--glass-line) !important; }
   .emp-sidebar .brand-logo { background: transparent; padding: 0; }
   .emp-sidebar .brand-name { color: var(--brand-dark); }
-  .emp-sidebar .brand-sub { color: #a08a78; }
+  .emp-sidebar .brand-sub { color: var(--brand-muted); }
   .emp-sidebar-nav { padding: 6px 10px 16px; gap: 1px; }
   .emp-sidebar-item { height: 40px; border-radius: 10px; color: var(--ink-soft); font-size: .85rem; transition: background-color .15s, color .15s, transform .15s; }
-  .emp-sidebar-item:hover { background: rgba(111,78,55,.08); color: var(--ink); transform: translateX(2px); }
-  .emp-sidebar-item.active { background: linear-gradient(135deg, var(--brand) 0%, var(--brand-mid) 100%); color: #fff; font-weight: 600; box-shadow: 0 8px 18px -6px rgba(111,78,55,.55); }
+  .emp-sidebar-item:hover { background: rgba(var(--brand-rgb),.08); color: var(--ink); transform: translateX(2px); }
+  .emp-sidebar-item.active { background: linear-gradient(135deg, var(--brand) 0%, var(--brand-mid) 100%); color: #fff; font-weight: 600; box-shadow: 0 8px 18px -6px rgba(var(--brand-rgb),.55); }
   .emp-sidebar-item.active:hover { transform: none; color: #fff; }
   .emp-sidebar-item.active::before { display: none; }
   .emp-sidebar-item svg { flex-shrink: 0; }
@@ -510,11 +510,11 @@ export const empDashboardStyles = `
   .emp-banner { padding: 16px 22px; border-radius: 12px; margin-bottom: 16px; }
   .emp-banner h1 { font-size: 20px; margin-bottom: 3px; }
   .emp-banner p { font-size: 13px; }
-  .emp-stat-card { background: var(--glass); backdrop-filter: blur(14px) saturate(1.25); -webkit-backdrop-filter: blur(14px) saturate(1.25); border: 1px solid rgba(255,255,255,.85); outline: 1px solid var(--glass-line); outline-offset: -1px; border-radius: 14px; box-shadow: 0 6px 22px -14px rgba(78,54,38,.28); }
-  .emp-card, .ea-card { border-radius: 14px; border: 1px solid rgba(255,255,255,.85); outline: 1px solid var(--glass-line); outline-offset: -1px; background: var(--glass); backdrop-filter: blur(14px) saturate(1.25); -webkit-backdrop-filter: blur(14px) saturate(1.25); box-shadow: 0 6px 22px -14px rgba(78,54,38,.28); }
+  .emp-stat-card { background: var(--glass); backdrop-filter: blur(14px) saturate(1.25); -webkit-backdrop-filter: blur(14px) saturate(1.25); border: 1px solid rgba(255,255,255,.85); outline: 1px solid var(--glass-line); outline-offset: -1px; border-radius: 14px; box-shadow: 0 6px 22px -14px rgba(var(--brand-dark-rgb),.28); }
+  .emp-card, .ea-card { border-radius: 14px; border: 1px solid rgba(255,255,255,.85); outline: 1px solid var(--glass-line); outline-offset: -1px; background: var(--glass); backdrop-filter: blur(14px) saturate(1.25); -webkit-backdrop-filter: blur(14px) saturate(1.25); box-shadow: 0 6px 22px -14px rgba(var(--brand-dark-rgb),.28); }
   /* slim rail that opens over the page only while the cursor is on it */
   .emp-sidebar { width: 64px; min-width: 64px; overflow-x: hidden; white-space: nowrap; transition: width .22s ease, box-shadow .22s ease; }
-  .emp-sidebar:hover, .emp-sidebar:focus-within { width: 240px; box-shadow: 14px 0 40px -14px rgba(78,54,38,.45); }
+  .emp-sidebar:hover, .emp-sidebar:focus-within { width: 240px; box-shadow: 14px 0 40px -14px rgba(var(--brand-dark-rgb),.45); }
   .emp-main { margin-left: 64px; }
   .emp-sidebar .sidebar-brand { padding-left: 12px; padding-right: 12px; overflow: hidden; }
   .emp-sidebar .brand-text { opacity: 0; transition: opacity .15s; }

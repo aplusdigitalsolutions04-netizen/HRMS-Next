@@ -168,7 +168,7 @@ const EmailComposeModal = ({
 
                                 {emailSending === 'sending' && (
                                     <div className="status-banner sending">
-                                        <span className="spinner" style={{ borderTopColor: 'var(--brand)', borderColor: 'rgba(111,78,55,.3)' }} />
+                                        <span className="spinner" style={{ borderTopColor: 'var(--brand)', borderColor: 'rgba(var(--brand-rgb),.3)' }} />
                                         Sending email via SMTP…
                                     </div>
                                 )}
@@ -214,7 +214,7 @@ const EmailComposeModal = ({
 
                                 {emailSending === 'sending' && (
                                     <div className="status-banner sending" style={{ marginTop: '16px' }}>
-                                        <span className="spinner" style={{ borderTopColor: 'var(--brand)', borderColor: 'rgba(111,78,55,.3)' }} />
+                                        <span className="spinner" style={{ borderTopColor: 'var(--brand)', borderColor: 'rgba(var(--brand-rgb),.3)' }} />
                                         Sending email via SMTP…
                                     </div>
                                 )}

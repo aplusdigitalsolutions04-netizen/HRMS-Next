@@ -123,7 +123,7 @@ export default function AvailableVariables({ onInsert }) {
                             fontWeight: 700, transition: 'all .2s',
                             boxShadow: 'none'
                         }}
-                        onMouseOver={e => { e.currentTarget.style.background = 'var(--brand-soft-2)'; e.currentTarget.style.borderColor = 'var(--brand-line)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(111,78,55,.15)'; }}
+                        onMouseOver={e => { e.currentTarget.style.background = 'var(--brand-soft-2)'; e.currentTarget.style.borderColor = 'var(--brand-line)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(var(--brand-rgb),.15)'; }}
                         onMouseOut={e => { e.currentTarget.style.background = '#f0f4ff'; e.currentTarget.style.borderColor = 'var(--brand-soft-2)'; e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}
                         title={item.desc}
                     >

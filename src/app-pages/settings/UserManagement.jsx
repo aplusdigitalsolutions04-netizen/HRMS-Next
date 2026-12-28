@@ -9,8 +9,6 @@ const PAGE_SIZE = 10;
 const JSON_H = () => ({ ...auth(), 'Content-Type': 'application/json' });
 const BUILT_IN = [
   ['ADMIN', 'Admin', 'Everything, always. Cannot be limited.'],
-  ['HR', 'HR', 'HR team. What the person may do is set under Permissions.'],
-  ['HR_STAFF', 'HR Staff', 'Limited HR work. What the person may do is set under Permissions.'],
 ];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (v) => { if (!v) return null; try { return new Date(v).toLocaleString(appLocale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return null; } };
@@ -171,14 +169,20 @@ export default function UserManagement() {
 function UserForm({ user, rolesList, onClose, onDone, send }) {
   const edit = !!user;
   const isAdminAccount = user?.role === 'ADMIN';
-  const [f, setF] = useState({ name: user?.name || '', email: user?.email || '', role: user?.role || 'HR_STAFF', password: '', must_change_password: true, is_active: true });
+  const [f, setF] = useState({ name: user?.name || '', email: user?.email || '', role: user?.role || '', password: '', must_change_password: true, is_active: true });
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  // the companies this login may work in (shown only when there is more than one company)
+  const [cos, setCos] = useState([]);
+  const [allCo, setAllCo] = useState(!!user?.all_companies_access);
+  const [coIds, setCoIds] = useState(user?.company_ids || []);
+  useEffect(() => { fetch(`${API}/companies?all=1`, { headers: auth() }).then(r => r.json()).then(d => setCos((d.companies || []).filter(c => c.is_active))).catch(() => {}); }, []);
   const roleNote = (BUILT_IN.find(b => b[0] === f.role) || [])[2] || (rolesList.find(r => r.id === f.role) || {}).description || 'The permissions of this role are set on the Roles page.';
 
   const submit = async (e) => {
     e.preventDefault();
     if (!f.email.trim()) { Swal.fire({ icon: 'warning', title: 'Email is required' }); return; }
+    if (!f.role) { Swal.fire({ icon: 'warning', title: 'Choose a role', text: 'Admin, or a role made on the Roles page.' }); return; }
     if (!edit && !f.password) { Swal.fire({ icon: 'warning', title: 'Give a password', text: 'Type one, or press Generate.' }); return; }
     if (f.role === 'ADMIN' && (!edit || user.role !== 'ADMIN')) {
       const c = await Swal.fire({ icon: 'warning', title: 'Give full access?', text: 'An Admin can do everything, including managing users and roles, and the account can never be disabled or limited.', showCancelButton: true, confirmButtonText: 'Yes, make Admin' });
@@ -189,10 +193,11 @@ function UserForm({ user, rolesList, onClose, onDone, send }) {
       if (edit) {
         const body = { full_name: f.name, email: f.email };
         if (!isAdminAccount) body.role = f.role;
+        if (!isAdminAccount && cos.length > 1) { body.all_companies_access = allCo; body.company_ids = coIds; }
         await send(`${API}/settings/users/${user.id}`, 'PUT', body);
         Swal.fire({ icon: 'success', title: 'User updated', timer: 1400, showConfirmButton: false });
       } else {
-        await send(`${API}/settings/users`, 'POST', { full_name: f.name, email: f.email, password: f.password, role: f.role, is_active: f.is_active, must_change_password: f.must_change_password });
+        await send(`${API}/settings/users`, 'POST', { full_name: f.name, email: f.email, password: f.password, role: f.role, is_active: f.is_active, must_change_password: f.must_change_password, ...(cos.length > 1 ? { all_companies_access: allCo, company_ids: coIds } : {}) });
         Swal.fire({ icon: 'success', title: 'User created', text: 'Give them the email and the password you typed.', confirmButtonText: 'Done' });
       }
       onDone();
@@ -218,13 +223,24 @@ function UserForm({ user, rolesList, onClose, onDone, send }) {
           <div className="uf-field"><label className="uf-label" htmlFor="uf-email">Email address</label><input id="uf-email" type="email" className="uf-input" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} required /></div>
           <div className="uf-field">
             <label className="uf-label" htmlFor="uf-role">Role</label>
-            <select id="uf-role" className="uf-input" value={f.role} disabled={isAdminAccount} onChange={e => setF({ ...f, role: e.target.value })}>
+            <select id="uf-role" className="uf-input" value={f.role} disabled={isAdminAccount} required onChange={e => setF({ ...f, role: e.target.value })}>
+              <option value="">Choose a role</option>
               <optgroup label="Built in">{BUILT_IN.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</optgroup>
               {rolesList.length > 0 && <optgroup label="Your roles">{rolesList.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>}
               {edit && !BUILT_IN.some(b => b[0] === user.role) && !rolesList.some(r => r.id === user.role) && <option value={user.role}>{user.role} (not a valid role)</option>}
             </select>
             <small className="uf-note">{isAdminAccount ? 'The role of an Admin account cannot be changed.' : roleNote}</small>
           </div>
+          {!isAdminAccount && cos.length > 1 && (
+            <div className="uf-field">
+              <label className="uf-label">Companies this person works in</label>
+              <label className="uf-check"><input type="checkbox" checked={allCo} onChange={e => setAllCo(e.target.checked)} /> All companies (including ones added later)</label>
+              {!allCo && cos.map(c => (
+                <label key={c.id} className="uf-check"><input type="checkbox" checked={coIds.includes(c.id)} onChange={e => setCoIds(e.target.checked ? [...coIds, c.id] : coIds.filter(x => x !== c.id))} /> {c.name}</label>
+              ))}
+              <small className="uf-note">{allCo ? 'They can switch to any company.' : 'They can switch between the ticked companies only; the first ticked one opens at sign-in.'}</small>
+            </div>
+          )}
           {!edit && (
             <>
               <div className="uf-field">
@@ -255,7 +271,7 @@ const UM_CSS = `
 .um-search { position:relative; flex:1 1 240px; max-width:340px; }
 .um-search svg { position:absolute; left:11px; top:50%; transform:translateY(-50%); color:#94a3b8; }
 .um-search input { width:100%; box-sizing:border-box; border:1px solid #e2e8f0; border-radius:10px; padding:8px 12px 8px 32px; font-size:.86rem; font-family:inherit; background:#fff; }
-.um-search input:focus, .um-sel:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
+.um-search input:focus, .um-sel:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
 .um-sel { border:1px solid #e2e8f0; border-radius:10px; padding:8px 10px; font-size:.84rem; font-family:inherit; background:#fff; }
 .um-count { font-size:.78rem; color:#94a3b8; margin-left:auto; }
 .um-add { height:36px; }
@@ -275,7 +291,7 @@ const UF_CSS = `
 .uf-field { display:flex; flex-direction:column; gap:5px; }
 .uf-label { font-size:.8rem; font-weight:700; color:#334155; }
 .uf-input { width:100%; padding:9px 12px; border:1.5px solid #e2e8f0; border-radius:10px; font-size:.9rem; color:#1e293b; background:#fff; outline:none; font-family:inherit; box-sizing:border-box; }
-.uf-input:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.15); }
+.uf-input:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.15); }
 .uf-input:disabled { background:#f8fafc; color:#94a3b8; }
 .uf-note { font-size:.74rem; color:#64748b; line-height:1.4; }
 .uf-pwrow { display:flex; gap:8px; } .uf-pwrow .uf-input { flex:1; }

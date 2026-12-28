@@ -242,8 +242,8 @@ export default function EmployeeRegister() {
                     <div style={s.sectionTitle}>Upload Documents</div>
                     <div style={s.grid3}>
                         {[
-                            { name: 'IdentityProof', label: '🪪 Identity Proof', type: 'pdf' },
-                            { name: 'AddressProof', label: '🏠 Address Proof', type: 'pdf' },
+                            { name: 'IdentityProof', label: '🪪 Identity Proof (PAN Card)', type: 'pdf' },
+                            { name: 'AddressProof', label: '🏠 Address Proof (Aadhaar Card)', type: 'pdf' },
                             { name: 'Resume', label: '📄 Resume', type: 'pdf' },
                             { name: 'UGDegree', label: '🎓 UG Degree', type: 'pdf' },
                             { name: 'Marksheet10', label: '📘 10th Marksheet', type: 'pdf' },

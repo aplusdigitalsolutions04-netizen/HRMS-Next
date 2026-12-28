@@ -68,7 +68,7 @@ function People() {
         </select>
       </div>
       {error && <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '10px 14px', borderRadius: 10, marginBottom: 12, fontSize: '.85rem' }}>{error}</div>}
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}><th style={cell}>Name</th><th style={cell}>Role</th><th style={cell}>Location</th><th style={cell}>Work email</th><th style={cell}>Work phone</th><th style={cell}>Reports to</th></tr></thead>
@@ -112,7 +112,7 @@ function Celebrations() {
   const step = (n) => setMonth(m => ((m - 1 + n + 12) % 12) + 1);
 
   const Block = ({ title, icon, rows, note }) => (
-    <div style={{ flex: '1 1 320px', background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+    <div style={{ flex: '1 1 320px', background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
       <div style={{ padding: '10px 14px', fontWeight: 700, borderBottom: '1px solid #eef2f7', background: '#f8fafc' }}>{icon} {title} <span style={{ color: '#94a3b8', fontWeight: 600 }}>({rows.length})</span></div>
       {rows.length === 0 ? <div style={{ padding: 22, textAlign: 'center', color: '#94a3b8', fontSize: '.85rem' }}>Nobody this month.</div>
         : rows.map((r, i) => (

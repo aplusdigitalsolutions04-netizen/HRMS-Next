@@ -5,6 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission, uuidv4, createNot
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { auditFrom } from '@/lib/audit';
+import { cleanHandover, saveHandover } from '@/lib/asset-handover';
 
 const isDate = (s: any) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
@@ -36,9 +37,13 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
     const emp = (await query<RowDataPacket[]>('SELECT id, full_name, emp_code FROM employees WHERE id = ? AND COALESCE(is_deleted, 0) = 0', [b.employee_id]))[0];
     if (!emp) return jsonError('Pick an employee', 422);
     const when = isDate(b.assigned_on) ? b.assigned_on : today;
+    const handover = cleanHandover(b.items);
+    if (handover.error) return jsonError(handover.error, 422);
+    const assignmentId = uuidv4();
     await execute('INSERT INTO asset_assignments (id, asset_id, employee_id, assigned_on, condition_out, notes, assigned_by) VALUES (?,?,?,?,?,?,?)',
-      [uuidv4(), id, emp.id, when, String(b.condition_out || '').trim().slice(0, 150) || null, String(b.notes || '').trim().slice(0, 300) || null, user.email]);
+      [assignmentId, id, emp.id, when, String(b.condition_out || '').trim().slice(0, 150) || null, String(b.notes || '').trim().slice(0, 300) || null, user.email]);
     await execute("UPDATE assets SET status = 'Assigned' WHERE id = ?", [id]);
+    if (handover.items.length) await saveHandover(assignmentId, handover.items, user.email);
     await auditFrom(user, 'asset_assigned', 'asset', id, { asset_tag: asset.asset_tag, employee: `${emp.full_name} (${emp.emp_code})`, assigned_on: when });
     createNotification('Company asset assigned to you', `${asset.name} (${asset.asset_tag}) was assigned to you on ${when}. Please look after it and return it when asked.`, 'asset', String(id), false, String(emp.id));
     return jsonSuccess({ message: `Assigned to ${emp.full_name}` });

@@ -5,6 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission, uuidv4 } from '@/
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import * as xlsx from 'xlsx';
+import { foreignEmpCodes } from '@/lib/attendance-company';
 
 async function POST_handler(req: NextRequest) {
   try {
@@ -37,6 +38,8 @@ async function POST_handler(req: NextRequest) {
     }
 
     let inserted = 0;
+    // codes of another company's employees are left alone
+    const foreign = await foreignEmpCodes();
     for (const row of rawData) {
       const dataRow: Record<string, any> = {};
       
@@ -54,14 +57,14 @@ async function POST_handler(req: NextRequest) {
         dataRow[col.key] = val;
       }
 
-      if (!dataRow.emp_code || !dataRow.date) continue; // Skip rows without essential data
+      if (!dataRow.emp_code || !dataRow.date || foreign.has(String(dataRow.emp_code))) continue; // Skip rows without essential data
 
       // Check if this attendance record already exists
-      const existing = await query<RowDataPacket[]>('SELECT id FROM attendance WHERE emp_code=? AND attendance_date=?', [dataRow.emp_code, dataRow.date]);
+      const existing = await query<RowDataPacket[]>('/*all-companies*/ SELECT id FROM attendance WHERE emp_code=? AND attendance_date=?', [dataRow.emp_code, dataRow.date]);
       
       if (existing.length > 0) {
         await execute(
-          `UPDATE attendance SET in_time=?, out_time=?, status=?, remark=?, updated_at=NOW() WHERE id=?`,
+          `/*all-companies*/ UPDATE attendance SET in_time=?, out_time=?, status=?, remark=?, updated_at=NOW() WHERE id=?`,
           [dataRow.in_time || '', dataRow.out_time || '', dataRow.status || '', dataRow.remark || '', existing[0].id]
         );
       } else {

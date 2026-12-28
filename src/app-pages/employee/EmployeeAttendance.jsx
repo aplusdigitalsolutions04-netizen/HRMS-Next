@@ -5,6 +5,7 @@ import CorrectionsPanel from './employee-dashboard/CorrectionsPanel';
 import { dayKind, fmtWhen } from '../attendance/CorrectionChange';
 import MonthCards, { useMonthCards } from './employee-dashboard/MonthCards';
 import Pagination from '../shared/Pagination';
+import { SourceTag } from '../shared/AttSource';
 import { appLocale } from '@/lib/app-config-client';
 
 const API = '/api';
@@ -238,7 +239,7 @@ export default function EmployeeAttendance() {
         .ea-month-btn:hover { border-color: var(--brand); color: var(--brand); }
         .ea-month-label { font-size: 16px; font-weight: 600; color: #0f172a; min-width: 120px; text-align: center; }
         .ea-export-btn { padding: 8px 14px; border: none; border-radius: 10px; background: linear-gradient(135deg, var(--brand), var(--brand-mid)); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; font-family: inherit; }
-        .ea-export-btn:hover { box-shadow: 0 4px 12px rgba(111,78,55,0.3); transform: translateY(-1px); }
+        .ea-export-btn:hover { box-shadow: 0 4px 12px rgba(var(--brand-rgb),0.3); transform: translateY(-1px); }
 
         .ea-tabs { display: flex; gap: 4px; margin-bottom: 16px; background: #f1f5f9; border-radius: 10px; padding: 4px; overflow-x: auto; }
         .ea-tab { padding: 8px 15px; border-radius: 8px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; white-space: nowrap; background: none; color: #64748b; font-family: inherit; }
@@ -307,7 +308,7 @@ export default function EmployeeAttendance() {
       <div className="ea-header">
         <div className="ea-header-left">
           <div className="ea-header-icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6f4e37" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           </div>
           <div>
             <h1>My Attendance</h1>
@@ -438,7 +439,7 @@ export default function EmployeeAttendance() {
           {activeTab === 'records' && (
             <div className="ea-card ea-records">
               {win && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px', padding: '10px 14px', fontSize: 12.5, borderBottom: '1px solid var(--brand-line, #eadfd5)' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px', padding: '10px 14px', fontSize: 12.5, borderBottom: '1px solid var(--brand-line, var(--brand-soft-2))' }}>
                   <span><b>{win.full_day_hours}</b> hrs or more = <b style={{ color: '#15803d' }}>Full day</b> &middot; <b>{win.half_day_hours}</b> hrs or more = <b style={{ color: '#b45309' }}>Half day</b> &middot; less than {win.half_day_hours} hrs = <b style={{ color: '#b91c1c' }}>Absent</b></span>
                   <span style={winClosed ? { color: '#b91c1c', fontWeight: 600 } : undefined}>
                     {winClosed ? `Corrections for this month closed on ${fmtWhen(win.closes_at)}. Ask HR to re-open it.`
@@ -476,7 +477,7 @@ export default function EmployeeAttendance() {
                           <td style={{ color: '#94a3b8' }}>{((records.page || 1) - 1) * (records.per_page || 31) + idx + 1}</td>
                           <td style={{ fontWeight: 500 }}>{new Date(r.date).toLocaleDateString(appLocale(), { day: '2-digit', month: 'short', year: 'numeric' })}</td>
                           <td style={{ color: '#64748b' }}>{r.day}</td>
-                          <td><span className="ea-status" style={{ background: stBg, color: stColor }}>{stLabel}</span></td>
+                          <td><span className="ea-status" style={{ background: stBg, color: stColor }}>{stLabel}</span>{r.source && <div style={{ marginTop: 2 }}><SourceTag source={r.source} /></div>}</td>
                           <td>{punchCell(r, 'in')}</td>
                           <td>{punchCell(r, 'out')}</td>
                           <td>{hrsStr}{(() => { const k = hrs > 0 && r.in_time && r.out_time ? dayKind(hrs, win) : null; return k ? <div style={{ fontSize: 11, fontWeight: 700, color: k[1] }}>{k[0]}</div> : null; })()}</td>

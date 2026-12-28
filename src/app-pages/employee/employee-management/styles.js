@@ -12,7 +12,7 @@ export const employeeManagementStyles = `
     .emp-breadcrumb a:hover { text-decoration:underline; }
 
     .emp-add-btn { display:inline-flex; align-items:center; gap:8px; padding:10px 17px; background:linear-gradient(135deg,var(--brand),var(--brand-mid)); color:#fff; border:none; border-radius:12px; font-weight:600; font-size:.9rem; text-decoration:none; transition:all .2s; cursor:pointer; }
-    .emp-add-btn:hover { transform:translateY(-1px); box-shadow:0 6px 20px rgba(111,78,55,.35); color:#fff; }
+    .emp-add-btn:hover { transform:translateY(-1px); box-shadow:0 6px 20px rgba(var(--brand-rgb),.35); color:#fff; }
 
     .emp-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin-bottom:20px; }
     .emp-card { background:#fff; border-radius:18px; padding:17px 18px; border:1px solid #f1f5f9; transition:all .2s; }
@@ -27,14 +27,14 @@ export const employeeManagementStyles = `
     .emp-toolbar { display:flex; align-items:center; gap:12px; margin-bottom:18px; flex-wrap:wrap; }
     .emp-search { flex:1; min-width:200px; position:relative; }
     .emp-search input { width:100%; padding:10px 14px 10px 29px; border:1.5px solid #e2e8f0; border-radius:10px; font-size:.9rem; outline:none; background:#fff; color:#0f172a; transition:all .2s; }
-    .emp-search input:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.1); }
+    .emp-search input:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.1); }
     .emp-search .s-icon { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#94a3b8; pointer-events:none; font-size:1.1rem; }
     .emp-select { padding:10px 24px 10px 14px; border:1.5px solid #e2e8f0; border-radius:10px; font-size:.88rem; outline:none; background:#fff; color:#0f172a; cursor:pointer; appearance:none; -webkit-appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; transition:all .2s; }
-    .emp-select:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.1); }
+    .emp-select:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.1); }
     .emp-filter-btn { display:inline-flex; align-items:center; justify-content:center; padding:10px 15px; background:var(--brand); border:none; border-radius:10px; color:#fff; font-weight:600; font-size:.88rem; cursor:pointer; transition:all .2s; gap:6px; }
     .emp-filter-btn:hover { background:var(--brand-dark); transform:translateY(-1px); }
 
-    .emp-table-wrap { background:#fff; border-radius:12px; border:1px solid #eadfd5; overflow-x:auto; overflow-y:hidden; }
+    .emp-table-wrap { background:#fff; border-radius:12px; border:1px solid var(--brand-soft-2); overflow-x:auto; overflow-y:hidden; }
     .emp-table { width:100%; border-collapse:collapse; }
     .emp-table th { padding:9px 12px; font-size:.7rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:.5px; text-align:left; background:#fafbfc; border-bottom:1px solid #f1f5f9; }
     .emp-table td { padding:8px 12px; font-size:.82rem; color:#334155; border-bottom:1px solid #f8fafc; vertical-align:middle; }
@@ -95,7 +95,7 @@ export const employeeManagementStyles = `
     .emp-drawer-row .lbl { color:#64748b; }
     .emp-drawer-row .val { color:#0f172a; font-weight:500; text-align:right; }
 
-    .emp-table .col-id { width:9%; }
+    .emp-table .col-id { width:8%; }
     .emp-table .col-name { width:26%; }
     .emp-table .col-desig { width:15%; }
     .emp-table .col-contact { width:20%; }

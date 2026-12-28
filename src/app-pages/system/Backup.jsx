@@ -79,7 +79,7 @@ export default function Backup() {
   };
 
   const totalRows = info ? info.tables.reduce((t, x) => t + x.rows, 0) : 0;
-  const card = { background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 18, display: 'flex', flexDirection: 'column', gap: 8 };
+  const card = { background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 18, display: 'flex', flexDirection: 'column', gap: 8 };
 
   return (
     <div>
@@ -184,7 +184,7 @@ export default function Backup() {
       </div>
 
       {showTables && info && (
-        <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden', marginBottom: 14 }}>
+        <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden', marginBottom: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>
             {info.tables.map(t => (
               <div key={t.table} style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 14px', borderBottom: '1px solid #f4f6fa', fontSize: '.8rem' }}>

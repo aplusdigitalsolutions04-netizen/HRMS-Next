@@ -10,8 +10,9 @@ import { getHalfDayThreshold, resolveAttendanceStatus } from '@/lib/teamoffice';
 import { isHoliday } from '@/lib/holidays';
 import { recalcAttendanceSummary } from '@/lib/attendance-summary';
 import { auditFrom } from '@/lib/audit';
-import { getStep, getMaxStep, canActOnStep, recordAction } from '@/lib/approvalEngine';
-import { sendRequestMail, mailRequestDecision, hrRecipients, managerOf, appUrl, requestHasActions, mailApproverOfUpdate } from '@/lib/request-mail';
+import { logAttendanceChange, monthVerified } from '@/lib/attendance-changes';
+import { getStep, getMaxStep, canActOnStep, recordAction, endsOnApprove } from '@/lib/approvalEngine';
+import { sendRequestMail, mailRequestDecision, hrRecipients, adminRecipients, managerOf, appUrl, requestHasActions, mailApproverOfUpdate } from '@/lib/request-mail';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -71,14 +72,16 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
 
     // Approved by the manager: move on to HR.
     const maxStep = r.workflow_id ? await getMaxStep(r.workflow_id) : 0;
-    if (step && r.current_step < maxStep) {
+    if (step && !endsOnApprove(step, r.current_step, maxStep)) {
       await execute('UPDATE attendance_regularizations SET current_step=?, review_note=? WHERE id=?', [r.current_step + 1, note || null, id]);
-      const hr = await hrRecipients();
+      const nextStep = await getStep(r.workflow_id, r.current_step + 1);
+      const toAdmin = nextStep?.approver_type === 'ADMIN';
+      const hr = toAdmin ? await adminRecipients() : await hrRecipients();
       if (hr.to) sendRequestMail({ kind, event: 'to_hr', to: hr.to, bcc: hr.bcc || undefined, vars: { ...vars, review_link: `${appUrl()}/attendance/corrections` }, asUser: mailAs });
-      createNotification(`${label} needs HR approval`, `${vars.employee_name}'s ${label.toLowerCase()} request for ${r.d} was approved by the manager.`, 'regularization_request', id, true, null);
-      if (emp) createNotification(`${label} update`, `Your ${label.toLowerCase()} request for ${r.d} was approved by your manager and sent to HR.`, 'regularization', id, false, String(emp.id));
+      createNotification(`${label} needs ${toAdmin ? 'Admin' : 'HR'} approval`, `${vars.employee_name}'s ${label.toLowerCase()} request for ${r.d} was approved by the manager.`, 'regularization_request', id, true, null);
+      if (emp) createNotification(`${label} update`, `Your ${label.toLowerCase()} request for ${r.d} was approved by your manager and sent to the next approver.`, 'regularization', id, false, String(emp.id));
       await auditFrom(user, 'attendance_request_manager_approved', 'attendance', r.emp_code, { type: r.request_type, date: r.d });
-      return jsonSuccess({ message: 'Approved and sent to HR.' });
+      return jsonSuccess({ message: 'Approved and sent to the next approver.' });
     }
 
     // Final approval.
@@ -89,8 +92,10 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
         isHoliday: await isHoliday(r.d), date: r.d,
       });
       const day = DAYS[new Date(r.d + 'T00:00:00Z').getUTCDay()];
-      const remark = `Manual entry - attendance correction approved by ${user.email}`;
-      const ex = await query<RowDataPacket[]>('SELECT id FROM attendance WHERE emp_code = ? AND attendance_date = ?', [r.emp_code, r.d]);
+      const remark = `Manual entry - attendance correction approved by HR`;
+      const [vy, vm] = r.d.split('-').map(Number);
+      if (await monthVerified(r.emp_code, vm, vy)) return jsonError('This month is verified. Remove the verification on the Attendance Summary page, then approve the correction.', 409);
+      const ex = await query<RowDataPacket[]>('SELECT id, in_time, out_time, status FROM attendance WHERE emp_code = ? AND attendance_date = ?', [r.emp_code, r.d]);
       if (ex.length > 0) {
         await execute('UPDATE attendance SET in_time=?, out_time=?, working_hours=?, status=?, remark=?, is_status=1 WHERE id=?', [r.in_time, r.out_time, hours, status, remark, ex[0].id]);
       } else {
@@ -99,6 +104,7 @@ async function POST_handler(req: NextRequest, { params }: { params: Promise<{ id
           [uuidv4(), r.emp_code, emp?.full_name || null, null, r.d, day, r.in_time, r.out_time, hours, status, remark, user.email]
         );
       }
+      await logAttendanceChange(r.emp_code, r.d, ex[0] || null, { in_time: r.in_time, out_time: r.out_time, status }, user.email, 'correction', note || r.reason || null);
       const [yy, mm] = r.d.split('-').map(Number);
       await recalcAttendanceSummary(r.emp_code, mm, yy);
     }

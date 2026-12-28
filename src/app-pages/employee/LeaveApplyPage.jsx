@@ -10,7 +10,7 @@ const today = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', mon
 const niceDate = (d) => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
 
 // "on 12 Dec 2026" for one day, "from 12 Dec 2026 to 14 Dec 2026" for more
-const rangeText = (a, b) => (!b || a === b ? `on ${niceDate(a)}` : `from ${niceDate(a)} to ${niceDate(b)}`);
+const rangeText = (a, b, skip = []) => (!b || a === b ? `on ${niceDate(a)}` : skip.length ? `from ${niceDate(a)} to ${niceDate(b)}, except ${skip.slice().sort().map(niceDate).join(', ')}` : `from ${niceDate(a)} to ${niceDate(b)}`);
 
 // The mail that goes to the reporting manager, written from the details the employee just filled in.
 const buildLetter = (f, dur, profile) => [
@@ -18,7 +18,7 @@ const buildLetter = (f, dur, profile) => [
   '',
   'I hope this message finds you well.',
   '',
-  `I am writing to request ${f.leave_type} ${rangeText(f.start_date, f.end_date)} (total ${dur} day${dur > 1 ? 's' : ''}).`,
+  `I am writing to request ${f.leave_type} ${rangeText(f.start_date, f.end_date, f.skip_dates || [])} (total ${dur} day${dur > 1 ? 's' : ''}).`,
   `Reason: ${f.reason.trim()}`,
   '',
   'I will hand over my pending work before I leave and will stay reachable on phone/email for anything urgent.',
@@ -41,13 +41,23 @@ export default function LeaveApplyPage({ form, setForm, editing, onBack, onSubmi
   const [body, setBody] = useState('');
   const [editMail, setEditMail] = useState(false);
 
+  // every date from the start to the end date, to tick or untick
+  const rangeDays = (() => {
+    if (!form.start_date || !form.end_date || form.end_date < form.start_date) return [];
+    const out = []; const d = new Date(form.start_date + 'T00:00:00'); const e = new Date(form.end_date + 'T00:00:00');
+    for (; d <= e && out.length < 70; d.setDate(d.getDate() + 1)) {
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      out.push({ key, label: d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }) });
+    }
+    return out;
+  })();
   const goNext = (e) => {
     e.preventDefault();
     setLocalErr('');
     if (!form.leave_type) return setLocalErr('Please pick a leave type');
     if (!form.start_date) return setLocalErr('Please select the date');
     if (!form.end_date) form.end_date = form.start_date; // one day: the end date is the start date
-    if (dur <= 0) return setLocalErr('End date must not be before the start date');
+    if (dur <= 0) return setLocalErr(form.end_date < form.start_date ? 'End date must not be before the start date' : 'Pick at least one day of leave');
     if (!form.reason.trim()) return setLocalErr('Please enter a reason');
     if (!editing && balance && dur > (balance.remaining || 0)) return setLocalErr(`Insufficient ${form.leave_type} balance. Available: ${(balance.remaining || 0).toFixed(0)} days`);
     onSubmit({}); // the mails (to HR and to you) are sent by the system
@@ -95,10 +105,26 @@ export default function LeaveApplyPage({ form, setForm, editing, onBack, onSubmi
               </select>
               {balance && <div style={{ marginTop: 5, fontSize: 12, color: '#64748b' }}>Balance: <b>{Number(balance.remaining || 0).toFixed(1).replace('.0', '')}</b> day(s)</div>}
             </div>
-            <div><label style={lab}>Start Date</label><input type="date" value={form.start_date} onChange={e => { const v = e.target.value; setForm(f => ({ ...f, start_date: v, end_date: !f.end_date || f.end_date < v ? v : f.end_date })); }} style={inp} /></div>
-            <div><label style={lab}>End Date <span style={{ fontWeight: 400, color: '#64748b' }}>(same as the start date for one day)</span></label><input type="date" value={form.end_date} min={form.start_date || undefined} onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))} style={inp} /></div>
+            <div><label style={lab}>Start Date</label><input type="date" value={form.start_date} onChange={e => { const v = e.target.value; setForm(f => ({ ...f, start_date: v, skip_dates: [], end_date: !f.end_date || f.end_date < v ? v : f.end_date })); }} style={inp} /></div>
+            <div><label style={lab}>End Date <span style={{ fontWeight: 400, color: '#64748b' }}>(same as the start date for one day)</span></label><input type="date" value={form.end_date} min={form.start_date || undefined} onChange={e => setForm(f => ({ ...f, skip_dates: [], end_date: e.target.value }))} style={inp} /></div>
           </div>
-          {dur > 0 && <div style={{ marginBottom: 14, padding: '8px 12px', borderRadius: 8, background: 'var(--brand-soft)', color: 'var(--brand)', fontSize: 13, fontWeight: 600 }}>Duration: {dur} day{dur > 1 ? 's' : ''}</div>}
+          {rangeDays.length > 1 && rangeDays.length <= 62 && (
+            <div style={{ marginBottom: 14 }}>
+              <label style={lab}>Days <span style={{ fontWeight: 400, color: '#64748b' }}>(untick a day you are not taking leave on, for example the 3rd when you want the 2nd and the 4th)</span></label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {rangeDays.map(d => {
+                  const off = (form.skip_dates || []).includes(d.key);
+                  return (
+                    <button type="button" key={d.key} onClick={() => setForm(f => ({ ...f, skip_dates: off ? (f.skip_dates || []).filter(x => x !== d.key) : [...(f.skip_dates || []), d.key] }))}
+                      style={{ padding: '6px 11px', borderRadius: 9, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', border: '1px solid ' + (off ? '#e2e8f0' : 'var(--brand)'), background: off ? '#f8fafc' : 'var(--brand-soft)', color: off ? '#94a3b8' : 'var(--brand-dark)', textDecoration: off ? 'line-through' : 'none' }}>
+                      {off ? '' : '✓ '}{d.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {dur > 0 && <div style={{ marginBottom: 14, padding: '8px 12px', borderRadius: 8, background: 'var(--brand-soft)', color: 'var(--brand)', fontSize: 13, fontWeight: 600 }}>Duration: {dur} day{dur > 1 ? 's' : ''}{(form.skip_dates || []).length > 0 ? ' (selected days only)' : ''}</div>}
           <div style={{ marginBottom: 14 }}>
             <label style={lab}>Reason <span style={{ color: '#dc2626' }}>*</span></label>
             <textarea value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} rows={5} style={{ ...inp, resize: 'vertical' }} placeholder="Enter the reason for your leave..." />

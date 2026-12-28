@@ -22,12 +22,25 @@ export async function insertPayslipRow(r: any, month: number, year: number, gene
         const lines = [...(r.extra_components || []), ...(r.statutory || []).map((s: any) => ({ label: s.name, amount: s.employee, type: 'deduction' }))];
         return lines.length ? JSON.stringify(lines.map((x: any) => ({ label: x.label, amount: x.amount, type: x.type }))) : null;
       })(),
-      // Leave Availed (Casual + Unpaid Leave of the month), Casual Leave (taken this month), Earned Leave (EL earned this month), then the EL balance and the CL left
-      r2n(n0(r.cl_month) + n0(r.upl_month)), n0(r.cl_month), n0(r.el_earned), n0(r.el_balance), n0(r.cl_left),
+      // Leave Availed (Casual + Unpaid Leave of the month), Casual Leave (taken this month), Earned Leave (the EL given this month: the whole period's days in the last month of a Quarterly / Half Yearly / Yearly period), then the EL balance and the CL left
+      r2n(n0(r.cl_month) + n0(r.upl_month)), n0(r.cl_month), n0(r.el_credited), n0(r.el_balance), n0(r.cl_left),
       JSON.stringify(r),
       generatedBy, status]
   );
   return id;
+}
+
+// A payslip cannot be made without the PAN and the bank account number. Returns emp_code -> what is missing.
+export async function payslipMissing(codes: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!codes.length) return out;
+  const rows = await query<RowDataPacket[]>(`SELECT emp_code, full_name, pan, account_number FROM employees WHERE emp_code IN (${codes.map(() => '?').join(',')})`, codes);
+  const empty = (v: any) => ['', '-', 'na', 'n/a', 'null'].includes(String(v ?? '').trim().toLowerCase());
+  for (const r of rows) {
+    const miss = [empty(r.pan) && 'PAN', empty(r.account_number) && 'Account Number'].filter(Boolean).join(' and ');
+    if (miss) out.set(String(r.emp_code), `${r.full_name || r.emp_code} (${r.emp_code}): ${miss} missing`);
+  }
+  return out;
 }
 
 // One payslip for every active employee with a salary structure who does not have one for the month yet.
@@ -51,11 +64,15 @@ async function generatePayslipsLocked(month: number, year: number, generatedBy: 
     );
     existing = new Set(rows.map(r => r.emp_code));
   }
+  const missing = await payslipMissing(sheet.map((r: any) => String(r.emp_code)));
+  const blocked: string[] = [];
   for (const r of sheet) {
     if (existing.has(r.emp_code)) { results.push({ emp_code: r.emp_code, status: 'already_exists' }); continue; }
+    const why = missing.get(String(r.emp_code));
+    if (why) { blocked.push(why); results.push({ emp_code: r.emp_code, status: 'missing_details' }); continue; }
     await insertPayslipRow(r, month, year, generatedBy, status);
     results.push({ emp_code: r.emp_code, status: 'generated' });
   }
   const generated = results.filter(r => r.status === 'generated').length;
-  return { generated, skipped: results.length - generated, results };
+  return { generated, skipped: results.length - generated, blocked, results };
 }

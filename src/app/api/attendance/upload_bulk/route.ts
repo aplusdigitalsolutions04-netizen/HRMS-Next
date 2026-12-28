@@ -1,6 +1,7 @@
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, uuidv4, now, calcHours, checkPermission } from '@/lib/utils';
+import { foreignEmpCodes } from '@/lib/attendance-company';
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { attendanceWeightSql, attendanceCountSql } from '@/lib/status-master';
@@ -176,6 +177,8 @@ async function POST_handler(req: NextRequest) {
     }
 
     const t = now();
+    // codes of another company's employees are left alone
+    const foreign = await foreignEmpCodes();
     const affectedSummaries = new Set<string>(); // "emp_code:month:year"
     let importCount = 0;
 
@@ -222,7 +225,7 @@ async function POST_handler(req: NextRequest) {
         }
       }
 
-      if (!emp_code) continue;
+      if (!emp_code || foreign.has(String(emp_code))) continue;
       
       const attendance_date_str = parseExcelDate(rawDate);
       if (!attendance_date_str) continue;
@@ -251,10 +254,10 @@ async function POST_handler(req: NextRequest) {
       }
 
       // Upsert into attendance table
-      const existing = await query<RowDataPacket[]>('SELECT id FROM attendance WHERE emp_code = ? AND attendance_date = ?', [emp_code, attendance_date_str]);
+      const existing = await query<RowDataPacket[]>('/*all-companies*/ SELECT id FROM attendance WHERE emp_code = ? AND attendance_date = ?', [emp_code, attendance_date_str]);
       if (existing.length > 0) {
         await execute(
-          'UPDATE attendance SET name=?, department=?, day=?, shift=?, in_time=?, out_time=?, work_plus_ot=?, ot=?, less_hrs=?, working_hours=?, status=?, remark=?, created_by=?, is_status=? WHERE id=?',
+          '/*all-companies*/ UPDATE attendance SET name=?, department=?, day=?, shift=?, in_time=?, out_time=?, work_plus_ot=?, ot=?, less_hrs=?, working_hours=?, status=?, remark=?, created_by=?, is_status=? WHERE id=?',
           [name || null, department || null, day, shift || null, in_time || null, out_time || null, work_plus_ot || null, ot || null, less_hrs || null, working_hours, cleanStatus, remark || null, user.email, 1, existing[0].id]
         );
       } else {
@@ -283,7 +286,7 @@ async function POST_handler(req: NextRequest) {
       const presentSql = await attendanceWeightSql('status', 'present');
       const absentSql = await attendanceCountSql('status', 'absent');
       const metrics = await query<RowDataPacket[]>(
-        `SELECT 
+        `/*all-companies*/ SELECT 
           COALESCE(SUM(${presentSql}), 0) as present,
           COALESCE(SUM(${absentSql}), 0) as absent,
           COALESCE(SUM(working_hours), 0) as total_hours
@@ -301,13 +304,13 @@ async function POST_handler(req: NextRequest) {
       const toDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
       const existingSummary = await query<RowDataPacket[]>(
-        'SELECT id FROM attendance_summary WHERE employee_code = ? AND MONTH(attendance_from_date) = ? AND YEAR(attendance_from_date) = ?',
+        '/*all-companies*/ SELECT id FROM attendance_summary WHERE employee_code = ? AND MONTH(attendance_from_date) = ? AND YEAR(attendance_from_date) = ?',
         [empCode, month, year]
       );
 
       if (existingSummary.length > 0) {
         await execute(
-          'UPDATE attendance_summary SET employee_name=?, department=?, attendance_from_date=?, attendance_to_date=?, total_present_days=?, total_absent_days=?, total_working_hours=? WHERE id=?',
+          '/*all-companies*/ UPDATE attendance_summary SET employee_name=?, department=?, attendance_from_date=?, attendance_to_date=?, total_present_days=?, total_absent_days=?, total_working_hours=? WHERE id=?',
           [empName, empDept, fromDate, toDate, presentDays, absentDays, totalHours, existingSummary[0].id]
         );
       } else {

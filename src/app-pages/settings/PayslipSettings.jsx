@@ -3,7 +3,7 @@ import Swal from 'sweetalert2';
 import { API, auth, SettingsCard } from './shared';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const DEFAULTS = { prepared_by: '', authorised_by: '', prepared_signature: '', authorised_signature: '', ew_pay_multiplier: '1', el_payout_interval_months: '1', salary_month_days_mode: 'actual', payslip_auto_draft: '1', payslip_draft_day: '1' };
+const DEFAULTS = { prepared_by: '', authorised_by: '', prepared_signature: '', authorised_signature: '', ew_pay_multiplier: '0', el_payout_interval_months: '1', salary_month_days_mode: 'actual', payslip_auto_draft: '1', payslip_draft_day: '1' };
 
 // who may change these settings (the server checks it again)
 const canManage = () => {
@@ -162,7 +162,7 @@ export default function PayslipSettings({ saving, setSaving }) {
       const v = {
         prepared_by: d.prepared_by || '', authorised_by: d.authorised_by || '',
         prepared_signature: d.prepared_signature || '', authorised_signature: d.authorised_signature || '',
-        ew_pay_multiplier: d.ew_pay_multiplier || '1',
+        ew_pay_multiplier: d.ew_pay_multiplier || '0',
         el_payout_interval_months: d.el_payout_interval_months || '1',
         salary_month_days_mode: d.salary_month_days_mode || 'actual',
         payslip_auto_draft: d.payslip_auto_draft === '0' ? '0' : '1',
@@ -220,7 +220,7 @@ export default function PayslipSettings({ saving, setSaving }) {
           <div className={`ps-field${problems.ew_pay_multiplier ? ' bad' : ''}`}>
             <label className="ps-label" htmlFor="ps-ew">Extra Work pay rate (x one day's pay){mark('ew_pay_multiplier')}</label>
             <input id="ps-ew" type="number" min="0" max="10" step="0.25" className="ps-input" value={form.ew_pay_multiplier} disabled={dis} onChange={e => set('ew_pay_multiplier')(e.target.value)} aria-invalid={!!problems.ew_pay_multiplier} />
-            {problems.ew_pay_multiplier ? <span className="ps-err">{problems.ew_pay_multiplier}</span> : <small className="ps-help">Paid for each Extra Work (EW) day: monthly gross / days in the month x this rate. 1 is a normal day, 2 is double pay.</small>}
+            {problems.ew_pay_multiplier ? <span className="ps-err">{problems.ew_pay_multiplier}</span> : <small className="ps-help">Paid for each Extra Work (EW) day: monthly gross / days in the month x this rate. 0 means no extra pay (the day only earns EL), 1 is a normal day, 2 is double pay.</small>}
           </div>
           <div className="ps-field">
             <label className="ps-label" htmlFor="ps-days">Month days (for Paid Days and PerDay Salary){mark('salary_month_days_mode')}</label>
@@ -280,16 +280,16 @@ export default function PayslipSettings({ saving, setSaving }) {
 
 const CSS = `
 .ps-note { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:10px; padding:9px 14px; font-size:.84rem; margin-bottom:14px; }
-.ps-card { background:#fff; border:1px solid #eadfd5; border-radius:12px; padding:14px 18px 18px; margin-bottom:14px; }
+.ps-card { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; padding:14px 18px 18px; margin-bottom:14px; }
 .ps-card h3 { margin:0 0 4px; font-size:.98rem; } .ps-help { font-size:.76rem; color:#64748b; line-height:1.5; margin:0 0 10px; }
-.ps-card .ps-grid + .ps-sub, .ps-sub { margin-top:16px; padding-top:14px; border-top:1px solid #f1e8df; } .ps-sub h4 { margin:0 0 3px; font-size:.9rem; }
+.ps-card .ps-grid + .ps-sub, .ps-sub { margin-top:16px; padding-top:14px; border-top:1px solid var(--brand-tint-2); } .ps-sub h4 { margin:0 0 3px; font-size:.9rem; }
 .ps-two { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:14px; }
 .ps-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px 22px; align-items:start; }
 .ps-field { display:flex; flex-direction:column; gap:5px; }
 .ps-label { font-size:.78rem; font-weight:700; color:#334155; display:flex; align-items:center; gap:6px; }
 .ps-dot { width:7px; height:7px; border-radius:50%; background:#f59e0b; display:inline-block; }
 .ps-input { width:100%; box-sizing:border-box; border:1px solid #e2e8f0; border-radius:9px; padding:8px 11px; font-size:.88rem; font-family:inherit; background:#fff; color:#1e293b; }
-.ps-input:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
+.ps-input:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
 .ps-input:disabled { background:#f8fafc; color:#94a3b8; }
 .ps-field.bad .ps-input { border-color:#dc2626; background:#fef2f2; } .ps-err { font-size:.74rem; color:#b91c1c; font-weight:600; }
 .ps-field .ps-help { margin:0; }
@@ -314,8 +314,8 @@ const CSS = `
 .ps-switch { width:38px; height:22px; border-radius:20px; background:#cbd5e1; position:relative; flex-shrink:0; transition:background .15s; }
 .ps-switch::after { content:''; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:transform .15s; }
 .ps-toggle input:checked + .ps-switch { background:var(--brand); } .ps-toggle input:checked + .ps-switch::after { transform:translateX(16px); }
-.ps-toggle input:focus-visible + .ps-switch { box-shadow:0 0 0 3px rgba(111,78,55,.25); }
-.ps-bar { position:sticky; bottom:12px; z-index:20; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#fff; border:1px solid #eadfd5; border-radius:12px; padding:10px 14px; box-shadow:0 10px 30px -14px rgba(78,54,38,.4); font-size:.84rem; color:#64748b; }
+.ps-toggle input:focus-visible + .ps-switch { box-shadow:0 0 0 3px rgba(var(--brand-rgb),.25); }
+.ps-bar { position:sticky; bottom:12px; z-index:20; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; padding:10px 14px; box-shadow:0 10px 30px -14px rgba(var(--brand-dark-rgb),.4); font-size:.84rem; color:#64748b; }
 .ps-bar.on { border-color:#f59e0b; color:#92400e; background:#fffbeb; } .ps-barerr { color:#b91c1c; }
 .ps-bar-actions { display:flex; gap:8px; } .ps-bar .btn-o, .ps-bar .btn-premium { height:32px; padding:0 16px; font-size:.82rem; } .ps-bar .btn-premium:disabled, .ps-bar .btn-o:disabled { opacity:.45; cursor:default; }
 @media (max-width:700px) { .ps-fl-head { display:none; } .ps-fl-row { grid-template-columns:1fr 90px; } .ps-fl-row > :nth-child(3), .ps-fl-row > :nth-child(4) { grid-column:1 / -1; } }

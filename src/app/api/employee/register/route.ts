@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
+import { companiesFor, allCompanies, currentCompanyId, firstCompanyId } from '@/lib/company';
 import { getAuthUser, jsonError, jsonSuccess, uuidv4, now } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
@@ -31,6 +32,11 @@ async function POST_handler(req: NextRequest) {
       }
     }
 
+    // the company of the new person: the one asked for if it exists and the signed-in person may use it, else the current one
+    const mineCos = user ? await companiesFor(user) : await allCompanies(true);
+    const asked = String(body.company_id || '').trim();
+    const companyForNew = mineCos.find(c => c.id === asked)?.id || (user ? await currentCompanyId(req, user) : await firstCompanyId());
+
     if (!body.full_name || !body.email_id || !body.mobile_no) {
       return jsonError('Name, email, and mobile are required', 422);
     }
@@ -48,7 +54,7 @@ async function POST_handler(req: NextRequest) {
     const insertFields = ['id', 'emp_code', 'email_id', 'password', 'full_name', 'mobile_no', 'status', 'created_on',
       'father_spouse_name', 'dob', 'present_address', 'permanent_address', 'college_name', 'course_name', 'specialization',
       'course_duration', 'cgpa', 'alternate_mobile_no', 'previous_company', 'designation', 'profile_photo', 'document_sources',
-      'bank_name', 'account_number', 'pan', 'location', 'date_of_joining', 'additional_documents'];
+      'bank_name', 'account_number', 'pan', 'location', 'date_of_joining', 'additional_documents', 'company_id'];
     const placeholders = insertFields.map(() => '?').join(',');
 
     // emp_code is reserved by successfully inserting the core record FIRST,
@@ -79,7 +85,7 @@ async function POST_handler(req: NextRequest) {
         body.college_name || '', body.course_name || '', body.specialization || '', body.course_duration || '',
         body.cgpa || '', body.alternate_mobile_no || '', body.previous_company || '', body.designation || '',
         '', '{}', body.bank_name || '', body.account_number || '', body.pan || '', body.location || '',
-        body.date_of_joining || null, '[]'];
+        body.date_of_joining || null, '[]', companyForNew];
 
       try {
         await execute(

@@ -51,7 +51,7 @@ export default function InternshipDurations() {
     <div>
       <style>{`
         .idr-t { width:100%; border-collapse:collapse; }
-        .idr-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; }
+        .idr-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid var(--brand-soft-2); text-align:left; }
         .idr-t td { padding:9px 12px; font-size:.86rem; color:#334155; border-bottom:1px solid #f4f6fa; }
         .idr-act { display:flex; gap:6px; align-items:center; flex-wrap:nowrap; white-space:nowrap; }
         .idr-b { display:inline-flex; align-items:center; justify-content:center; height:28px; padding:0 12px; width:auto; border-radius:7px; border:1px solid #e2e8f0; background:#fff; font-size:.75rem; font-weight:600; color:#475569; cursor:pointer; white-space:nowrap; }
@@ -80,7 +80,7 @@ export default function InternshipDurations() {
         <button type="submit" className="btn-p" disabled={busy || !name.trim()}>+ Add duration</button>
       </form>
 
-      <div className="idr-card" style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div className="idr-card" style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <table className="idr-t">
           <thead><tr><th style={{ width: 50 }}>#</th><th>Duration</th><th style={{ width: 200 }}>Actions</th></tr></thead>
           <tbody>

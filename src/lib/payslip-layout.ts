@@ -13,7 +13,7 @@ export const SECTIONS: { key: Section; title: string }[] = [
   { key: 'info', title: 'Days and leave (under the title)' },
   { key: 'earnings', title: 'Earnings' },
   { key: 'deductions', title: 'Deductions' },
-  { key: 'adjustments', title: 'Adjustments' },
+  { key: 'adjustments', title: 'Adjustments (printed under Earnings)' },
 ];
 
 // the columns of the Salary Sheet that can be linked
@@ -136,6 +136,14 @@ export function buildSections(p: any, layout: LayoutLine[], esc: (v: any) => str
     if (l.source === 'custom_earnings' || l.source === 'custom_adjustments') {
       const type = l.source === 'custom_earnings' ? 'earning' : 'adjustment';
       for (const c of custom.filter(x => x.type === type)) out[l.section].push([esc(c.label), fmt(c.amount)]);
+      continue;
+    }
+    // each deduction of the salary structure and each statutory one (TDS, EPF, Gratuity ...) on its own line, then what is left as the "Other" line
+    if (l.source === 'rest_deductions') {
+      const own = custom.filter(x => x.type === 'deduction');
+      for (const c of own) out[l.section].push([esc(c.label), fmt(c.amount)]);
+      const left = Math.round(((value(l) || 0) - own.reduce((t, c) => t + c.amount, 0)) * 100) / 100;
+      out[l.section].push([esc(l.label === 'Other Deductions' ? 'Others' : l.label), fmt(left)]);
       continue;
     }
     const v = value(l);

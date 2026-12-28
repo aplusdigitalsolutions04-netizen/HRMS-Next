@@ -11,10 +11,10 @@ import { saveEmployeeDocument } from '@/lib/googleDrive';
 import { auditFrom } from '@/lib/audit';
 import { renameEmployeeCode } from '@/lib/employee-code';
 
-const allowedFields = ['emp_code', 'full_name', 'email_id', 'mobile_no', 'father_spouse_name', 'dob', 'present_address',
+const allowedFields = ['emp_code', 'employee_code', 'full_name', 'email_id', 'mobile_no', 'father_spouse_name', 'dob', 'present_address',
   'permanent_address', 'college_name', 'course_name', 'specialization', 'course_duration', 'cgpa',
   'alternate_mobile_no', 'official_email', 'official_gmail', 'official_no', 'previous_company', 'designation', 'status', 'profile_photo',
-  'bank_name', 'account_number', 'pan', 'location', 'date_of_joining', 'uan', 'document_sources', 'manager_id', 'pay_mode'];
+  'bank_name', 'account_number', 'pan', 'location', 'date_of_joining', 'uan', 'document_sources', 'manager_id', 'pay_mode', 'approval_group', 'company_id'];
 
 const docColumns = ['identity_proof', 'address_proof', 'resume_path', 'ug_document', 'marksheet10', 'marksheet12',
   'offer_letter', 'pg_document', 'appointment_letter', 'internship_certificate', 'photograph', 'bank_document'];
@@ -48,6 +48,21 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
 
     if (body.manager_id === id) return jsonError('An employee cannot be their own reporting manager', 422);
 
+    // moving a person to another company is the Admin's call (it changes who sees them and which rules, holidays and settings apply)
+    if (body.company_id !== undefined) {
+      if (user.role !== 'ADMIN') delete body.company_id;
+      else if (!String(body.company_id || '').trim() || (await query<RowDataPacket[]>('SELECT id FROM companies WHERE id = ? AND is_active = 1', [String(body.company_id)])).length === 0) return jsonError('Please choose an active company', 422);
+    }
+    // the approval group (which Approval Rules apply to this person's requests) is the Admin's to set: otherwise anyone could free their own requests from approval
+    if (body.approval_group !== undefined) {
+      if (user.role !== 'ADMIN') delete body.approval_group;
+      else {
+        const g = String(body.approval_group || '').trim();
+        if (g && (await query<RowDataPacket[]>('SELECT id FROM system_roles WHERE id = ?', [g])).length === 0) return jsonError('That role does not exist', 422);
+        body.approval_group = g || null;
+      }
+    }
+
     // A changed Employee ID is carried through every table first (before any document is saved under the new ID).
     if (body.emp_code !== undefined) {
       const cur = (await query<RowDataPacket[]>('SELECT emp_code FROM employees WHERE id = ?', [id]))[0];
@@ -67,7 +82,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     for (const f of allowedFields) {
       if (body[f] !== undefined) {
         let v = body[f];
-        if (f === 'manager_id' && !v) v = null;
+        if ((f === 'manager_id' || f === 'approval_group') && !v) v = null;
         else if (dateFields.has(f) && v === '') v = null;
         sets.push(`\`${f}\` = ?`); vals.push(v);
       }
@@ -112,7 +127,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
         if (body[f] === undefined || f === 'profile_photo' || f === 'document_sources') continue;
         const was = before[f] instanceof Date ? before[f].toISOString().slice(0, 10) : (before[f] ?? '');
         const now = String(body[f] ?? '');
-        if (String(was) !== now && !(f === 'manager_id' && !was && !now)) changed[f] = { from: was === '' ? null : was, to: now === '' ? null : now };
+        if (String(was) !== now && !((f === 'manager_id' || f === 'approval_group') && !was && !now)) changed[f] = { from: was === '' ? null : was, to: now === '' ? null : now };
       }
       if (body.password && body.password.length >= 6) changed.password = 'changed';
       if (Object.keys(changed).length > 0) await auditFrom(user, body.status !== undefined && changed.status ? 'employee_status_changed' : 'employee_updated', 'employee', id, { emp_code: before.emp_code, name: before.full_name, changes: changed });

@@ -5,7 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission } from '@/lib/util
 import { query, execute } from '@/lib/db';
 import { randomUUID } from 'crypto';
 import { RowDataPacket } from 'mysql2';
-import { cleanAnnouncement, notifyEmployees, mailAnnouncement, announcementRecipients } from '@/lib/announcements';
+import { cleanAnnouncement, notifyEmployees, mailAnnouncement, announcementRecipients, announcementTemplate } from '@/lib/announcements';
 
 // Notices for the home page. Everyone signed in reads the ones that are running today; HR with "Post Announcements" manages them.
 // GET            running notices (pinned first, newest next)
@@ -22,6 +22,11 @@ async function GET_handler(req: NextRequest) {
       if (!canManage(user)) return jsonError('Insufficient permissions', 403);
       const rows = await query<RowDataPacket[]>(`SELECT ${COLS} FROM announcements ORDER BY is_pinned DESC, created_at DESC LIMIT 300`);
       return jsonSuccess({ announcements: rows });
+    }
+    if (new URL(req.url).searchParams.get('template') === '1') {
+      if (!canManage(user)) return jsonError('Insufficient permissions', 403);
+      const co = await query<RowDataPacket[]>('SELECT company_name FROM company_settings LIMIT 1');
+      return jsonSuccess({ template: await announcementTemplate(), company_name: co[0]?.company_name || '' });
     }
     if (new URL(req.url).searchParams.get('recipients') === '1') return jsonSuccess({ recipients: (await announcementRecipients()).length });
     // an employee sees the notices for everybody and those that name them; staff see all that are running

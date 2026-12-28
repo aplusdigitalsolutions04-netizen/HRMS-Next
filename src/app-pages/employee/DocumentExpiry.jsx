@@ -61,7 +61,7 @@ export default function DocumentExpiry() {
     return <button key={key} onClick={() => { setWin(key); load(1, { win: key }); }} style={{ border: '1px solid ' + (on ? 'var(--brand)' : '#e2e8f0'), background: on ? 'var(--brand)' : '#fff', color: on ? '#fff' : '#475569', padding: '6px 14px', borderRadius: 20, fontWeight: 600, fontSize: '.8rem', cursor: 'pointer' }}>{label}</button>;
   };
   const card = (label, value, color) => (
-    <div style={{ flex: '1 1 130px', background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: '10px 14px' }}>
+    <div style={{ flex: '1 1 130px', background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: '10px 14px' }}>
       <div style={{ fontSize: '.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: .4 }}>{label}</div>
       <div style={{ fontSize: '1.4rem', fontWeight: 800, color }}>{value}</div>
     </div>
@@ -91,7 +91,7 @@ export default function DocumentExpiry() {
 
       {error && <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '10px 14px', borderRadius: 10, marginBottom: 12, fontSize: '.85rem' }}>{error}</div>}
 
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}><th style={cell}>Employee</th><th style={cell}>Document</th><th style={cell}>Valid till</th><th style={cell}>Status</th><th style={cell}></th></tr></thead>

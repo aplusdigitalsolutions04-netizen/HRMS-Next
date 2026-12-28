@@ -72,6 +72,48 @@ export function normalizeDoc(src: DocNode): DocNode {
 
 // The words ({{name}}) of a document replaced by their values. A paragraph that is only {{compensation_table}} becomes the salary table.
 // missing: the words that had no value.
+// The reporting manager is optional: with none, the sentence, list point or table row that names one is left out of the letter.
+const MANAGER = /\{\{\s*reporting_manager\s*\}\}/i;
+const sentences = (s: string) => s.match(/[^.!?]*[.!?]+[\s"')*_]*|[^.!?]+$/g) || [];
+export function dropManagerLines(text: string): string {
+  if (!MANAGER.test(text)) return text;
+  const out: string[] = [];
+  for (const line of text.split('\n')) {
+    if (!MANAGER.test(line)) { out.push(line); continue; }
+    if (/^\s*\|.*\|\s*$/.test(line)) continue;
+    const mark = /^(\s*(?:<(?:center|right|left)>\s?)?(?:- |\d{1,3}[.)]\s+|# )?)/.exec(line)![1];
+    const kept = sentences(line.slice(mark.length)).filter(x => !MANAGER.test(x)).join('').trim();
+    if (kept) out.push(mark + kept);
+  }
+  // numbered points are typed, so they are counted again
+  let n = 0;
+  return out.map(l => { const m = /^(\s*)(\d{1,3})([.)]\s+)/.exec(l); if (!m) { if (l.trim()) n = 0; return l; } n = n ? n + 1 : Number(m[2]); return m[1] + n + m[3] + l.slice(m[0].length); }).join('\n');
+}
+const textOf = (n: DocNode): string => (n.type === 'text' ? String(n.text || '') : (n.content || []).map(textOf).join(n.type === 'tableRow' ? ' ' : ''));
+function dropManagerNodes(n: DocNode): DocNode | null {
+  if (!MANAGER.test(textOf(n))) return n;
+  if (n.type === 'tableRow') return null;
+  if (n.type === 'paragraph' || n.type === 'heading') {
+    const lines: DocNode[][] = [[]];
+    for (const c of n.content || []) { if (c.type === 'hardBreak') lines.push([]); else lines[lines.length - 1].push(c); }
+    const kept: DocNode[][] = [];
+    for (const runs of lines) {
+      const full = runs.map(r => String(r.text || '')).join('');
+      if (!MANAGER.test(full)) { kept.push(runs); continue; }
+      // the characters of the sentences that stay, cut out of the runs so their bold / italic is kept
+      let at = 0; const ranges: [number, number][] = [];
+      for (const s of sentences(full)) { if (!MANAGER.test(s)) ranges.push([at, at + s.length]); at += s.length; }
+      let pos = 0;
+      const left = runs.map(r => { const t = String(r.text || ''), from = pos; pos += t.length; return { ...r, text: ranges.map(([a, b]) => t.slice(Math.max(0, a - from), Math.max(0, b - from))).join('') }; }).filter(r => r.text);
+      if (left.length) kept.push(left);
+    }
+    if (!kept.length) return null;
+    return { ...n, content: kept.flatMap((runs, i) => (i ? [{ type: 'hardBreak' }, ...runs] : runs)) };
+  }
+  const content = (n.content || []).map(dropManagerNodes).filter(Boolean) as DocNode[];
+  return content.length || n.type === 'doc' ? { ...n, content } : null;
+}
+
 export function fillDoc(src: DocNode, vars: Record<string, string>, keepMissing = false): { doc: DocNode; missing: string[] } {
   const missing = new Set<string>();
   const valueOf = (k: string) => { const key = k.toLowerCase(); const v = vars[key]; if (v === undefined || v === '') { missing.add(key); return keepMissing ? `{{${key}}}` : ''; } return v; };
@@ -96,7 +138,8 @@ export function fillDoc(src: DocNode, vars: Record<string, string>, keepMissing 
     if (n.content) copy.content = n.content.flatMap(walk);
     return [copy];
   };
-  const content = (src.content || []).flatMap(walk);
+  const source = vars.reporting_manager === '' && !keepMissing ? dropManagerNodes(src)! : src;
+  const content = (source.content || []).flatMap(walk);
   return { doc: { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }, missing: [...missing] };
 }
 

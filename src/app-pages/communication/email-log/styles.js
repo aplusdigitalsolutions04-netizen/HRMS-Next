@@ -51,7 +51,7 @@ export const emailLogStyles = `
         font-size:.88rem; outline:none; transition:all .2s;
         background:#f8fafc; color:#0f172a;
     }
-    .el-search:focus { border-color:var(--brand); background:#fff; box-shadow:0 0 0 3px rgba(111,78,55,.1); }
+    .el-search:focus { border-color:var(--brand); background:#fff; box-shadow:0 0 0 3px rgba(var(--brand-rgb),.1); }
     .el-search::placeholder { color:#94a3b8; }
     .el-filter-select {
         padding:10px 14px; border:1.5px solid #e2e8f0; border-radius:10px;

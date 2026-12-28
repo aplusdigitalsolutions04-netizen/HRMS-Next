@@ -92,7 +92,7 @@ export async function ensurePayslipColumns() {
 export async function getEwMultiplier(): Promise<number> {
   const rows = await query<RowDataPacket[]>("SELECT setting_value FROM system_settings WHERE setting_key = 'ew_pay_multiplier'");
   const v = parseFloat(rows[0]?.setting_value);
-  return v >= 0 ? v : 1;
+  return v >= 0 ? v : 0;   // Extra Work earns Earned Leave; extra pay only when HR sets a rate
 }
 
 // "Prepared By" / "Authorised By" names and signature images printed at the bottom

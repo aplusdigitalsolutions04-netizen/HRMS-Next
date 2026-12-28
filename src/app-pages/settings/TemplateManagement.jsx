@@ -131,8 +131,8 @@ export default function TemplateManagement() {
             <style>{templateManagementStyles}</style>
 
             {(dragging || uploading) && (
-                <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(111,78,55,.14)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: uploading ? 'auto' : 'none' }}>
-                    <div style={{ background: '#fff', border: '2px dashed var(--brand)', borderRadius: 18, padding: '34px 46px', textAlign: 'center', boxShadow: '0 20px 60px rgba(78,54,38,.25)' }}>
+                <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(var(--brand-rgb),.14)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: uploading ? 'auto' : 'none' }}>
+                    <div style={{ background: '#fff', border: '2px dashed var(--brand)', borderRadius: 18, padding: '34px 46px', textAlign: 'center', boxShadow: '0 20px 60px rgba(var(--brand-dark-rgb),.25)' }}>
                         <div style={{ fontSize: '2.4rem', marginBottom: 6 }}>{uploading ? '✨' : '☁️'}</div>
                         <div style={{ fontWeight: 700, color: 'var(--brand-dark)', fontSize: '1.1rem', fontFamily: "'Outfit', sans-serif" }}>
                             {uploading ? `Reading ${uploadName} with AI…` : 'Drop your file to make a template'}

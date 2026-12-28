@@ -11,8 +11,8 @@ import JSZip from 'jszip';
 import { downloadFileFromDrive, getDriveFileMeta } from '@/lib/googleDrive';
 
 const DOC_FIELDS = [
-  { label: 'Identity Proof', field: 'identity_proof' },
-  { label: 'Address Proof', field: 'address_proof' },
+  { label: 'Identity Proof (PAN Card)', field: 'identity_proof' },
+  { label: 'Address Proof (Aadhaar Card)', field: 'address_proof' },
   { label: 'Resume', field: 'resume_path' },
   { label: 'UG Degree', field: 'ug_document' },
   { label: '10th Marksheet', field: 'marksheet10' },
@@ -64,7 +64,9 @@ async function GET_handler(req: NextRequest) {
     let where = 'WHERE is_deleted = 0';
     const params: any[] = [];
     if (s.trim()) { where += ' AND (full_name LIKE ? OR emp_code LIKE ? OR email_id LIKE ? OR mobile_no LIKE ?)'; const q = `%${s.trim()}%`; params.push(q, q, q, q); }
-    if (status) { where += ' AND status = ?'; params.push(status); }
+    const moved = "(status = 'dropped' AND COALESCE(hr_remarks, '') LIKE 'Transferred to %')";
+    if (status === 'transferred') where += ` AND ${moved}`;
+    else if (status) { where += ' AND status = ?'; params.push(status); if (status === 'dropped') where += ` AND NOT ${moved}`; }
     if (department) {
       where += ' AND designation IN (SELECT de.name FROM designations de JOIN departments d ON de.department_id = d.id WHERE d.name = ?)';
       params.push(department);

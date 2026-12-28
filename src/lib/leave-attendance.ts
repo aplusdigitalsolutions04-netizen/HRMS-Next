@@ -6,6 +6,7 @@ import { getHolidayDates, getNoSandwichHolidayDates } from './holidays';
 import { attendanceByBehavior, attendanceCodesByBehavior } from './status-master';
 import { getLeaveYearStart, fyOf, idxOf, fyMonths, startIndexOf, getOpening } from './leave-year';
 import { getLeaveCodes, getLeaveAllocOrder } from './leave-codes';
+import { logAttendanceChange } from './attendance-changes';
 
 const pad = (v: number) => String(v).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -30,16 +31,33 @@ export interface ClRules { monthly: number; yearly: number; carry: boolean; half
 
 // The year of leave starts in the month HR set (Masters > Leave Year & Opening Balance, January unless changed); the first month that earns
 // leave is the joining month or the "Count leave from" month (Masters > Leave Allocation), whichever is later: see startIndexOf in leave-year.ts.
-export async function getClRules(): Promise<ClRules> {
+// An employee may have a Casual Leave quota of their own (Masters > Leave Allocation). Empty means the company's rule.
+export type ClQuota = { monthly: number | null; yearly: number | null };
+let quotaReady = false;
+export async function ensureClQuotaTable() {
+  if (quotaReady) return;
+  await execute(`CREATE TABLE IF NOT EXISTS employee_cl_quota (
+    emp_code VARCHAR(50) PRIMARY KEY, monthly FLOAT NULL, yearly FLOAT NULL, updated_by VARCHAR(255) NULL, updated_at DATETIME NULL)`);
+  quotaReady = true;
+}
+export async function getClQuotas(): Promise<Map<string, ClQuota>> {
+  await ensureClQuotaTable();
+  const rows = await query<RowDataPacket[]>('SELECT emp_code, monthly, yearly FROM employee_cl_quota');
+  return new Map(rows.map(r => [String(r.emp_code), { monthly: r.monthly === null ? null : Number(r.monthly), yearly: r.yearly === null ? null : Number(r.yearly) }]));
+}
+export const withQuota = (rules: ClRules, q?: ClQuota): ClRules => (q ? { ...rules, monthly: q.monthly ?? rules.monthly, yearly: q.yearly ?? rules.yearly } : rules);
+
+export async function getClRules(empCode?: string): Promise<ClRules> {
   const keys = ['cl_monthly_days', 'cl_yearly_days', 'cl_carry_forward', 'cl_half_day_rule', 'cl_after_months', 'cl_max_per_leave', 'cl_sandwich_uses_cl', 'leave_count_from'];
   const r = await query<RowDataPacket[]>(`SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN (${keys.map(() => '?').join(',')})`, keys);
   const m: Record<string, string> = {}; r.forEach(x => { m[x.setting_key] = x.setting_value; });
   const num = (k: string, d: number, lo: number, hi: number) => { const v = m[k]; if (v === undefined || v === null || v === '') return d; const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : d; };
-  return {
+  const company: ClRules = {
     monthly: num('cl_monthly_days', 1, 0, 31), yearly: num('cl_yearly_days', 12, 0, 366), carry: m.cl_carry_forward === '1',
     halfRule: m.cl_half_day_rule === 'unpaid' ? 'unpaid' : 'cl', afterMonths: Math.floor(num('cl_after_months', 0, 0, 60)), maxPerLeave: num('cl_max_per_leave', 0, 0, 366), sandwichUsesCl: m.cl_sandwich_uses_cl !== '0',
     countFrom: /^\d{4}-\d{2}-\d{2}$/.test(String(m.leave_count_from || '')) ? String(m.leave_count_from) : '',
   };
+  return empCode ? withQuota(company, (await getClQuotas()).get(String(empCode))) : company;
 }
 
 // Sandwich leave (Settings > Attendance Settings): when a leave has at least this many working days (3 unless changed), the weekly offs
@@ -63,10 +81,13 @@ export async function unmarkLeaveDays(employeeId: string, start: any, end: any):
   if (emps.length === 0 || !emps[0].emp_code) return 0;
   const from = new Date(start), to = new Date(end);
   if (isNaN(from.getTime()) || isNaN(to.getTime()) || to < from) return 0;
+  const a = ymd(new Date(from.getFullYear(), from.getMonth(), from.getDate())), b = ymd(new Date(to.getFullYear(), to.getMonth(), to.getDate()));
+  const gone = await query<RowDataPacket[]>("SELECT DATE_FORMAT(attendance_date, '%Y-%m-%d') AS d, status FROM attendance WHERE emp_code = ? AND attendance_date BETWEEN ? AND ? AND remark LIKE 'Manual entry: Leave approved%' AND in_time IS NULL", [emps[0].emp_code, a, b]);
   const r: any = await execute(
     "DELETE FROM attendance WHERE emp_code = ? AND attendance_date BETWEEN ? AND ? AND remark LIKE 'Manual entry: Leave approved%' AND in_time IS NULL",
-    [emps[0].emp_code, ymd(new Date(from.getFullYear(), from.getMonth(), from.getDate())), ymd(new Date(to.getFullYear(), to.getMonth(), to.getDate()))]
+    [emps[0].emp_code, a, b]
   );
+  for (const g of gone) await logAttendanceChange(emps[0].emp_code, g.d, { status: g.status }, null, null, 'leave', 'Leave cancelled');
   return Number(r?.affectedRows ?? r?.[0]?.affectedRows ?? 0);
 }
 
@@ -75,7 +96,11 @@ export async function unmarkLeaveDays(employeeId: string, start: any, end: any):
 // in a month are 1 CL + 2 UPL. A half-day leave uses half a CL, or becomes a Half Day when the CL is already used up.
 // Weekly offs, holidays, Extra Work days and days the employee actually punched in are left alone. The rows are saved as manual
 // entries, so the TeamOffice sync does not turn them back into Absent.
-export async function markLeaveDays(employeeId: string, start: any, end: any, duration: any, by: string): Promise<{ cl: number; upl: number; half: number; skipped: number; sandwich: number }> {
+// 00:00 / 00:00 is how an Absent day is stored, not a punch
+const realPunch = (t: any) => !!t && !/^0{1,2}:0{2}(:0{2})?$/.test(String(t).trim());
+export const parseSkipDates = (v: any): string[] => String(v || '').split(',').map(x => x.trim()).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
+
+export async function markLeaveDays(employeeId: string, start: any, end: any, duration: any, by: string, skipDates: string[] = []): Promise<{ cl: number; upl: number; half: number; skipped: number; sandwich: number }> {
   const out = { cl: 0, upl: 0, half: 0, skipped: 0, sandwich: 0 };
   const emps = await query<RowDataPacket[]>('SELECT emp_code, full_name, DATE_FORMAT(date_of_joining, \'%Y-%m-%d\') AS joined FROM employees WHERE id = ?', [employeeId]);
   if (emps.length === 0 || !emps[0].emp_code) return out;
@@ -91,7 +116,7 @@ export async function markLeaveDays(employeeId: string, start: any, end: any, du
   const noSandwichHolidays = await getNoSandwichHolidayDates(ymd(fromD), ymd(toD)); // holidays HR marked as not counting in sandwich leave
   const keepCodes = await attendanceCodesByBehavior('week_off', 'holiday', 'extra_work');
   const halfDayCode = (await attendanceByBehavior('half_day'))?.code || 'HD';
-  const rules = await getClRules();
+  const rules = await getClRules(String(empCode));
   const codes = await getLeaveCodes();   // the statuses a leave day is saved with (Masters > Leave Allocation)
   const jm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(emps[0].joined || ''));
   const joinedAt = jm ? new Date(+jm[1], +jm[2] - 1, +jm[3]) : null;
@@ -134,12 +159,13 @@ export async function markLeaveDays(employeeId: string, start: any, end: any, du
 
   // every day of the range, and whether it is an off day (weekly off or holiday)
   const days: { d: Date; off: boolean; sandwiched: boolean }[] = [];
-  for (let d = new Date(fromD); d <= toD; d.setDate(d.getDate() + 1)) days.push({ d: new Date(d), off: weeklyOff.includes(d.getDay()) || holidays.has(ymd(d)), sandwiched: false });
+  const skip = new Set(skipDates);   // days inside the range that the employee did not take leave on (for example the 2nd and the 4th, not the 3rd)
+  for (let d = new Date(fromD); d <= toD; d.setDate(d.getDate() + 1)) { if (skip.has(ymd(d))) continue; days.push({ d: new Date(d), off: weeklyOff.includes(d.getDay()) || holidays.has(ymd(d)), sandwiched: false }); }
 
   // Sandwich: off days with a leave (working) day before and after them inside this leave, when the leave is long enough.
   const sandwich = await getSandwichSettings();
   const working = days.map((x, i) => (x.off ? -1 : i)).filter(i => i >= 0);
-  if (sandwich.on && !halfLeave && working.length >= sandwich.minDays) {
+  if (sandwich.on && !halfLeave && skip.size === 0 && working.length >= sandwich.minDays) {
     const firstW = working[0], lastW = working[working.length - 1];
     // HR decides which kinds of off day can be sandwiched: weekly offs (Sat/Sun), holidays, or both. A holiday counts as a holiday even when it falls on a weekly off.
     for (let i = firstW; i <= lastW; i++) {
@@ -152,10 +178,10 @@ export async function markLeaveDays(employeeId: string, start: any, end: any, du
   for (const { d, off, sandwiched } of days) {
     if (off && !sandwiched) continue;
     const date = ymd(d);
-    const existing = await query<RowDataPacket[]>('SELECT id, status, in_time FROM attendance WHERE emp_code = ? AND attendance_date = ?', [empCode, date]);
+    const existing = await query<RowDataPacket[]>('SELECT id, status, in_time, out_time FROM attendance WHERE emp_code = ? AND attendance_date = ?', [empCode, date]);
     // a week off / holiday row can be turned into leave only by the sandwich rule; Extra Work and punched days are always left alone
     const keep = sandwiched ? await attendanceCodesByBehavior('extra_work') : keepCodes;
-    if (existing.length > 0 && (keep.includes(existing[0].status) || existing[0].in_time)) { out.skipped++; continue; }
+    if (existing.length > 0 && (keep.includes(existing[0].status) || realPunch(existing[0].in_time))) { out.skipped++; continue; }
 
     let status: string, kind: 'cl' | 'upl' | 'half';
     const clAllowed = !(sandwiched && !rules.sandwichUsesCl) && !(halfLeave && rules.halfRule === 'unpaid')
@@ -173,6 +199,7 @@ export async function markLeaveDays(employeeId: string, start: any, end: any, du
         [uuidv4(), empCode, name, null, date, d.toLocaleDateString('en-US', { weekday: 'long' }), status, remark, by]
       );
     }
+    await logAttendanceChange(empCode, date, existing[0] || null, { in_time: null, out_time: null, status }, by, 'leave', 'Leave approved');
     out[kind]++;
     if (sandwiched) out.sandwich++;
   }
@@ -195,12 +222,12 @@ export async function rebalanceLeaveYears(employeeId: string, years: number[], b
   const ys = [...new Set(years)].filter(y => y > 1990 && y < 2200);
   if (!ys.length) return NONE;
   const leaves = await query<RowDataPacket[]>(
-    `SELECT id, start_date, end_date, duration FROM leave_requests WHERE employee_id = ? AND status = 'Approved' AND YEAR(start_date) <= ? AND YEAR(end_date) >= ? ORDER BY start_date, id`,
+    `SELECT id, start_date, end_date, duration, skip_dates FROM leave_requests WHERE employee_id = ? AND status = 'Approved' AND YEAR(start_date) <= ? AND YEAR(end_date) >= ? ORDER BY start_date, id`,
     [employeeId, Math.max(...ys), Math.min(...ys)]);
   for (const l of leaves) await unmarkLeaveDays(employeeId, l.start_date, l.end_date);
   let mine: Marked = NONE;
   for (const l of leaves) {
-    const m = await markLeaveDays(employeeId, l.start_date, l.end_date, l.duration, by);
+    const m = await markLeaveDays(employeeId, l.start_date, l.end_date, l.duration, by, parseSkipDates(l.skip_dates));
     if (onlyId !== undefined && String(l.id) === String(onlyId)) mine = m;
   }
   return mine;
@@ -208,7 +235,10 @@ export async function rebalanceLeaveYears(employeeId: string, years: number[], b
 
 // a leave was fully approved: its days go into attendance
 export async function applyApprovedLeave(employeeId: string, leaveId: any, start: any, end: any, duration: any, by: string): Promise<Marked> {
-  if ((await getLeaveAllocOrder()) === 'approval') return markLeaveDays(employeeId, start, end, duration, by);
+  if ((await getLeaveAllocOrder()) === 'approval') {
+    const sk = (await query<RowDataPacket[]>('SELECT skip_dates FROM leave_requests WHERE id = ?', [leaveId]))[0]?.skip_dates;
+    return markLeaveDays(employeeId, start, end, duration, by, parseSkipDates(sk));
+  }
   return rebalanceLeaveYears(employeeId, yearsOf(start, end), by, leaveId);
 }
 

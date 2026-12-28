@@ -107,7 +107,7 @@ export default function CorrectionsPanel({ prefillDate, prefillNonce, dayTimes =
   };
     const inp = { height: 36, padding: '0 11px', border: '1px solid #e2e8f0', borderRadius: 9, fontSize: 13, outline: 'none', width: '100%', boxSizing: 'border-box', fontFamily: 'inherit' };
   const lab = { display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 6 };
-  const th = { textAlign: 'left', padding: '8px 12px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.4px', color: '#64748b', background: '#f8fafc', borderBottom: '1px solid #eadfd5' };
+  const th = { textAlign: 'left', padding: '8px 12px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.4px', color: '#64748b', background: '#f8fafc', borderBottom: '1px solid var(--brand-soft-2)' };
   const td = { padding: '8px 12px', fontSize: 13, borderBottom: '1px solid #f4f6fa' };
 
   return (
@@ -138,7 +138,7 @@ export default function CorrectionsPanel({ prefillDate, prefillNonce, dayTimes =
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20, alignItems: 'start' }} className="corr-grid">
-        <form onSubmit={submit} style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 22, width: '100%', boxSizing: 'border-box' }}>
+        <form onSubmit={submit} style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 22, width: '100%', boxSizing: 'border-box' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, marginBottom: 20 }}>
             {types.map(({ name: k }) => { const l = k; return (
               <button key={k} type="button" onClick={() => !editId && setForm(f => ({ ...f, request_type: k }))} disabled={!!editId && form.request_type !== k} aria-pressed={form.request_type === k}
@@ -165,7 +165,7 @@ export default function CorrectionsPanel({ prefillDate, prefillNonce, dayTimes =
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button type="submit" className="btn-p" disabled={saving || closed} style={{ minWidth: 180 }}>{saving ? 'Sending...' : editId ? 'Save changes' : 'Send request'}</button></div>
         </form>
 
-        <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+        <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
           <div style={{ padding: '12px 14px', fontWeight: 700, fontSize: '.9rem', borderBottom: '1px solid #eef2f7' }}>My requests</div>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>

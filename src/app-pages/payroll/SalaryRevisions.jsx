@@ -72,7 +72,7 @@ export default function SalaryRevisions() {
         </select>
       </div>
       {error && <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '10px 14px', borderRadius: 10, marginBottom: 12, fontSize: '.85rem' }}>{error}</div>}
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}><th style={cell}>Employee</th><th style={cell}>From</th><th style={cell}>Reason</th><th style={{ ...cell, textAlign: 'right' }}>Monthly pay before</th><th style={{ ...cell, textAlign: 'right' }}>After</th><th style={{ ...cell, textAlign: 'right' }}>Change</th><th style={cell}>Done by</th></tr></thead>

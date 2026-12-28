@@ -92,6 +92,19 @@ export default function AdminLeaveManagement() {
   };
   const tabValue = activeTab === 'calendar' ? 'calendar' : (['pending', 'approved', 'rejected'].includes(filterStatus.toLowerCase()) ? filterStatus.toLowerCase() : (filterStatus ? '' : 'all'));
 
+
+  // "Send to Admin": the rule of this request lets this person pass it up instead of deciding it
+  const handleEscalate = async (r, kind) => {
+    const note = window.prompt('Send this request to the Admin for a decision? You can add a short note for the Admin (optional):');
+    if (note === null) return;
+    setProcessing(true);
+    try {
+      const res = await fetch(`${API}/approvals/escalate`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, id: r.id, note }) });
+      const d = await res.json(); if (!res.ok) throw new Error(d.detail || d.message || 'Failed');
+      setReviewReq(null); fetchRequests(page);
+    } catch (err) { alert(err.message); } finally { setProcessing(false); }
+  };
+
   const handleApprove = async (id) => {
     setProcessing(true);
     try { const res = await fetch(`${API}/leave/${id}/approve`, { method: 'PUT', headers: auth() }); const d = await res.json(); if (!res.ok) throw new Error(d.detail || 'Failed'); setReviewReq(null); fetchStats(); fetchRequests(page); } catch (err) { alert(err.message); } finally { setProcessing(false); }
@@ -239,9 +252,9 @@ export default function AdminLeaveManagement() {
                           <td style={{ padding: '12px 16px', fontSize: 13, whiteSpace: 'nowrap', color: '#475569' }}>{formatDT(r.start_date)} - {formatDT(r.end_date)}</td>
                           <td style={{ padding: '12px 16px', fontSize: 13, whiteSpace: 'nowrap', color: '#475569' }}>{r.duration} day{r.duration > 1 ? 's' : ''}</td>
                           <td style={{ padding: '12px 16px', fontSize: 13, whiteSpace: 'nowrap', color: '#475569' }}>{formatDT(r.applied_on)}</td>
-                          <td style={{ padding: '12px 16px', fontSize: 13 }}>{statusBadge(r.status)}{r.with_manager ? <div style={{ fontSize: 11.5, color: '#b45309', marginTop: 4 }}>With the manager{r.manager_name ? ': ' + r.manager_name : ''}</div> : null}</td>
+                          <td style={{ padding: '12px 16px', fontSize: 13 }}>{statusBadge(r.status)}{r.with_manager ? <div style={{ fontSize: 11.5, color: '#b45309', marginTop: 4 }}>With the manager{r.manager_name ? ': ' + r.manager_name : ''}</div> : (r.status || '').toLowerCase() === 'pending' && r.can_act === false && r.step_with ? <div style={{ fontSize: 11.5, color: '#b45309', marginTop: 4 }}>With {r.step_with}</div> : null}</td>
                           <td style={{ padding: '12px 16px' }}>
-                            {(r.status || '').toLowerCase() === 'pending' && !r.with_manager ? (
+                            {(r.status || '').toLowerCase() === 'pending' && !r.with_manager && r.can_act !== false ? (
                               <button onClick={() => setReviewReq(r)} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: 'var(--brand)', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Review</button>
                             ) : (
                               <button onClick={() => setReviewReq(r)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}>View</button>
@@ -262,7 +275,7 @@ export default function AdminLeaveManagement() {
       {activeTab === 'calendar' && (
         <div className="lc">
           <style>{`
-            .lc { background:#fff; border:1px solid #eadfd5; border-radius:12px; padding:14px 16px; }
+            .lc { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; padding:14px 16px; }
             .lc-top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
             .lc-top h3 { margin:0; font-size:1rem; font-weight:700; color:#0f172a; }
             .lc-ctl { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -340,7 +353,8 @@ export default function AdminLeaveManagement() {
             <h5 style={{ fontSize: 13, color: 'var(--brand)', fontWeight: 600, marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Reason</h5>
             <div style={{ marginBottom: 20, padding: 14, borderRadius: 10, background: '#f8fafc', fontSize: 13, color: '#0f172a', lineHeight: 1.5 }}>{reviewReq.reason || 'No reason provided.'}{reviewReq.supporting_doc && (<div style={{ marginTop: 10 }}><a href="#" onClick={async (e) => { e.preventDefault(); try { const res = await fetch(`${API}/leave/${reviewReq.id}/document`, { headers: auth() }); if (!res.ok) throw new Error((await res.json()).detail || 'Could not open the document'); window.open(URL.createObjectURL(await res.blob()), '_blank'); } catch (err) { alert(err.message); } }} style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>View supporting document &darr;</a></div>)}</div>
             {reviewReq.with_manager && <div style={{ marginBottom: 16, padding: '10px 14px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 13 }}>This request is with the reporting manager{reviewReq.manager_name ? ' (' + reviewReq.manager_name + ')' : ''}. It comes to HR after the manager approves it.</div>}
-            {(reviewReq.status || '').toLowerCase() === 'pending' && !reviewReq.with_manager && (
+            {(reviewReq.status || '').toLowerCase() === 'pending' && !reviewReq.with_manager && reviewReq.can_act === false && reviewReq.step_with && <div style={{ marginBottom: 16, padding: '10px 14px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 13 }}>This request is with {reviewReq.step_with} for a decision. You can look at it here.</div>}
+            {(reviewReq.status || '').toLowerCase() === 'pending' && !reviewReq.with_manager && reviewReq.can_act !== false && (
               <>
                 <h5 style={{ fontSize: 13, color: 'var(--brand)', fontWeight: 600, marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Leave Balance</h5>
                 <BalanceView employeeId={reviewReq.employee_id} />
@@ -348,6 +362,7 @@ export default function AdminLeaveManagement() {
                   <button onClick={() => handleApprove(reviewReq.id)} disabled={processing} style={{ flex: 1, padding: '12px', borderRadius: 10, border: 'none', background: processing ? 'var(--brand-line)' : '#16a34a', color: '#fff', fontSize: 14, fontWeight: 600, cursor: processing ? 'not-allowed' : 'pointer', minWidth: 120 }}>{processing ? 'Processing...' : 'Approve Leave'}</button>
                   <button onClick={() => setShowRejectInput(true)} disabled={processing} style={{ flex: 1, padding: '12px', borderRadius: 10, border: 'none', background: processing ? '#fca5a5' : '#dc2626', color: '#fff', fontSize: 14, fontWeight: 600, cursor: processing ? 'not-allowed' : 'pointer', minWidth: 120 }}>{processing ? 'Processing...' : 'Reject Leave'}</button>
                 </div>
+                {reviewReq.can_escalate && <button onClick={() => handleEscalate(reviewReq, 'leave')} disabled={processing} style={{ marginTop: 10, padding: '10px 16px', borderRadius: 10, border: '1px solid #c7d2fe', background: '#eef2ff', color: '#3730a3', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Send to Admin</button>}
                 {showRejectInput && (
                   <div style={{ marginTop: 12, padding: 14, borderRadius: 10, background: '#fef2f2' }}>
                     <label style={{ fontSize: 13, fontWeight: 600, color: '#dc2626', marginBottom: 6, display: 'block' }}>Rejection Reason *</label>

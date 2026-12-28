@@ -9,6 +9,7 @@ import { activeLeaveTypes } from '@/lib/masters';
 import { checkLeaveDoc, saveLeaveDoc } from '@/lib/leave-docs';
 import { mailRequestApplied, managerOf, appUrl, requestsMailReady, parseAddressList } from '@/lib/request-mail';
 import { initApproval, getStep, ensureManagerHrWorkflow } from '@/lib/approvalEngine';
+import { workflowKeyFor } from '@/lib/approval-rules';
 
 async function POST_handler(req: NextRequest) {
   try {
@@ -47,19 +48,22 @@ async function POST_handler(req: NextRequest) {
     const f = new Date(body.start_date);
     const t = new Date(body.end_date);
     const diff = Math.max(1, Math.ceil((t.getTime() - f.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-    const duration = parseFloat(body.duration) || diff;
+    // days inside the range the person is NOT taking leave on (the 2nd and the 4th, not the 3rd): they are left out of the leave and of its days
+    const skipList = [...new Set(String(body.skip_dates || '').split(',').map(x => x.trim()).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= String(body.start_date).slice(0, 10) && x <= String(body.end_date).slice(0, 10)))];
+    if (skipList.length >= diff) return jsonError('Pick at least one day', 422);
+    const duration = skipList.length ? diff - skipList.length : (parseFloat(body.duration) || diff);
     
     const guid = randomUUID();
     const insertResult = await execute(
-      `INSERT INTO leave_requests (guid, employee_id, leave_type, start_date, end_date, duration, reason, supporting_doc, status, applied_on) VALUES (?,?,?,?,?,?,?,?,'Pending',NOW())`,
-      [guid, emp[0].id, body.leave_type, body.start_date, body.end_date, duration, body.reason || '', docFile ? await saveLeaveDoc(docFile) : '']
+      `INSERT INTO leave_requests (guid, employee_id, leave_type, start_date, end_date, duration, skip_dates, reason, supporting_doc, status, applied_on) VALUES (?,?,?,?,?,?,?,?,?,'Pending',NOW())`,
+      [guid, emp[0].id, body.leave_type, body.start_date, body.end_date, duration, skipList.join(',') || null, body.reason || '', docFile ? await saveLeaveDoc(docFile) : '']
     );
     const leaveId = insertResult.insertId;
 
     // Resolve the approval workflow - starts at the reporting manager if the
     // employee has one, otherwise skips straight to HR.
-    await ensureManagerHrWorkflow('leave', 'Leave Approval');
-    const { workflowId, startStep } = await initApproval('leave', emp[0].id);
+    const wfKey = await workflowKeyFor('leave', 'Leave', emp[0].id, { type: body.leave_type, days: duration });
+    const { workflowId, startStep } = await initApproval(wfKey, emp[0].id);
     if (workflowId) {
       await execute('UPDATE leave_requests SET workflow_id=?, current_step=? WHERE id=?', [workflowId, startStep, leaveId]);
     }
@@ -97,7 +101,7 @@ async function POST_handler(req: NextRequest) {
     }
 
     // the mails: HR is told (the address(es) HR set) and the employee gets a mail that says what they applied for; both from the HR mailbox of the requests
-    void mailRequestApplied({ kind: 'leave', employeeEmail: user.email, vars, hrLink: `${appUrl()}/leave/manage` });
+    void mailRequestApplied({ kind: 'leave', employeeEmail: user.email, vars, hrLink: `${appUrl()}/leave/manage`, toAdmin: firstStep?.approver_type === 'ADMIN' });
 
     return jsonSuccess({ success: true, message: 'Leave applied', mail_sent: await requestsMailReady() }, 201);
   } catch (e: any) {

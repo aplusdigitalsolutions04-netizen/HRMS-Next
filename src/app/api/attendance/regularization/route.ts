@@ -4,7 +4,9 @@ import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, checkPermission, uuidv4, parsePagination, createNotification } from '@/lib/utils';
 import { query, execute } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
-import { initApproval, getStep, ensureManagerHrWorkflow } from '@/lib/approvalEngine';
+import { reviewerMask } from '@/lib/reviewer';
+import { initApproval, getStep, stepIndex, stepView, roleNameMap } from '@/lib/approvalEngine';
+import { workflowKeyFor } from '@/lib/approval-rules';
 import { correctionWindow } from '@/lib/attendance-rules';
 import { getCorrectionTypes, infoOf, mailKindOf } from '@/lib/correction-types';
 import { mailRequestApplied, requestsMailReady, managerOf, appUrl } from '@/lib/request-mail';
@@ -42,7 +44,7 @@ async function typeInfoOf() {
 }
 async function employeesByCode(codes: string[]) {
   const list = [...new Set(codes.map(clean).filter(Boolean))];
-  const rows = list.length ? await query<RowDataPacket[]>(`SELECT id, emp_code, full_name, manager_id FROM employees WHERE emp_code IN (${inList(list.length)})`, list) : [];
+  const rows = list.length ? await query<RowDataPacket[]>(`SELECT id, emp_code, full_name, email_id, manager_id FROM employees WHERE emp_code IN (${inList(list.length)})`, list) : [];
   return new Map(rows.map(e => [clean(e.emp_code), e]));
 }
 
@@ -71,6 +73,7 @@ async function GET_handler(req: NextRequest) {
         return jsonSuccess({ requests: rows });
       }
       const stepOf = await stepTypes();
+      const mask = await reviewerMask();
       const regs = await query<RowDataPacket[]>('SELECT * FROM attendance_regularizations WHERE emp_code = ? ORDER BY applied_on DESC LIMIT 100', [user.emp_code]);
       const ids = regs.map(r => clean(r.id));
       const acted = ids.length ? await query<RowDataPacket[]>(`SELECT DISTINCT request_id FROM approval_actions WHERE request_type = 'regularization' AND request_id IN (${inList(ids.length)})`, ids) : [];
@@ -78,7 +81,7 @@ async function GET_handler(req: NextRequest) {
       const curOf = await currentOf(regs); const tOf = await typeInfoOf();
       const rows = regs.map(r => ({
         id: r.id, attendance_date: dayOf(r.attendance_date), in_time: r.in_time, out_time: r.out_time, request_type: r.request_type, reason: r.reason, status: r.status, applied_on: r.applied_on, ...curOf({ ...r, emp_code: user.emp_code }), ...tOf(r),
-        reviewed_by: r.reviewed_by, reviewed_on: r.reviewed_on, review_note: r.review_note, awaiting: stepOf(r),
+        reviewed_by: mask(r.reviewed_by), reviewed_on: r.reviewed_on, review_note: r.review_note, awaiting: stepOf(r),
         can_edit: !hasAction.has(clean(r.id)) && clean(r.status) === 'Pending' ? 1 : 0,
       }));
       return jsonSuccess({ requests: rows });
@@ -123,12 +126,13 @@ async function GET_handler(req: NextRequest) {
       : [];
     const curMap = new Map(cur.map(a => [`${clean(a.emp_code)}|${dayOf(a.attendance_date)}`, a]));
     const tOf = await typeInfoOf();
+    const stepsBy = await stepIndex(), roleNames = await roleNameMap();
     const rows = pageRows.map(r => {
       const e = emps.get(clean(r.emp_code)); const a = curMap.get(`${clean(r.emp_code)}|${dayOf(r.attendance_date)}`);
       return {
         id: r.id, emp_code: r.emp_code, employee_name: e?.full_name || null, attendance_date: dayOf(r.attendance_date), in_time: r.in_time, out_time: r.out_time, request_type: r.request_type,
         reason: r.reason, status: r.status, applied_on: r.applied_on, reviewed_by: r.reviewed_by, reviewed_on: r.reviewed_on, review_note: r.review_note,
-        awaiting: stepOf(r), manager_name: e ? mgrName.get(clean(e.manager_id)) || null : null, cur_in: a?.in_time ?? null, cur_out: a?.out_time ?? null, cur_status: a?.status ?? null, ...tOf(r),
+        awaiting: stepOf(r), ...(() => { const v = stepView(r.workflow_id ? stepsBy.get(`${clean(r.workflow_id)}:${Number(r.current_step)}`) || null : null, user, { hasManager: !!clean(e?.manager_id), requesterEmail: e?.email_id, roleNames, permission: 'approve_regularization' }); return { step_with: v.with, can_act: v.can_act, can_escalate: v.can_escalate }; })(), manager_name: e ? mgrName.get(clean(e.manager_id)) || null : null, cur_in: a?.in_time ?? null, cur_out: a?.out_time ?? null, cur_status: a?.status ?? null, ...tOf(r),
       };
     });
     return jsonSuccess({ requests: rows, total, page, per_page: perPage, counts: by, months, people });
@@ -174,8 +178,8 @@ async function POST_handler(req: NextRequest) {
     );
 
     // Reporting manager first, then HR (same approval engine as leave and WFH).
-    await ensureManagerHrWorkflow('regularization', 'Attendance Request Approval');
-    const { workflowId, startStep } = await initApproval('regularization', String(user.id));
+    const wfKey = await workflowKeyFor('regularization', 'Attendance Request', String(user.id), { type });
+    const { workflowId, startStep } = await initApproval(wfKey, String(user.id));
     if (workflowId) await execute('UPDATE attendance_regularizations SET workflow_id=?, current_step=? WHERE id=?', [workflowId, startStep, id]);
     const firstStep = workflowId ? await getStep(workflowId, startStep) : null;
 
@@ -200,7 +204,7 @@ async function POST_handler(req: NextRequest) {
       createNotification(title, text, 'regularization_request', id, true, null);
     }
     // the mails: HR is told and the employee gets a mail that says what they applied for (from the HR mailbox of the requests)
-    void mailRequestApplied({ kind, employeeEmail: user.email, vars, hrLink: `${appUrl()}/attendance/corrections` });
+    void mailRequestApplied({ kind, employeeEmail: user.email, vars, hrLink: `${appUrl()}/attendance/corrections`, toAdmin: firstStep?.approver_type === 'ADMIN' });
     const mailSent = await requestsMailReady();
     return jsonSuccess({ id, message: `Request sent to ${sentTo}.`, mail_sent: mailSent }, 201);
   } catch (e: any) { return jsonError(e, 500); }

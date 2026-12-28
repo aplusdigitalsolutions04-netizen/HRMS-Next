@@ -63,6 +63,7 @@ export default function PayrollGeneratePayslips() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Generation failed');
       setMessage(data.message || 'Payslips generated');
+      if (data.blocked?.length) setError(`Not made: ${data.blocked.join('; ')}. Add the details in Edit Employee.`);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -100,7 +101,7 @@ export default function PayrollGeneratePayslips() {
       <div className="pr-gen-grid">
         <div className="pr-card">
           <div className="pr-card-header">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6f4e37" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
             <h3>Single Employee</h3>
           </div>
           <div className="pr-card-body">
@@ -161,7 +162,7 @@ export default function PayrollGeneratePayslips() {
 
         <div className="pr-card">
           <div className="pr-card-header">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6f4e37" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             <h3>All Employees</h3>
           </div>
           <div className="pr-card-body">
@@ -206,7 +207,7 @@ const pgStyles = `
 .pr-field { margin-bottom: 14px; }
 .pr-label { display: block; font-size: .82rem; font-weight: 600; color: #334155; margin-bottom: 6px; }
 .pr-input { width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: .88rem; outline: none; font-family: 'Inter', sans-serif; box-sizing: border-box; }
-.pr-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(111,78,55,.15); }
+.pr-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(var(--brand-rgb),.15); }
 select.pr-input { cursor: pointer; appearance: auto; }
 .pr-row { display: flex; gap: 14px; }
 .pr-emp-list { max-height: 300px; overflow-y: auto; border: 1.5px solid var(--brand-line, #e2e8f0); border-radius: 12px; margin-top: 6px; background: rgba(255,255,255,.6); }
@@ -234,7 +235,7 @@ select.pr-input { cursor: pointer; appearance: auto; }
 .pr-emp-x { margin-left: auto; border: none; background: none; cursor: pointer; color: #64748b; font-size: 14px; }
 .pr-btn { padding: 10px 22px; border-radius: 10px; font-size: .88rem; font-weight: 600; cursor: pointer; transition: all .2s; font-family: 'Outfit', sans-serif; border: none; display: inline-flex; align-items: center; gap: 6px; }
 .pr-btn-primary { background: linear-gradient(135deg,var(--brand),var(--brand-mid)); color: #fff; }
-.pr-btn-primary:hover:not(:disabled) { box-shadow: 0 4px 14px rgba(111,78,55,.35); transform: translateY(-1px); }
+.pr-btn-primary:hover:not(:disabled) { box-shadow: 0 4px 14px rgba(var(--brand-rgb),.35); transform: translateY(-1px); }
 .pr-btn-primary:disabled { opacity: .6; cursor: not-allowed; }
 .pr-toast { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 12px; margin-bottom: 20px; font-size: .88rem; font-weight: 500; }
 .pr-toast-success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #16a34a; }

@@ -15,6 +15,14 @@ const SHOTS = {
   'att-rules': [['att-hours', 'Settings > Attendance Settings: Full day hours, Half day hours and the correction cut-off'], ['corr-hr', 'Attendance > Corrections: what each request changes'], ['corr-reopen', 'Attendance > Corrections > Re-open a month'], ['correction-types', 'Masters > Correction Types']],
   'leave-alloc': [['leave-alloc', 'Masters > Leave Allocation']],
   'leave-year': [['leave-opening', 'Masters > Leave Year & Opening Balance']],
+  'el-cl': [
+    ['leave-opening', 'Step 1: Masters > Leave Year & Opening Balance: the month the leave year starts in, and each employee\'s Casual Leave taken and Earned Leave balance before the portal'],
+    ['leave-alloc-cl', 'Step 2: Masters > Leave Allocation > How much paid leave there is: days a month, most days in a year, carry forward'],
+    ['salary-structure-el', 'Step 3: Payroll > Salary Structures > the structure form: EL Encashment paid (the frequency) and the EL Encashment amount per month'],
+    ['payslip-settings', 'Step 4: Settings > Payslip Settings: the Extra Work rate, the company default EL interval and the EL frequencies'],
+    ['sheet-el-cl', 'Where it shows: Payroll > Salary Sheet: EL Days, EL Pay, EL Earned, EL Given, EL Balance, CL Used and CL Left'],
+  ],
+  'addresses': [['company-address', 'Settings > General > Company Settings: Company Address, Office Address and Joining Address'], ['letter-address', 'In the letter editor, the + Address button asks which address to put in the letter']],
   'pay-layout': [['payslip-layout', 'Masters > Payslip Layout']],
   'portal-att': [['my-records', 'My Attendance > Monthly Records'], ['my-corrections-types', 'My Attendance > Corrections: the kinds HR has set up'], ['my-corrections', 'My Attendance > Corrections: your requests']],
   'emp-join': [['invite', 'Employees > Invite an employee'], ['pending', 'Employees > Pending approval']],
@@ -56,11 +64,11 @@ const START = [
   { id: 'roles', title: 'Who can do what (roles and permissions)', body: (
     <>
       <Table head={['Role', 'What they can do']} widths={['20%', '80%']} rows={[
-        ['ADMIN', 'Everything, including Backup & Export, API Logs, the Google Drive folder tool and changing any password.'],
-        ['HR', 'All HR work: employees, attendance, leave, payroll, letters, settings (except the admin-only tools).'],
-        ['HR staff', 'Only the pages their permissions allow. A link that is not allowed is not shown in the sidebar.'],
+        ['Admin', 'The company head. Everything, including Backup & Export, API Logs, the Google Drive folder tool, Approval Rules and changing any password. The only built-in role.'],
+        ['Roles you make (HR, Payroll, Recruiter ...)', 'Made under Settings, Roles & Permissions, with the permissions you tick. A role opens either the standard menu or the full HR menu. A link that is not allowed is not shown in the sidebar.'],
         ['Employee', 'Their own portal only. They can never see another person\'s salary, bank details or documents.'],
       ]} />
+      <P><b>Who approves what.</b> Settings &rarr; <i>Approval Rules</i> (Admin only) sets, for Leave, Work From Home and attendance corrections, who has to approve: the Reporting Manager, HR, a role, or the Admin. The rule can depend on who asks (a normal employee, or people in a role such as HR), on the leave or correction type, and on the number of days. A step can be marked <i>may send up</i>: that person decides the request, or presses <b>Send to Admin</b>. Nobody can approve their own request. A person's group is set by the Admin on the employee's edit page (<i>Approval group</i>). A rule changes new requests only.</P>
       <P>Permissions are given in <b>Settings &rarr; Users &amp; Access</b>: <i>User Management</i> (who has a login) and <i>Roles &amp; Permissions</i> (what each role may do). Every important change is recorded in the Audit Log with who did it and when.</P>
       <P>To give a power to one person, make a role with only that permission (or tick it on the person&apos;s own permissions) and give it to them. These powers can be given one by one:</P>
       <Table head={['Permission', 'What it allows']} widths={['34%', '66%']} rows={[
@@ -202,6 +210,35 @@ const LEAVE_MASTERS = [
       ]} />
       <Note>Use it together with <b>Count leave from</b> in Leave Allocation. Changing the start month counts Casual Leave again from the new month. Changing the numbers needs the permission <b>Manage Leave Year &amp; Opening Balances</b>; anyone who can see Leave can only view the page.</Note>
     </>) },
+  { id: 'el-cl', title: 'Casual Leave (CL) and Earned Leave (EL): how they work and how to set them', body: (
+    <>
+      <P><b>Casual Leave (CL)</b> is the paid leave. Each month adds days (for example 1). A leave first uses the CL left; what goes beyond it becomes <b>UPL</b> (unpaid, the salary of that day is cut). A half day uses half a CL. Set it in <L to="/masters/leave-allocation">Masters &rarr; Leave Allocation</L>: days a month, most days in a year, carry forward, and which leave day gets the paid leave first.</P>
+      <P><b>Earned Leave (EL)</b> is earned by working on a weekly off or a holiday: each Extra Work (EW) day adds one EL day. EL is not cut by a leave; it is a balance shown on the Salary Sheet and the payslip, and it can be paid.</P>
+      <P><b>Where the numbers show on the Salary Sheet</b> (Payroll &rarr; Salary Sheet, scroll the table to the right):</P>
+      <Table head={['Column', 'What it means']} widths={['24%', '76%']} rows={[
+        ['CL Used', 'Casual Leave days taken in the leave year (CL = 1, CL/2 = half), plus the opening Casual Leave taken.'],
+        ['CL Left', 'Casual Leave still available: the days earned so far under the Leave Allocation rules minus CL Used.'],
+        ['EL Earned', 'EL days earned this month: one for every Extra Work day.'],
+        ['EL Given', 'EL days given this month by the EL frequency. Monthly gives them each month; Quarterly gives all 3 months together in March, June, September and December.'],
+        ['EL Balance', 'All EL earned so far plus the opening balance. It is shown only; no leave uses it up.'],
+        ['EL Days / EL Pay', 'EL days paid this month (type them here or leave auto) and the money for them: the monthly EL Encashment amount of the Salary Structure follows the EL frequency.'],
+      ]} />
+      <Steps items={[
+        <>Set the <b>leave year</b> (for example April to March) and each employee&apos;s opening CL used and EL balance in <L to="/masters/leave-opening">Leave Year &amp; Opening Balance</L>.</>,
+        <>Set the CL rules in <b>Leave Allocation</b>. Press <b>Apply to the leave already saved</b> after changing them.</>,
+        <>For paid EL, enter the monthly <b>EL encashment</b> amount in the employee&apos;s Salary Structure and choose an <b>EL frequency</b> (Monthly, Quarterly, Half Yearly, Yearly). A Quarterly employee gets 3 months of EL pay in March, June, September and December, and the payslip of that month shows all the EL days given.</>,
+        <>The Extra Work rate and the company default EL interval are in <b>Payroll &rarr; Payslip Settings</b>. The CL Left and EL Balance lines of the payslip are switched on in <b>Payslip Layout</b>.</>,
+      ]} />
+    </>) },
+  { id: 'addresses', title: 'Company, Office and Joining address in letters', body: (
+    <>
+      <P>A company keeps three addresses in <L to="/settings/company">Settings &rarr; General &rarr; Company Settings</L>: the <b>Company Address</b> (registered or postal, also printed at the top of letters), the <b>Office Address</b> (where the employees work) and the <b>Joining Address</b> (where a new employee reports on the first day; if it is empty the office address is used). Each company has its own.</P>
+      <Steps items={[
+        'Type the addresses in Company Settings and press Save Settings.',
+        <>Open a letter in <L to="/letters/texts">Letters &rarr; Letter Texts</L> and click where the address should go.</>,
+        'Press + Address... in the Words panel and choose which address the letter needs. The word is put in the letter and filled for each employee.',
+      ]} />
+    </>) },
 ];
 
 const SERVICES = [
@@ -316,7 +353,7 @@ const ADMIN = [
   { id: 'settings', title: 'Settings: where each thing is', body: (
     <Table head={['Settings section', 'What is in it']} widths={['30%', '70%']} rows={[
       ['My Account, Notifications', 'Your own profile, password, preferences (language, notification groups, dashboard widgets).'],
-      ['General > Company Settings', 'Company name, logo, address and email: printed on payslips and letters.'],
+      ['General > Company Settings', 'Company name, logo, company address, office address, joining address and email: printed on payslips and letters. In a letter, the Address button asks which address to use.'],
       ['General > SMTP Settings', 'The company mailbox.'],
       ['General > Google Drive', 'Connect Google Drive (where documents, letters and payslip copies are kept). A tool finds and merges duplicate employee folders.'],
       ['Recruitment > Interview Settings', 'Default interview length, platform and reminder time.'],
@@ -442,7 +479,7 @@ export default function Guide() {
           <div key={g.name} style={{ marginBottom: 14 }}>
             <div style={{ fontSize: '.72rem', fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#64748b', margin: '4px 2px 6px' }}>{g.name}</div>
             {list.map(s => (
-              <div key={s.id} id={`guide-${s.id}`} style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, marginBottom: 8, overflow: 'hidden' }}>
+              <div key={s.id} id={`guide-${s.id}`} style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, marginBottom: 8, overflow: 'hidden' }}>
                 <button onClick={() => setOpen(o => (o === s.id ? null : s.id))} style={{ width: '100%', textAlign: 'left', background: '#f8fafc', border: 'none', padding: '11px 16px', fontWeight: 800, fontSize: '.92rem', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', fontFamily: 'inherit' }}>
                   <span>{s.title}</span><span style={{ color: '#94a3b8' }}>{searching || open === s.id ? '−' : '+'}</span>
                 </button>

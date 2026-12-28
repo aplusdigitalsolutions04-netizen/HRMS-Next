@@ -53,6 +53,20 @@ export default function AttendanceCorrectionEmployee() {
 
   const numberOf = (() => { const m = new Map(); let n = 0; groups.forEach(([, list]) => list.forEach(r => m.set(r.id, ++n))); return m; })();
 
+  const sendUp = async (r) => {
+    const x = await Swal.fire({ icon: 'question', title: 'Send to HR?', text: 'HR will decide this request. You can add a short note for HR.', input: 'text', inputPlaceholder: 'Note (optional)', showCancelButton: true, confirmButtonText: 'Send to HR' });
+    if (!x.isConfirmed) return;
+    setBusy(r.id);
+    try {
+      const res = await fetch(`${API}/approvals/escalate`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'regularization', id: r.id, note: (x.value || '').trim() }) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || 'Failed');
+      Swal.fire({ icon: 'success', title: d.message, timer: 1500, showConfirmButton: false });
+      load();
+    } catch (e) { Swal.fire({ icon: 'error', title: 'Error', text: e.message }); }
+    finally { setBusy(''); }
+  };
+
   const decide = async (r, action) => {
     let note = '';
     if (action === 'reject') {
@@ -84,10 +98,10 @@ export default function AttendanceCorrectionEmployee() {
     <div>
       <style>{`
         .ce-t { width:100%; border-collapse:collapse; }
-        .ce-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; white-space:nowrap; }
+        .ce-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid var(--brand-soft-2); text-align:left; white-space:nowrap; }
         .ce-t td { padding:10px 12px; font-size:.82rem; color:#334155; border-bottom:1px solid #f4f6fa; vertical-align:middle; }
-        .ce-mh td { background:#faf6f2; font-weight:700; color:#0f172a; font-size:.82rem; border-top:1px solid #eadfd5; }
-        .ce-card { background:#fff; border:1px solid #eadfd5; border-radius:12px; overflow:hidden; }
+        .ce-mh td { background:var(--brand-tint); font-weight:700; color:#0f172a; font-size:.82rem; border-top:1px solid var(--brand-soft-2); }
+        .ce-card { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; overflow:hidden; }
         .ce-chg { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
         .ce-from { color:#94a3b8; } .ce-to { font-weight:700; color:#0f172a; }
         .ce-arrow { color:#94a3b8; }
@@ -160,12 +174,15 @@ export default function AttendanceCorrectionEmployee() {
                         <td style={{ maxWidth: 280 }}>{r.reason}{r.review_note && <div style={{ fontSize: '.7rem', color: '#94a3b8' }}>Note: {r.review_note}</div>}</td>
                         <td>{pill(r.status)}</td>
                         <td>
-                          {r.status === 'Pending' && r.awaiting === 'MANAGER' ? (
+                          {r.status === 'Pending' && r.awaiting === 'MANAGER' && r.can_act === false ? (
                             <span style={{ fontSize: '.74rem', color: '#b45309', fontWeight: 600 }}>With manager{r.manager_name ? ` (${r.manager_name})` : ''}</span>
+                          ) : r.status === 'Pending' && r.can_act === false ? (
+                            <span style={{ fontSize: '.74rem', color: '#b45309', fontWeight: 600 }}>With {r.step_with || 'the approver'}</span>
                           ) : r.status === 'Pending' ? (
                             <div className="ce-act">
                               <button className="ce-ok" disabled={busy === r.id} onClick={() => decide(r, 'approve')}>Approve</button>
                               <button className="ce-no" disabled={busy === r.id} onClick={() => decide(r, 'reject')}>Reject</button>
+                          {r.can_escalate && <button className="ce-no" style={{ background: '#eef2ff', color: '#3730a3', borderColor: '#c7d2fe' }} disabled={busy === r.id} onClick={() => sendUp(r)}>Send to HR</button>}
                             </div>
                           ) : <span style={{ fontSize: '.72rem', color: '#94a3b8' }}>{r.reviewed_by || ''}</span>}
                         </td>

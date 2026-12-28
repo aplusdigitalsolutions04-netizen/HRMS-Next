@@ -8,6 +8,7 @@ import { sendEmailDetailed } from '@/lib/email';
 import { auditFrom } from '@/lib/audit';
 import { plainToHtml, htmlToPlain } from '@/lib/mail-format';
 import { ensureFollowUpTemplate, FOLLOW_UP_CATEGORY } from '@/lib/masters';
+import { titleCase } from '@/lib/name-case';
 
 const esc = (v: string) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -46,7 +47,7 @@ const FILL: Record<string, string[]> = {
 function fill(text: string, vals: Record<string, string>) {
   let out = String(text || '');
   for (const [k, aliases] of Object.entries(FILL)) {
-    for (const a of aliases) out = out.replace(new RegExp(`\\{\\{\\s*${a}\\s*\\}\\}|\\{\\s*${a}\\s*\\}`, 'gi'), vals[k] ?? '');
+    for (const a of aliases) out = out.replace(new RegExp(`\\{\\{\\s*${a}\\s*\\}\\}|\\{\\s*${a}\\s*\\}`, 'gi'), k === 'candidate_name' ? titleCase(vals[k]) : vals[k] ?? '');
   }
   return out;
 }

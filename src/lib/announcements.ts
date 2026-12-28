@@ -1,7 +1,16 @@
 import { query, execute } from './db';
 import { RowDataPacket } from 'mysql2';
 import { sendEmailDetailed } from './email';
-import { plainToHtml } from './mail-format';
+import { plainToHtml, hasBlockHtml } from './mail-format';
+import { ensureAnnouncementTemplate, ANNOUNCEMENT_CATEGORY } from './masters';
+
+// The wording of the announcement mail: the template of the category "Announcement" (Settings > Templates).
+export async function announcementTemplate(): Promise<{ subject: string; body: string }> {
+  await ensureAnnouncementTemplate();
+  const rows = (await query<RowDataPacket[]>('SELECT * FROM email_templates WHERE template_type = ? ORDER BY created_on DESC', [ANNOUNCEMENT_CATEGORY])).filter(t => !t.is_deleted);
+  const t = rows.find(x => x.name === ANNOUNCEMENT_CATEGORY) || rows[0];
+  return { subject: t?.subject || 'Announcement: {title}', body: t?.body || '{title}\n\n{message}' };
+}
 
 // Checks what HR typed for a notice and returns clean values (or { error }).
 export function cleanAnnouncement(b: any) {
@@ -39,13 +48,18 @@ export async function notifyEmployees(announcementId: any, title: string, only: 
 export async function mailAnnouncement(title: string, body: string | null, asUser?: any, only: string[] = []): Promise<{ sent: number; error?: string }> {
   const list = (await announcementRecipients(only)).map(x => x.email);
   if (!list.length) return { sent: 0, error: 'No employee has a real email address' };
-  const html = plainToHtml(`${title}\n\n${body || ''}`.trim(), true);
+  const tpl = await announcementTemplate();
+  const company = String((await query<RowDataPacket[]>('SELECT company_name FROM company_settings LIMIT 1').catch(() => []))[0]?.company_name || '');
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const fill = (text: string, safe: (v: string) => string) => text.replace(/\{{1,2}\s*(title|message|company_name)\s*\}{1,2}/gi, (_m, k) => safe(({ title, message: body || '', company_name: company } as any)[k.toLowerCase()]));
+  const subject = fill(tpl.subject, v => v.replace(/[\r\n]+/g, ' '));
+  const html = hasBlockHtml(tpl.body) ? fill(tpl.body, v => esc(v).replace(/\r?\n/g, '<br>')) : plainToHtml(fill(tpl.body, esc));
   let sent = 0, error = '';
   for (let i = 0; i < list.length; i += 40) {
     const group = list.slice(i, i + 40);
     const smtp = (await query<RowDataPacket[]>('SELECT sender_email FROM smtp_settings LIMIT 1').catch(() => []))[0];
     const to = String(smtp?.sender_email || group[0]);
-    const r = await sendEmailDetailed(to, `Announcement: ${title}`, html, { bcc: group.join(','), asUser });
+    const r = await sendEmailDetailed(to, subject, html, { bcc: group.join(','), asUser });
     if (r.success) sent += group.length; else if (!error) error = r.error || 'The mail could not be sent';
   }
   return { sent, error: error || undefined };

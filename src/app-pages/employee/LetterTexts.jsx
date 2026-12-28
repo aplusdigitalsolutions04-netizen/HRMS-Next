@@ -210,21 +210,21 @@ function Edit() {
 }
 
 const LTX_CSS = `
-.ltx-empty { background:#fff; border:1px dashed #d9c5b3; border-radius:12px; padding:30px; text-align:center; color:#94a3b8; }
+.ltx-empty { background:#fff; border:1px dashed var(--brand-line); border-radius:12px; padding:30px; text-align:center; color:#94a3b8; }
 .ltx-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; }
 .ltx-wrap { position:relative; display:flex; } .ltx-wrap .ltx-card { flex:1; }
 .ltx-rm { position:absolute; right:12px; bottom:12px; background:none; border:none; color:#b91c1c; font-size:.74rem; font-weight:600; cursor:pointer; padding:2px 6px; border-radius:6px; font-family:inherit; } .ltx-rm:hover { background:#fee2e2; }
-.ltx-card { text-align:left; background:#fff; border:1px solid #eadfd5; border-radius:14px; padding:16px; cursor:pointer; font-family:inherit; display:flex; flex-direction:column; gap:6px; transition:box-shadow .15s, border-color .15s, transform .15s; min-height:170px; }
-.ltx-card:hover { border-color:var(--brand,#6f4e37); box-shadow:0 8px 22px rgba(111,78,55,.14); transform:translateY(-2px); }
+.ltx-card { text-align:left; background:#fff; border:1px solid var(--brand-soft-2); border-radius:14px; padding:16px; cursor:pointer; font-family:inherit; display:flex; flex-direction:column; gap:6px; transition:box-shadow .15s, border-color .15s, transform .15s; min-height:170px; }
+.ltx-card:hover { border-color:var(--brand,var(--brand)); box-shadow:0 8px 22px rgba(var(--brand-rgb),.14); transform:translateY(-2px); }
 .ltx-card b { font-size:1rem; color:#1e293b; } .ltx-card p { margin:0; font-size:.8rem; color:#64748b; line-height:1.45; flex:1; overflow:hidden; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; } .ltx-card small { color:#94a3b8; font-size:.72rem; }
-.ltx-top { display:flex; justify-content:space-between; align-items:center; } .ltx-ico { width:32px; height:32px; border-radius:9px; background:var(--brand-soft,#f4ede7); color:var(--brand,#6f4e37); display:flex; align-items:center; justify-content:center; }
+.ltx-top { display:flex; justify-content:space-between; align-items:center; } .ltx-ico { width:32px; height:32px; border-radius:9px; background:var(--brand-soft,var(--brand-soft)); color:var(--brand,var(--brand)); display:flex; align-items:center; justify-content:center; }
 .ltx-tag { font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.4px; background:#eff6ff; color:#1d4ed8; border-radius:20px; padding:2px 9px; } .ltx-tag.own { background:#f0fdf4; color:#15803d; }
-.ltx-new { align-items:center; justify-content:center; border-style:dashed; color:var(--brand,#6f4e37); background:#faf6f2; } .ltx-new span { font-size:2rem; line-height:1; } .ltx-new b { color:var(--brand,#6f4e37); }
+.ltx-new { align-items:center; justify-content:center; border-style:dashed; color:var(--brand,var(--brand)); background:var(--brand-tint); } .ltx-new span { font-size:2rem; line-height:1; } .ltx-new b { color:var(--brand,var(--brand)); }
 .ltx-head { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
 .ltx-name { flex:1; min-width:220px; } .ltx-name h2 { margin:0; font-size:1.2rem; } .ltx-name small { color:#94a3b8; font-size:.74rem; }
-.ltx-name input { width:100%; border:1px solid #e2d6c9; border-radius:10px; padding:9px 12px; font-size:.95rem; font-family:inherit; box-sizing:border-box; }
-.ltx-tabs { display:inline-flex; background:#f1ebe5; border-radius:9px; padding:3px; } .ltx-tabs button { border:none; background:transparent; padding:6px 16px; border-radius:7px; font-size:.82rem; font-weight:600; cursor:pointer; color:#64748b; font-family:inherit; } .ltx-tabs button.on { background:#fff; color:var(--brand,#6f4e37); box-shadow:0 1px 3px rgba(0,0,0,.1); }
+.ltx-name input { width:100%; border:1px solid var(--brand-border); border-radius:10px; padding:9px 12px; font-size:.95rem; font-family:inherit; box-sizing:border-box; }
+.ltx-tabs { display:inline-flex; background:#f1ebe5; border-radius:9px; padding:3px; } .ltx-tabs button { border:none; background:transparent; padding:6px 16px; border-radius:7px; font-size:.82rem; font-weight:600; cursor:pointer; color:#64748b; font-family:inherit; } .ltx-tabs button.on { background:#fff; color:var(--brand,var(--brand)); box-shadow:0 1px 3px rgba(0,0,0,.1); }
 .ltx-act { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .ltx-dirty { font-size:.76rem; color:#b45309; font-weight:600; } .ltx-del { color:#b91c1c !important; }
 .ltx-note { font-size:.78rem; color:#64748b; margin:10px 2px 0; }
-.ltx-pv iframe { width:100%; height:78vh; border:1px solid #eadfd5; border-radius:12px; background:#fff; }
+.ltx-pv iframe { width:100%; height:78vh; border:1px solid var(--brand-soft-2); border-radius:12px; background:#fff; }
 `;

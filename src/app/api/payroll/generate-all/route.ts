@@ -17,11 +17,11 @@ async function POST_handler(req: NextRequest) {
     const month = Number(body.month) || new Date().getMonth() + 1;
     const year = Number(body.year) || new Date().getFullYear();
 
-    const { generated, skipped, results } = await generatePayslipsForMonth(month, year, user.email, 'DRAFT');
+    const { generated, skipped, blocked, results } = await generatePayslipsForMonth(month, year, user.email, 'DRAFT');
     await auditFrom(user, 'payslips_generated', 'payslip', `${month}/${year}`, { month, year, generated, skipped, status: 'DRAFT' });
     return jsonSuccess({
-      message: `Created ${generated} draft payslip(s) for ${month}/${year}` + (skipped ? `, skipped ${skipped} that already existed` : '') + '. Open Payslip History to check them, then approve.',
-      count: generated, skipped, results,
+      message: `Created ${generated} draft payslip(s) for ${month}/${year}` + (skipped - blocked.length ? `, skipped ${skipped - blocked.length} that already existed` : '') + (blocked.length ? `, ${blocked.length} not made (PAN or Account Number missing)` : '') + '. Open Payslip History to check them, then approve.',
+      count: generated, skipped, blocked, results,
     });
   } catch (e: any) { return jsonError(e, 500); }
 }

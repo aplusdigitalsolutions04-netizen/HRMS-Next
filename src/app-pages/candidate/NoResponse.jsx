@@ -92,7 +92,7 @@ export default function NoResponse() {
     if (x.isConfirmed) call(c.id, 'follow-up', x.value, 'Follow-up mail sent');
   };
 
-  const th = { textAlign: 'left', padding: '9px 12px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.4px', color: '#64748b', background: '#f8fafc', borderBottom: '1px solid #eadfd5', whiteSpace: 'nowrap' };
+  const th = { textAlign: 'left', padding: '9px 12px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.4px', color: '#64748b', background: '#f8fafc', borderBottom: '1px solid var(--brand-soft-2)', whiteSpace: 'nowrap' };
   const td = { padding: '10px 12px', fontSize: 13, borderBottom: '1px solid #f4f6fa', verticalAlign: 'middle' };
   const items = paginate(rows, page, pageSize);
 
@@ -114,7 +114,7 @@ export default function NoResponse() {
         <span style={{ fontSize: 13, color: '#64748b', fontWeight: 600 }}>{counts.no_response} waiting</span>
       </div>
 
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
             <thead><tr><th style={{ ...th, width: 40 }}>#</th><th style={th}>Candidate</th><th style={th}>Last round</th><th style={th}>No response since</th><th style={th}>Follow-ups</th><th style={th}>Note</th><th style={th}>Actions</th></tr></thead>

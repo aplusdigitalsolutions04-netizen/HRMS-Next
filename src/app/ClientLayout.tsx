@@ -19,6 +19,9 @@ import GlobalSearch from './layout-parts/GlobalSearch';
 import { MotionProvider, PageTransition } from '@/lib/ui-motion';
 import { LanguageProvider } from '@/lib/i18n';
 import InstallApp from './layout-parts/InstallApp';
+import CompanySwitcher from './layout-parts/CompanySwitcher';
+import OtpGate from './layout-parts/OtpGate';
+import { startCompanyTheme } from '@/lib/company-theme';
 
 const Dashboard = dynamic(() => import('@/app-pages/dashboard/Dashboard'), { ssr: false });
 const Employees = dynamic(() => import('@/app-pages/employee/Employees'), { ssr: false });
@@ -33,6 +36,7 @@ const DailyAttendance = dynamic(() => import('@/app-pages/attendance/DailyAttend
 const UpdateAttendance = dynamic(() => import('@/app-pages/attendance/UpdateAttendance'), { ssr: false });
 const PendingEmployees = dynamic(() => import('@/app-pages/employee/PendingEmployees'), { ssr: false });
 const EmployeeDetail = dynamic(() => import('@/app-pages/employee/EmployeeDetail'), { ssr: false });
+const EmployeeTransfer = dynamic(() => import('@/app-pages/employee/EmployeeTransfer'), { ssr: false });
 const EditEmployee = dynamic(() => import('@/app-pages/employee/EditEmployee'), { ssr: false });
 const EmployeeManagement = dynamic(() => import('@/app-pages/employee/EmployeeManagement'), { ssr: false });
 const ManageDepartments = dynamic(() => import('@/app-pages/department/ManageDepartments'), { ssr: false });
@@ -80,6 +84,7 @@ const PayslipLayout = dynamic(() => import('@/app-pages/payroll/PayslipLayout'),
 const CorrectionTypes = dynamic(() => import('@/app-pages/attendance/CorrectionTypes'), { ssr: false });
 const LeaveOpening = dynamic(() => import('@/app-pages/leave/LeaveOpening'), { ssr: false });
 const LeaveAllocation = dynamic(() => import('@/app-pages/leave/LeaveAllocation'), { ssr: false });
+const LeaveOverview = dynamic(() => import('@/app-pages/leave/LeaveOverview'), { ssr: false });
 const AttendanceCorrections = dynamic(() => import('@/app-pages/attendance/AttendanceCorrections'), { ssr: false });
 const AttendanceCorrectionEmployee = dynamic(() => import('@/app-pages/attendance/AttendanceCorrectionEmployee'), { ssr: false });
 const AttendanceTemplateManager = dynamic(() => import('@/app-pages/attendance/AttendanceTemplateManager'), { ssr: false });
@@ -176,6 +181,7 @@ function MainLayout() {
                 <span style={{ fontSize: '1.35rem', fontWeight: 700, background: 'linear-gradient(135deg, var(--brand-dark), var(--brand-mid))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '0.5px' }}>HRMS</span>
               </div>
               <div className="header-right">
+                <CompanySwitcher />
                 <InstallApp />
                 <ThemeToggle />
                 <NotificationDropdown />
@@ -238,8 +244,10 @@ function MainLayout() {
                   <Route path="/employees/pending" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><PendingEmployees /></PrivateRoute>} />
                   <Route path="/document-approvals" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><DocumentApprovals /></PrivateRoute>} />
                   <Route path="/employees/detail/:id" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><EmployeeDetail /></PrivateRoute>} />
+                  <Route path="/employees/transfer/:id" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><EmployeeTransfer /></PrivateRoute>} />
                   <Route path="/employees/edit/:id" element={<PrivateRoute allowedRoles={ADMIN_HR}><EditEmployee /></PrivateRoute>} />
                   <Route path="/employees/manage" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><EmployeeManagement /></PrivateRoute>} />
+                  <Route path="/leave/overview" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><LeaveOverview /></PrivateRoute>} />
                   <Route path="/leave/manage" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><AdminLeaveManagement /></PrivateRoute>} />
                   <Route path="/wfh/manage" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><AdminWFHManagement /></PrivateRoute>} />
                   <Route path="/leave/manage/employee/:code" element={<PrivateRoute allowedRoles={ADMIN_HR_STAFF}><RequestEmployeePage kind="leave" /></PrivateRoute>} />
@@ -288,7 +296,7 @@ function MainLayout() {
 export default function ClientApp() {
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
-  useEffect(() => { installClientLog(); }, []);
+  useEffect(() => { installClientLog(); startCompanyTheme(); }, []);
   // When the server no longer accepts the saved login (it expired, the password was changed, or the session was ended), the person is
   // sent to the login page instead of being left on a page that shows empty data.
   useEffect(() => {
@@ -298,6 +306,14 @@ export default function ClientApp() {
     const orig = w.fetch.bind(w);
     w.fetch = async (...args: any[]) => {
       const res = await orig(...args);
+      try {
+        // the sign-in asks for an email code: the OtpGate step finishes it and the answer goes to the sign-in page as if /api/token had given it
+        const su = String(typeof args[0] === 'string' ? args[0] : args[0]?.url || '');
+        if (/\/api\/token$/.test(su.split('?')[0]) && res.ok && (w as any).__askOtp) {
+          const d = await res.clone().json().catch(() => null);
+          if (d && d.otp_required) return await (w as any).__askOtp(d);
+        }
+      } catch { /* ignore */ }
       try {
         const u = String(typeof args[0] === 'string' ? args[0] : args[0]?.url || '');
         if (res.status === 401 && /^(\/api\/|https?:\/\/[^/]+\/api\/)/.test(u) && !/\/api\/(token|logout)/.test(u) && sessionStorage.getItem('token')) {
@@ -317,11 +333,12 @@ export default function ClientApp() {
   const [ready, setReady] = useState(false);
   useEffect(() => { loadAppConfig().finally(() => setReady(true)); }, []);
   if (!mounted || !ready) return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#faf6f2', color: '#6f4e37', fontFamily: 'Inter, sans-serif', fontSize: 14, fontWeight: 600 }}>Loading...</div>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--brand-tint)', color: 'var(--brand)', fontFamily: 'Inter, sans-serif', fontSize: 14, fontWeight: 600 }}>Loading...</div>
   );
   return (
     <MotionProvider>
     <LanguageProvider>
+    <OtpGate />
     <Router>
       <Routes>
         <Route path="/login" element={<HRLogin />} />

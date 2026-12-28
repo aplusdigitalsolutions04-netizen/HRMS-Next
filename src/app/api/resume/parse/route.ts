@@ -10,9 +10,7 @@ import { writeFile, mkdir, readFile, rm } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { execFile } from 'child_process';
-import OpenAI from 'openai';
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+import { aiChat } from '@/lib/ai';
 
 const SUPPORTED_EXTS = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'];
 const MIME_BY_EXT: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
@@ -105,8 +103,8 @@ function parseModelJson(content: string): any {
   return JSON.parse(cleaned);
 }
 
-async function parseResumeFromText(text: string, mobile: string, resumePath: string, originalFileName: string): Promise<any> {
-  const response = await openai.chat.completions.create({
+async function parseResumeFromText(by: string, text: string, mobile: string, resumePath: string, originalFileName: string): Promise<any> {
+  const response = await aiChat('resume', {
     model: (await getConfig()).resume_model,
     messages: [
       { role: 'system', content: 'You extract structured candidate data from resumes. Return only valid JSON.' },
@@ -114,15 +112,15 @@ async function parseResumeFromText(text: string, mobile: string, resumePath: str
     ],
     temperature: 0.1,
     max_tokens: 2000,
-  });
+  }, by);
   const parsed = parseModelJson(response.choices?.[0]?.message?.content);
   return buildResumeRecord(parsed, mobile, resumePath, originalFileName);
 }
 
 // Used for photo uploads (JPG/PNG) and for scanned/image-only PDFs that have
 // no extractable text layer - reads the resume directly off page images.
-async function parseResumeFromImages(images: { buffer: Buffer; mime: string }[], mobile: string, resumePath: string, originalFileName: string): Promise<any> {
-  const response = await openai.chat.completions.create({
+async function parseResumeFromImages(by: string, images: { buffer: Buffer; mime: string }[], mobile: string, resumePath: string, originalFileName: string): Promise<any> {
+  const response = await aiChat('resume', {
     model: (await getConfig()).resume_model,
     messages: [
       { role: 'system', content: 'You extract structured candidate data from resume images. Return only valid JSON.' },
@@ -139,7 +137,7 @@ async function parseResumeFromImages(images: { buffer: Buffer; mime: string }[],
     ],
     temperature: 0.1,
     max_tokens: 2000,
-  });
+  }, by);
   const parsed = parseModelJson(response.choices?.[0]?.message?.content);
   return buildResumeRecord(parsed, mobile, resumePath, originalFileName);
 }
@@ -147,8 +145,8 @@ async function parseResumeFromImages(images: { buffer: Buffer; mime: string }[],
 // A PDF that is only a picture (a scan, or a photo saved as PDF) normally is turned into page pictures here and read from them. That step needs
 // native parts that some servers do not have. When it does not work, the PDF file itself is handed to the reading service, which can read a
 // picture-only PDF directly, so such a resume is read all the same.
-async function parseResumeFromPdfFile(buffer: Buffer, mobile: string, resumePath: string, originalFileName: string): Promise<any> {
-  const response = await openai.chat.completions.create({
+async function parseResumeFromPdfFile(by: string, buffer: Buffer, mobile: string, resumePath: string, originalFileName: string): Promise<any> {
+  const response = await aiChat('resume', {
     model: (await getConfig()).resume_model,
     messages: [
       { role: 'system', content: 'You extract structured candidate data from resumes. Return only valid JSON.' },
@@ -159,7 +157,7 @@ async function parseResumeFromPdfFile(buffer: Buffer, mobile: string, resumePath
     ],
     temperature: 0.1,
     max_tokens: 2000,
-  });
+  }, by);
   return buildResumeRecord(parseModelJson(response.choices?.[0]?.message?.content), mobile, resumePath, originalFileName);
 }
 
@@ -220,14 +218,14 @@ async function POST_handler(req: NextRequest) {
     try {
       if (ext === 'jpg' || ext === 'jpeg' || ext === 'png') {
         isPicture = true;
-        try { parsed = await parseResumeFromImages([{ buffer, mime: MIME_BY_EXT[ext] }], mobile, resumePath, file.name); }
+        try { parsed = await parseResumeFromImages(user.email, [{ buffer, mime: MIME_BY_EXT[ext] }], mobile, resumePath, file.name); }
         catch (e: any) { console.error('[resume/parse] photo:', e?.message || e); issue = isServiceError(e) ? 'service' : 'image'; }
       } else if (ext === 'docx' || ext === 'doc') {
         try { plainText = ext === 'docx' ? await extractTextFromDocx(buffer) : await extractTextFromDoc(buffer); }
         catch (e: any) { console.error('[resume/parse] word file:', e?.message || e); issue = 'damaged'; }
         if (!issue) {
           if (!plainText.trim()) issue = 'no_text';
-          else try { parsed = await parseResumeFromText(plainText, mobile, resumePath, file.name); }
+          else try { parsed = await parseResumeFromText(user.email, plainText, mobile, resumePath, file.name); }
           catch (e: any) { console.error('[resume/parse] text:', e?.message || e); issue = isServiceError(e) ? 'service' : 'empty'; }
         }
       } else {
@@ -241,17 +239,17 @@ async function POST_handler(req: NextRequest) {
         if (!issue) {
           plainText = result?.text || '';
           if (plainText.trim()) {
-            try { parsed = await parseResumeFromText(plainText, mobile, resumePath, file.name); }
+            try { parsed = await parseResumeFromText(user.email, plainText, mobile, resumePath, file.name); }
             catch (e: any) { console.error('[resume/parse] text:', e?.message || e); issue = isServiceError(e) ? 'service' : 'empty'; }
           } else {
             // a picture-only PDF: from the page pictures, or when that step does not work, from the file itself
             isPicture = true;
             if (result && result.images.length > 0) {
-              try { parsed = await parseResumeFromImages(result.images.map(p => ({ buffer: p, mime: 'image/png' })), mobile, resumePath, file.name); }
+              try { parsed = await parseResumeFromImages(user.email, result.images.map(p => ({ buffer: p, mime: 'image/png' })), mobile, resumePath, file.name); }
               catch (e: any) { console.error('[resume/parse] page pictures:', e?.message || e); }
             }
             if (!parsed) {
-              try { parsed = await parseResumeFromPdfFile(buffer, mobile, resumePath, file.name); }
+              try { parsed = await parseResumeFromPdfFile(user.email, buffer, mobile, resumePath, file.name); }
               catch (e: any) { console.error('[resume/parse] the file itself:', e?.message || e); issue = isServiceError(e) ? 'service' : 'image'; }
             }
           }

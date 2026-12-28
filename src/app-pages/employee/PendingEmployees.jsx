@@ -194,15 +194,15 @@ const PendingEmployees = () => {
 
         .pe-hdr { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; gap:12px; flex-wrap:wrap; }
         .pe-hdr-l { display:flex; align-items:center; gap:14px; }
-        .pe-hdr-icon { width:44px; height:44px; border-radius:12px; background:linear-gradient(135deg,var(--brand),var(--brand-mid)); display:flex; align-items:center; justify-content:center; color:#fff; flex-shrink:0; box-shadow:0 4px 12px rgba(111,78,55,.3); }
+        .pe-hdr-icon { width:44px; height:44px; border-radius:12px; background:linear-gradient(135deg,var(--brand),var(--brand-mid)); display:flex; align-items:center; justify-content:center; color:#fff; flex-shrink:0; box-shadow:0 4px 12px rgba(var(--brand-rgb),.3); }
         .pe-hdr-txt h1 { margin:0; font-family:'Outfit',sans-serif; font-weight:700; font-size:1.2rem; color:#0f172a; letter-spacing:-0.3px; }
         .pe-hdr-txt p { margin:2px 0 0; font-size:.82rem; color:#6b7280; }
 
         .pe-back-btn { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; background:#fff; color:#6b7280; border:1.5px solid #e5e7eb; border-radius:10px; font-weight:600; font-size:.82rem; text-decoration:none; transition:all .2s; cursor:pointer; }
         .pe-back-btn:hover { border-color:var(--brand); color:var(--brand); transform:translateY(-1px); box-shadow:0 4px 12px rgba(0,0,0,.06); }
 
-        .pe-stat-card { background:#fff; border-radius:14px; padding:16px 15px; border:1px solid var(--brand-soft); margin-bottom:16px; display:flex; align-items:center; gap:16px; box-shadow:0 2px 8px rgba(111,78,55,.06); transition:all .2s; }
-        .pe-stat-card:hover { border-color:var(--brand-line); box-shadow:0 4px 16px rgba(111,78,55,.1); }
+        .pe-stat-card { background:#fff; border-radius:14px; padding:16px 15px; border:1px solid var(--brand-soft); margin-bottom:16px; display:flex; align-items:center; gap:16px; box-shadow:0 2px 8px rgba(var(--brand-rgb),.06); transition:all .2s; }
+        .pe-stat-card:hover { border-color:var(--brand-line); box-shadow:0 4px 16px rgba(var(--brand-rgb),.1); }
         .pe-stat-icon { width:48px; height:48px; border-radius:12px; background:linear-gradient(135deg,var(--brand-soft),var(--brand-soft)); display:flex; align-items:center; justify-content:center; color:var(--brand); flex-shrink:0; }
         .pe-stat-info { flex:1; }
         .pe-stat-label { font-size:.75rem; font-weight:600; color:#94a3b8; text-transform:uppercase; letter-spacing:.5px; }
@@ -212,17 +212,17 @@ const PendingEmployees = () => {
         .pe-toolbar { display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
         .pe-search { flex:1; min-width:200px; position:relative; }
         .pe-search input { width:100%; padding:9px 14px 9px 29px; border:1.5px solid #e5e7eb; border-radius:10px; font-size:.82rem; outline:none; background:#fff; color:#1f2937; transition:all .2s; }
-        .pe-search input:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.1); }
+        .pe-search input:focus { border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.1); }
         .pe-search .pe-si { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#9ca3af; pointer-events:none; }
 
-        .pe-table-wrap { background:#fff; border-radius:14px; border:1px solid var(--brand-soft); overflow:hidden; box-shadow:0 2px 8px rgba(111,78,55,.04); }
+        .pe-table-wrap { background:#fff; border-radius:14px; border:1px solid var(--brand-soft); overflow:hidden; box-shadow:0 2px 8px rgba(var(--brand-rgb),.04); }
         .pe-table { width:100%; border-collapse:collapse; }
         .pe-table thead { position:sticky; top:0; z-index:2; }
         .pe-table th { padding:12px 16px; font-size:.72rem; font-weight:700; color:#6b7280; text-transform:uppercase; letter-spacing:.5px; text-align:left; background:var(--brand-soft); border-bottom:1.5px solid var(--brand-soft); }
         .pe-table td { padding:12px 16px; font-size:.82rem; color:#1f2937; border-bottom:1px solid #f3f4f6; vertical-align:middle; }
         .pe-table tr:last-child td { border-bottom:none; }
         .pe-table tbody tr { transition:all .15s; cursor:pointer; }
-        .pe-table tbody tr:hover { background:#f8fbff; box-shadow:0 2px 8px rgba(111,78,55,.04); }
+        .pe-table tbody tr:hover { background:#f8fbff; box-shadow:0 2px 8px rgba(var(--brand-rgb),.04); }
         .pe-table tbody tr:nth-child(even) { background:#fcfcff; }
         .pe-table tbody tr:nth-child(even):hover { background:#f8fbff; }
 
@@ -237,7 +237,7 @@ const PendingEmployees = () => {
         .pe-btn-view { display:inline-flex; align-items:center; gap:3px; padding:3px 7px; background:#fff; color:var(--brand); border:1px solid var(--brand-line); border-radius:6px; font-weight:600; font-size:.65rem; text-decoration:none; transition:all .2s; white-space:nowrap; }
         .pe-btn-view:hover { background:var(--brand-soft); border-color:var(--brand); transform:translateY(-1px); }
         .pe-btn-approve { display:inline-flex; align-items:center; gap:3px; padding:3px 8px; background:linear-gradient(135deg,var(--brand),var(--brand-mid)); color:#fff; border:none; border-radius:6px; font-weight:600; font-size:.65rem; cursor:pointer; transition:all .2s; white-space:nowrap; position:relative; overflow:hidden; }
-        .pe-btn-approve:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 4px 14px rgba(111,78,55,.35); }
+        .pe-btn-approve:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 4px 14px rgba(var(--brand-rgb),.35); }
         .pe-btn-approve:disabled { opacity:.7; cursor:default; }
 
         .pe-pagination { display:flex; align-items:center; justify-content:flex-end; gap:6px; padding:12px 16px; border-top:1px solid #f3f4f6; }

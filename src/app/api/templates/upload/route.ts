@@ -2,10 +2,8 @@
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess } from '@/lib/utils';
-import OpenAI from 'openai';
+import { aiChat } from '@/lib/ai';
 import mammoth from 'mammoth';
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 async function extractTextFromPDF(buffer: Buffer): Promise<string> {
   const pdfParse = require('pdf-parse/lib/pdf-parse.js');
@@ -17,7 +15,7 @@ function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-async function extractTemplateWithAI(text: string): Promise<{ subject: string; body: string; variables: string[] }> {
+async function extractTemplateWithAI(text: string, by: string): Promise<{ subject: string; body: string; variables: string[] }> {
   const prompt = `You are given the raw text of an email template document. Identify the email subject line and the email body, and list any placeholder variables used (e.g. CANDIDATE_NAME, POSITION, COMPANY_NAME). Return pure JSON only, no markdown, no code fences, in this exact shape:
 {
   "subject": "the subject line",
@@ -28,7 +26,7 @@ async function extractTemplateWithAI(text: string): Promise<{ subject: string; b
 Document text:
 """${text.slice(0, 8000)}"""`;
 
-  const response = await openai.chat.completions.create({
+  const response = await aiChat('email_template', {
     model: 'gpt-4o-mini',
     messages: [
       { role: 'system', content: 'You extract structured email template data from documents. Return only valid JSON.' },
@@ -36,7 +34,7 @@ Document text:
     ],
     temperature: 0.1,
     max_tokens: 2000,
-  });
+  }, by);
 
   const content = response.choices?.[0]?.message?.content || '{}';
   const cleaned = content.replace(/```(?:json)?\s*/gi, '').replace(/```/g, '').trim();
@@ -77,7 +75,7 @@ async function POST_handler(req: NextRequest) {
       return jsonError('Could not extract any text from the uploaded file.', 422);
     }
 
-    const extracted = await extractTemplateWithAI(rawText);
+    const extracted = await extractTemplateWithAI(rawText, user.email);
 
     return jsonSuccess({
       data: {

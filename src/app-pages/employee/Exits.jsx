@@ -77,7 +77,7 @@ export default function Exits() {
       </div>
       {error && <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '10px 14px', borderRadius: 10, marginBottom: 12, fontSize: '.85rem' }}>{error}</div>}
 
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}><th style={{ ...cell, width: 40 }}>#</th><th style={cell}>Employee</th><th style={cell}>Last working day</th><th style={cell}>Reason</th><th style={cell}>Checklist</th><th style={{ ...cell, textAlign: 'right' }}>Net settlement</th><th style={cell}>Status</th></tr></thead>
@@ -117,7 +117,7 @@ function Settings({ settings, onSaved }) {
     } catch (e) { Swal.fire({ icon: 'error', title: 'Not saved', text: e.message }); }
   };
   return (
-    <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 14, marginBottom: 12 }}>
+    <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 14, marginBottom: 12 }}>
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ width: 150 }}><label style={lbl}>Notice period (days)</label><input type="number" min="0" max="365" style={input} value={s.notice_days} onChange={e => setS({ ...s, notice_days: e.target.value })} /></div>
         <div style={{ width: 170 }}><label style={lbl}>EL paid at (x PerDay)</label><input type="number" min="0" max="5" step="0.25" style={input} value={s.el_rate} onChange={e => setS({ ...s, el_rate: e.target.value })} /></div>
@@ -147,7 +147,7 @@ function StartForm({ form, setForm, reasons, onDone }) {
     finally { setBusy(false); }
   };
   return (
-    <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 16, marginBottom: 14 }}>
+    <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 16, marginBottom: 14 }}>
       <div style={{ fontWeight: 700, marginBottom: 10 }}>Start an exit</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         <div style={{ position: 'relative' }}>
@@ -217,7 +217,7 @@ function Detail({ id, onBack }) {
         </div>
       </div>
 
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 14, marginBottom: 12 }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 14, marginBottom: 12 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <div><label style={lbl}>Resignation date</label><input type="date" style={input} disabled={done} value={draft.resignation_date} onChange={e => setDraft({ ...draft, resignation_date: e.target.value })} /></div>
           <div><label style={lbl}>Last working day</label><input type="date" style={input} disabled={locked} value={draft.last_working_day} onChange={e => setDraft({ ...draft, last_working_day: e.target.value })} /></div>
@@ -228,7 +228,7 @@ function Detail({ id, onBack }) {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12, alignItems: 'start' }}>
-        <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 14 }}>
+        <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 14 }}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>Checklist <span style={{ color: '#94a3b8', fontWeight: 600 }}>({draft.checklist.filter(c => c.done).length} of {draft.checklist.length})</span></div>
           {draft.checklist.map((c, i) => (
             <label key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '6px 0', borderTop: i ? '1px solid #f4f6fa' : 'none', fontSize: '.85rem', cursor: done ? 'default' : 'pointer' }}>
@@ -238,7 +238,7 @@ function Detail({ id, onBack }) {
           ))}
         </div>
 
-        <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: 14 }}>
+        <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: 14 }}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>Full and final settlement {!d.saved && !locked ? <span style={{ color: '#b45309', fontWeight: 600, fontSize: '.76rem' }}>(suggested, not saved yet)</span> : null}</div>
           {d.info.warnings && d.info.warnings.map((w, i) => <div key={i} style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: 8, padding: '6px 10px', fontSize: '.78rem', marginBottom: 8 }}>{w}</div>)}
           <div style={{ overflowX: 'auto' }}>

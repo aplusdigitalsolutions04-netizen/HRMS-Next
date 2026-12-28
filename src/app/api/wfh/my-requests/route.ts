@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess } from '@/lib/utils';
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
+import { reviewerMask } from '@/lib/reviewer';
 
 async function GET_handler(req: NextRequest) {
   try {
@@ -15,6 +16,8 @@ async function GET_handler(req: NextRequest) {
       [user.id]
     );
 
+    const mask = await reviewerMask();
+    rows.forEach(r => { r.reviewed_by = mask(r.reviewed_by); });
     return jsonSuccess(rows);
   } catch (e: any) {
     return jsonError(e, 500);

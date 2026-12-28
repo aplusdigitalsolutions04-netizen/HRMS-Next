@@ -16,6 +16,7 @@ export const FIELDS: Field[] = [
   { key: 'login_max_per_ip', label: 'Wrong passwords allowed from one computer', type: 'number', group: 'Login security', min: 1, max: 1000, default: 30, help: 'Stops one computer from trying many emails.' },
   { key: 'login_lock_minutes', label: 'Lock time (minutes)', type: 'number', group: 'Login security', min: 1, max: 1440, default: 15, help: 'How long a locked login has to wait. It also opens by itself after a right password or an HR password reset.' },
   { key: 'login_window_minutes', label: 'Count wrong tries within (minutes)', type: 'number', group: 'Login security', min: 1, max: 1440, default: 30, help: 'Wrong tries older than this are forgotten.' },
+  { key: 'login_otp', label: 'Ask for an email code at sign-in', type: 'bool', group: 'Login security', default: true, help: 'After the right password, a 6-digit code is mailed to the person and the sign-in is finished with it. Everybody (employees, HR and the Admin) is asked. Needs the mail settings of the company to work.' },
   { key: 'session_hours', label: 'Stay signed in for (hours)', type: 'number', group: 'Login security', min: 1, max: 720, default: 8, help: 'Applies to the next sign-in of each person.' },
 
   { key: 'password_min_length', label: 'Shortest password (characters)', type: 'number', group: 'Passwords', min: 4, max: 64, default: 8 },

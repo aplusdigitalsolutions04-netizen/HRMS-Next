@@ -419,6 +419,16 @@ export default function LetterEditor({ value, onChange, words, height = 620, sal
   const inTable = editor && editor.isActive('table');
   const onImage = editor && editor.isActive('image');
   const word = (k) => chain().insertContent(`{{${k}}}`).run();
+  // one button for every address: HR is asked which one the letter needs
+  const pickAddress = async () => {
+    const x = await Swal.fire({
+      title: 'Which address?', input: 'radio', inputValue: 'office_address', showCancelButton: true, confirmButtonText: 'Put it in the letter',
+      inputOptions: { office_address: 'Office address (where the employees work)', joining_address: 'Joining address (where a new employee reports)', company_address: 'Company address (registered / postal)' },
+      inputValidator: (v) => (v ? undefined : 'Choose an address'),
+      didOpen: () => { const r = document.querySelector('.swal2-radio'); if (r) { r.style.flexDirection = 'column'; r.style.alignItems = 'flex-start'; r.style.gap = '10px'; r.style.textAlign = 'left'; r.style.fontSize = '15px'; } },
+    });
+    if (x.isConfirmed && x.value) word(x.value);
+  };
   // a new word made from here: a name, and where its value comes from (typed each time / a fixed text / the profile or company data)
   const newWord = async () => {
     let sources = [];
@@ -636,6 +646,7 @@ export default function LetterEditor({ value, onChange, words, height = 620, sal
           <aside className="le-words" style={{ maxHeight: height }}>
             <div className="le-words-h">Words</div>
             {onWordsChange && <button type="button" className="le-newword" onClick={newWord} title="Make a new word that can be used in the letters">+ New word</button>}
+            <button type="button" className="le-newword" onMouseDown={e => e.preventDefault()} onClick={pickAddress} title="Put an address in the letter: you choose which one">+ Address...</button>
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search words" aria-label="Search words" />
             <p>Click a word to put it where the cursor is. It is filled in for each employee.</p>
             <div className="le-chips">
@@ -658,7 +669,7 @@ const LE_CSS = `
 .rb { background:#f3f3f3; border-bottom:1px solid #d1d5db; }
 .rb-tabs { display:flex; gap:2px; padding:4px 10px 0; background:#f3f3f3; }
 .rb-tab { border:none; background:transparent; padding:6px 14px; font-size:.82rem; font-family:inherit; color:#334155; cursor:pointer; border-radius:6px 6px 0 0; border-bottom:2px solid transparent; }
-.rb-tab:hover { background:#e7e7e7; } .rb-tab.on { background:#fbfbfb; color:#111827; font-weight:600; border-bottom-color:var(--brand,#6f4e37); } .rb-tab.ctx { color:#7c3aed; }
+.rb-tab:hover { background:#e7e7e7; } .rb-tab.on { background:#fbfbfb; color:#111827; font-weight:600; border-bottom-color:var(--brand,var(--brand)); } .rb-tab.ctx { color:#7c3aed; }
 .rb-panel { display:flex; flex-wrap:wrap; align-items:stretch; background:#fbfbfb; border-top:1px solid #e5e7eb; padding:6px 6px 4px; min-height:84px; }
 .rb-g { display:flex; flex-direction:column; justify-content:space-between; padding:0 8px; border-right:1px solid #e1e1e1; }
 .rb-g:last-child { border-right:none; }
@@ -669,7 +680,7 @@ const LE_CSS = `
 .rb-big svg { flex:none; }
 .rb-styles { display:flex; gap:5px; align-items:stretch; }
 .rb-st { min-width:84px; height:56px; border:1px solid #d1d5db; background:#fff; border-radius:4px; cursor:pointer; padding:0 8px; font-family:Carlito,Calibri,sans-serif; color:#111827; text-align:center; }
-.rb-st:hover { border-color:#9ca3af; background:#f3f4f6; } .rb-st.on { border-color:var(--brand,#6f4e37); box-shadow:inset 0 0 0 1px var(--brand,#6f4e37); }
+.rb-st:hover { border-color:#9ca3af; background:#f3f4f6; } .rb-st.on { border-color:var(--brand,var(--brand)); box-shadow:inset 0 0 0 1px var(--brand,var(--brand)); }
 .rb-st-n { font-size:11pt; } .rb-st-1 { font-size:18pt; font-weight:700; } .rb-st-2 { font-size:14pt; font-weight:700; } .rb-st-3 { font-size:12pt; font-weight:700; }
 .rb-find { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:6px 12px; background:#fff; border-top:1px solid #e5e7eb; }
 .rb-find input { height:28px; border:1px solid #cbd5e1; border-radius:6px; padding:0 8px; font-size:.82rem; font-family:inherit; width:190px; }
@@ -678,55 +689,55 @@ const LE_CSS = `
 .le-find { background:#fde68a; } .le-find-cur { background:#fb923c; color:#000; }
 .le-marks .ProseMirror p::after, .le-marks .ProseMirror h1::after, .le-marks .ProseMirror h2::after, .le-marks .ProseMirror h3::after { content:'\\00B6'; color:#94a3b8; font-weight:400; font-size:10pt; margin-left:2px; }
 .le-status { display:flex; gap:18px; padding:4px 14px; font-size:.74rem; color:#475569; background:#f3f3f3; border-top:1px solid #d1d5db; } .le-st-r { margin-left:auto; }
-.le { border:1px solid #eadfd5; border-radius:12px; background:#fff; overflow:hidden; }
+.le { border:1px solid var(--brand-soft-2); border-radius:12px; background:#fff; overflow:hidden; }
 .le-loading { padding:30px; color:#94a3b8; text-align:center; }
-.le-tools { background:#faf6f2; border-bottom:1px solid #eadfd5; padding:6px 8px; display:flex; flex-direction:column; gap:5px; }
+.le-tools { background:var(--brand-tint); border-bottom:1px solid var(--brand-soft-2); padding:6px 8px; display:flex; flex-direction:column; gap:5px; }
 .le-row { display:flex; flex-wrap:wrap; gap:3px; align-items:center; }
-.le-trow { border-top:1px dashed #e2d6c9; padding-top:5px; }
+.le-trow { border-top:1px dashed var(--brand-border); padding-top:5px; }
 .le-lab { font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#94a3b8; margin:0 4px 0 2px; }
-.le-sep { width:1px; height:20px; background:#e2d6c9; margin:0 4px; }
+.le-sep { width:1px; height:20px; background:var(--brand-border); margin:0 4px; }
 .le-b { min-width:30px; height:30px; padding:0 7px; border:1px solid transparent; background:transparent; border-radius:6px; cursor:pointer; color:#334155; font-size:.82rem; font-family:inherit; display:inline-flex; align-items:center; justify-content:center; gap:5px; position:relative; }
 .le-b.wide { font-size:.76rem; font-weight:600; }
-.le-b:hover:not(:disabled) { background:#efe6dd; } .le-b.on { background:#e7d9cb; border-color:#d9c5b3; color:var(--brand,#6f4e37); } .le-b:disabled { opacity:.35; cursor:default; }
-.le-bar { position:absolute; left:6px; right:6px; bottom:2px; height:3px; border-radius:2px; border:1px solid #e2d6c9; }
-.le-sel { height:30px; border:1px solid #e2d6c9; border-radius:6px; background:#fff; font-size:.8rem; font-family:inherit; padding:0 6px; color:#334155; }
-.le-pop { position:relative; } .le-menu { position:absolute; top:34px; left:0; z-index:30; background:#fff; border:1px solid #e2d6c9; border-radius:10px; padding:10px; box-shadow:0 10px 30px rgba(15,23,42,.18); min-width:150px; }
+.le-b:hover:not(:disabled) { background:var(--brand-tint-2); } .le-b.on { background:#e7d9cb; border-color:var(--brand-line); color:var(--brand,var(--brand)); } .le-b:disabled { opacity:.35; cursor:default; }
+.le-bar { position:absolute; left:6px; right:6px; bottom:2px; height:3px; border-radius:2px; border:1px solid var(--brand-border); }
+.le-sel { height:30px; border:1px solid var(--brand-border); border-radius:6px; background:#fff; font-size:.8rem; font-family:inherit; padding:0 6px; color:#334155; }
+.le-pop { position:relative; } .le-menu { position:absolute; top:34px; left:0; z-index:30; background:#fff; border:1px solid var(--brand-border); border-radius:10px; padding:10px; box-shadow:0 10px 30px rgba(15,23,42,.18); min-width:150px; }
 .le-sw { display:grid; grid-template-columns:repeat(5,22px); gap:5px; } .le-sw button { width:22px; height:22px; border-radius:5px; border:1px solid #cbd5e1; cursor:pointer; padding:0; }
 .le-own { display:flex; align-items:center; justify-content:space-between; font-size:.74rem; color:#64748b; margin-top:8px; } .le-own input { width:34px; height:22px; padding:0; border:none; background:none; }
-.le-none { margin-top:6px; width:100%; border:1px solid #e2d6c9; background:#fff; border-radius:6px; font-size:.74rem; padding:4px; cursor:pointer; font-family:inherit; color:#475569; }
-.le-grid { display:grid; grid-template-columns:repeat(8,18px); gap:3px; } .le-grid i { width:18px; height:18px; border:1px solid #cbd5e1; border-radius:3px; cursor:pointer; } .le-grid i.on { background:#d9c5b3; border-color:var(--brand,#6f4e37); }
+.le-none { margin-top:6px; width:100%; border:1px solid var(--brand-border); background:#fff; border-radius:6px; font-size:.74rem; padding:4px; cursor:pointer; font-family:inherit; color:#475569; }
+.le-grid { display:grid; grid-template-columns:repeat(8,18px); gap:3px; } .le-grid i { width:18px; height:18px; border:1px solid #cbd5e1; border-radius:3px; cursor:pointer; } .le-grid i.on { background:var(--brand-line); border-color:var(--brand,var(--brand)); }
 .le-gridl { font-size:.74rem; color:#64748b; margin-top:6px; text-align:center; }
-.le-w { display:inline-flex; align-items:center; gap:5px; font-size:.76rem; color:#475569; margin-left:6px; } .le-w input { width:64px; height:26px; border:1px solid #e2d6c9; border-radius:6px; padding:0 6px; font-family:inherit; }
+.le-w { display:inline-flex; align-items:center; gap:5px; font-size:.76rem; color:#475569; margin-left:6px; } .le-w input { width:64px; height:26px; border:1px solid var(--brand-border); border-radius:6px; padding:0 6px; font-family:inherit; }
 .le-body { display:flex; align-items:flex-start; }
-.le-desk { flex:1; min-width:0; overflow:auto; background:#e8e2dc; padding:18px 12px; }
-.le-paper { width:794px; max-width:100%; margin:0 auto; background:repeating-linear-gradient(to bottom, #fff 0, #fff 1123px, #e8e2dc 1123px, #e8e2dc 1147px); padding:56px 75px; min-height:1123px; box-sizing:border-box; color:#000; }
+.le-desk { flex:1; min-width:0; overflow:auto; background:var(--brand-tint-2); padding:18px 12px; }
+.le-paper { width:794px; max-width:100%; margin:0 auto; background:repeating-linear-gradient(to bottom, #fff 0, #fff 1123px, var(--brand-tint-2) 1123px, var(--brand-tint-2) 1147px); padding:56px 75px; min-height:1123px; box-sizing:border-box; color:#000; }
 .le-gap { pointer-events:none; user-select:none; } .le-paper .ProseMirror tr.le-gap td { border:none !important; padding:0 !important; background:transparent !important; } .le-paper .ProseMirror li.le-gap { margin:0; padding:0; }
 .le-addrow { width:794px; max-width:100%; margin:12px auto 4px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:.76rem; color:#64748b; }
-.le-addpage { background:#fff; border:1px dashed #94a3b8; border-radius:8px; padding:7px 16px; font-weight:700; color:var(--brand,#6f4e37); cursor:pointer; font-family:inherit; } .le-addpage:hover { background:#f8f3ed; border-color:var(--brand,#6f4e37); }
+.le-addpage { background:#fff; border:1px dashed #94a3b8; border-radius:8px; padding:7px 16px; font-weight:700; color:var(--brand,var(--brand)); cursor:pointer; font-family:inherit; } .le-addpage:hover { background:var(--brand-tint); border-color:var(--brand,var(--brand)); }
 .le-paper .ProseMirror { outline:none; font-family:Carlito, Calibri, sans-serif; font-size:11pt; line-height:1.28; color:#000; }
 .le-paper .ProseMirror p { margin:0 0 6px; min-height:1.28em; } .le-paper .ProseMirror h1 { font-size:20pt; margin:6px 0; } .le-paper .ProseMirror h2 { font-size:15pt; margin:6px 0; } .le-paper .ProseMirror h3 { font-size:13pt; margin:6px 0; }
 .le-paper .ProseMirror h1, .le-paper .ProseMirror h2, .le-paper .ProseMirror h3 { color:#000 !important; font-weight:700; line-height:1.25; }
 .le-paper .ProseMirror ul, .le-paper .ProseMirror ol { margin:0 0 6px; padding-left:26px; } .le-paper .ProseMirror li p { margin:0 0 2px; }
 .le-paper .ProseMirror hr { border:none; border-top:1px solid #475569; margin:8px 0; }
 .le-paper .ProseMirror img { max-width:100%; height:auto; display:block; } .le-paper .ProseMirror img[style*="text-align: center"] { margin:0 auto; } .le-paper .ProseMirror img[style*="text-align: right"] { margin-left:auto; }
-.le-paper .ProseMirror img.ProseMirror-selectednode { outline:2px solid var(--brand,#6f4e37); }
+.le-paper .ProseMirror img.ProseMirror-selectednode { outline:2px solid var(--brand,var(--brand)); }
 .le-paper .ProseMirror table { border-collapse:collapse; table-layout:fixed; width:100%; margin:0 0 8px; overflow:hidden; }
 .le-paper .ProseMirror td, .le-paper .ProseMirror th { border:1px solid #475569; padding:4px 5px; vertical-align:top; position:relative; min-width:30px; box-sizing:border-box; }
 .le-paper .ProseMirror th { background:#f1f5f9; text-align:left; } .le-paper .ProseMirror td p, .le-paper .ProseMirror th p { margin:0 0 2px; }
-.le-paper .ProseMirror .selectedCell:after { content:''; position:absolute; inset:0; background:rgba(111,78,55,.18); pointer-events:none; }
-.le-paper .ProseMirror .column-resize-handle { position:absolute; right:-2px; top:0; bottom:0; width:4px; background:var(--brand,#6f4e37); pointer-events:none; } .le-paper .ProseMirror.resize-cursor { cursor:col-resize; }
+.le-paper .ProseMirror .selectedCell:after { content:''; position:absolute; inset:0; background:rgba(var(--brand-rgb),.18); pointer-events:none; }
+.le-paper .ProseMirror .column-resize-handle { position:absolute; right:-2px; top:0; bottom:0; width:4px; background:var(--brand,var(--brand)); pointer-events:none; } .le-paper .ProseMirror.resize-cursor { cursor:col-resize; }
 .le-paper .ProseMirror .tableWrapper { overflow-x:auto; }
 .le-pb { border-top:2px dashed #94a3b8; margin:12px 0; text-align:center; height:0; position:relative; } .le-pb span { position:relative; top:-10px; background:#fff; padding:0 10px; font-size:9pt; color:#64748b; font-family:Inter,sans-serif; }
 .le-salary { margin:8px 0; } .le-salary-tag { font:11px Inter,sans-serif; color:#2563eb; margin-bottom:4px; } .le-salary table { border-collapse:collapse; width:100%; } .le-salary td, .le-salary th { border:1px solid #94a3b8; padding:5px 8px; text-align:left; font-size:10.5pt; } .le-salary th { background:#f1f5f9; } .le-salary.ProseMirror-selectednode { outline:2px solid #2563eb; }
 .le-sig { border:1px dashed #94a3b8; border-radius:6px; padding:12px; font-size:9pt; color:#64748b; margin:6px 0; width:200px; font-family:Inter,sans-serif; }
-.le-newword { border:1px dashed #94a3b8; background:#fff; border-radius:8px; padding:5px 8px; font-size:.76rem; font-weight:700; color:var(--brand,#6f4e37); cursor:pointer; font-family:inherit; } .le-newword:hover { background:#f8f3ed; border-color:var(--brand,#6f4e37); }
+.le-newword { border:1px dashed #94a3b8; background:#fff; border-radius:8px; padding:5px 8px; font-size:.76rem; font-weight:700; color:var(--brand,var(--brand)); cursor:pointer; font-family:inherit; } .le-newword:hover { background:var(--brand-tint); border-color:var(--brand,var(--brand)); }
 .le-filled { background:#dcfce7; border-radius:3px; }
 .le-word { background:#fef3c7; color:#92400e; border-radius:3px; }
-.le-words { width:210px; flex:0 0 210px; border-left:1px solid #eadfd5; padding:10px; background:#fff; display:flex; flex-direction:column; gap:6px; max-height:100%; overflow:auto; }
+.le-words { width:210px; flex:0 0 210px; border-left:1px solid var(--brand-soft-2); padding:10px; background:#fff; display:flex; flex-direction:column; gap:6px; max-height:100%; overflow:auto; }
 .le-words-h { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#94a3b8; }
-.le-words input { border:1px solid #e2d6c9; border-radius:8px; padding:6px 8px; font-size:.8rem; font-family:inherit; }
+.le-words input { border:1px solid var(--brand-border); border-radius:8px; padding:6px 8px; font-size:.8rem; font-family:inherit; }
 .le-words p { font-size:.72rem; color:#64748b; margin:0; line-height:1.4; }
-.le-chips { display:flex; flex-wrap:wrap; gap:4px; } .le-chips button { border:1px solid #e2d6c9; background:#faf6f2; color:#6f4e37; border-radius:6px; font-size:.72rem; padding:3px 7px; cursor:pointer; font-family:inherit; } .le-chips button:hover { background:#efe6dd; }
+.le-chips { display:flex; flex-wrap:wrap; gap:4px; } .le-chips button { border:1px solid var(--brand-border); background:var(--brand-tint); color:var(--brand); border-radius:6px; font-size:.72rem; padding:3px 7px; cursor:pointer; font-family:inherit; } .le-chips button:hover { background:var(--brand-tint-2); }
 .le-none2 { font-size:.74rem; color:#94a3b8; }
 /* a compact ribbon: the same buttons in less height */
 .rb-tabs { padding:3px 8px 0; } .rb-tab { padding:4px 12px; font-size:.78rem; }
@@ -741,5 +752,5 @@ const LE_CSS = `
 .rb-st-1 { font-weight:800; } .rb-st-2 { font-weight:700; } .rb-st-3 { font-weight:600; }
 .rb-find { padding:4px 10px; } .rb-find input, .rb-find button { height:24px; font-size:.74rem; }
 .le-status { padding:2px 12px; font-size:.7rem; }
-@media (max-width: 900px) { .le-body { flex-direction:column; } .le-words { width:auto; flex:none; border-left:none; border-top:1px solid #eadfd5; } .le-paper { padding:28px 18px; } }
+@media (max-width: 900px) { .le-body { flex-direction:column; } .le-words { width:auto; flex:none; border-left:none; border-top:1px solid var(--brand-soft-2); } .le-paper { padding:28px 18px; } }
 `;

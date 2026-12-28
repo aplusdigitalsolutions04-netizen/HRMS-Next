@@ -5,9 +5,10 @@ import { getPayslipSignatories } from './payroll-calc';
 import { snapshotOf, monthlyTotal } from './salary-history';
 import { getConfig } from './app-config';
 import { parseLetter } from './letter-markup';
-import { isDocBody, parseDoc, fillDoc } from './letter-doc';
+import { isDocBody, parseDoc, fillDoc, dropManagerLines } from './letter-doc';
 import { drawDoc } from './letter-pdf';
 import { compensationMarkup, cleanComponents, componentsTotal, numberToWords, inr, CompLine } from './compensation';
+import { titleCase } from './name-case';
 
 // Letters (offer, appointment, confirmation, experience, relieving) made from a template with the employee's details filled in, as a PDF.
 // A template is plain text: a blank line starts a new paragraph, a line starting with "- " is a bullet, a line starting with "# " is a
@@ -46,7 +47,7 @@ export const SOURCES: [string, string][] = [
   ['today', 'Date of the letter'], ['month_year', 'Current month and year'], ['year', 'Current year'],
   ['letter_date_long', 'Date of the letter with the day name (Monday, 25 May 2026)'], ['joining_date_long', 'Date of joining with the day name'],
   ['stipend_monthly', 'Monthly stipend (the monthly total of the salary components typed for the letter)'], ['stipend_monthly_words', 'Monthly stipend in words'], ['total_stipend', 'Stipend for the whole internship (monthly stipend x the internship duration)'], ['total_stipend_words', 'Stipend for the whole internship in words'], ['salary_monthly_words', 'Monthly salary in words'], ['variable_pay', 'Variable pay (the salary component named Variable)'], ['compensation_table', 'Salary breakup table (Annexure I)'], ['department', 'Department'],
-  ['company_name', 'Company name'], ['company_address', 'Company address'], ['office_address', 'Office address'], ['hr_contact_name', 'HR contact name'], ['hr_contact_phone', 'HR contact phone'], ['company_email', 'Company email'], ['company_phone', 'Company phone'], ['company_website', 'Company website'], ['company_tagline', 'Company tagline'], ['signatory_name', 'Authorised signatory'],
+  ['company_name', 'Company name'], ['company_address', 'Company address'], ['office_address', 'Office address'], ['joining_address', 'Joining address (where a new employee reports)'], ['hr_contact_name', 'HR contact name'], ['hr_contact_phone', 'HR contact phone'], ['company_email', 'Company email'], ['company_phone', 'Company phone'], ['company_website', 'Company website'], ['company_tagline', 'Company tagline'], ['signatory_name', 'Authorised signatory'],
 ];
 const SOURCE_IDS = new Set(SOURCES.map(x => x[0]));
 export const isSource = (id: string) => SOURCE_IDS.has(id);
@@ -81,6 +82,11 @@ const V3_FIELD_WORDS: [string, string, string][] = [
   ['company_website', 'Company website', 'company_website'], ['company_tagline', 'Company tagline', 'company_tagline'],
 ];
 async function ensureNewWords() {
+  const vj = (await query<RowDataPacket[]>("SELECT 1 FROM system_settings WHERE setting_key = 'letter_words_joining'"))[0];
+  if (!vj) {
+    await execute("INSERT IGNORE INTO letter_variables (var_key, label, kind, value, updated_at) VALUES ('joining_address', 'Joining address', 'field', 'joining_address', NOW())");
+    await execute("INSERT IGNORE INTO system_settings (setting_key, setting_value) VALUES ('letter_words_joining', '1')");
+  }
   const v4 = (await query<RowDataPacket[]>("SELECT 1 FROM system_settings WHERE setting_key = 'letter_words_v4'"))[0];
   if (!v4) {
     await execute("INSERT IGNORE INTO letter_variables (var_key, label, kind, value, updated_at) VALUES ('office_address', 'Office address', 'field', 'office_address', NOW())");
@@ -685,7 +691,7 @@ export async function letterVars(employeeId: string, fields: Record<string, any>
     `SELECT e.*, m.full_name AS manager_name, DATE_FORMAT(e.date_of_joining, '%Y-%m-%d') AS joined FROM employees e LEFT JOIN employees m ON m.id = e.manager_id WHERE e.id = ? AND e.is_deleted = 0`, [employeeId]))[0];
   if (!e) return null;
   const cfg = await getConfig();
-  const co = (await query<RowDataPacket[]>('SELECT company_name, company_address, office_address, hr_contact_name, hr_contact_phone, company_email, company_phone, company_website, company_tagline FROM company_settings LIMIT 1'))[0] || {};
+  const co = (await query<RowDataPacket[]>('SELECT company_name, company_address, office_address, joining_address, hr_contact_name, hr_contact_phone, company_email, company_phone, company_website, company_tagline FROM company_settings LIMIT 1'))[0] || {};
   const ss = (await query<RowDataPacket[]>('SELECT * FROM salary_structures WHERE emp_code = ?', [e.emp_code]))[0];
   // the salary table: the components typed for this letter, else those of the salary structure
   const typedLines = cleanComponents(fields.components);
@@ -702,16 +708,16 @@ export async function letterVars(employeeId: string, fields: Record<string, any>
     : '';
   // every piece of data a word can be filled from
   const data: Record<string, string> = {
-    employee_name: e.full_name || '', emp_code: e.emp_code || '', designation: e.designation || '', location: e.location || '',
-    reporting_manager: e.manager_name || 'the management',
+    employee_name: titleCase(e.full_name), emp_code: e.emp_code || '', designation: titleCase(e.designation), location: titleCase(e.location),
+    reporting_manager: titleCase(e.manager_name),
     joining_date: longDate(fields.joining_date || e.joined), resignation_date: longDate(fields.resignation_date), last_working_day: longDate(fields.last_working_day),
     effective_date: longDate(fields.effective_date), salary_monthly: monthly ? rupees(monthly, cfg) : '', ctc_annual: monthly ? rupees(monthly * 12, cfg) : '',
     today: longDate(letterDay || ymd),
     letter_date_long: weekdayDate(letterDay || ymd), joining_date_long: weekdayDate(String(fields.joining_date || e.joined || '').slice(0, 10)),
     salary_monthly_words: monthly ? numberToWords(monthly) + ' Only' : '', variable_pay: variablePay ? rupees(variablePay, cfg) : '',
-    compensation_table: lines.length ? compensationMarkup(lines, cfg.currency_label) : '', department,
-    company_name: co.company_name || '', company_address: co.company_address || '', office_address: co.office_address || '', hr_contact_name: co.hr_contact_name || '', hr_contact_phone: co.hr_contact_phone || '', company_email: co.company_email || '', company_phone: co.company_phone || '', company_website: co.company_website || '', company_tagline: co.company_tagline || '', signatory_name: sig.authorised_by || 'Authorised Signatory',
-    email: e.email_id || '', official_email: e.official_email || '', mobile: e.mobile_no || '', date_of_birth: longDate(e.dob), father_spouse_name: e.father_spouse_name || '',
+    compensation_table: lines.length ? compensationMarkup(lines, cfg.currency_label) : '', department: titleCase(department),
+    company_name: co.company_name || '', company_address: co.company_address || '', office_address: co.office_address || '', joining_address: co.joining_address || co.office_address || '', hr_contact_name: co.hr_contact_name || '', hr_contact_phone: co.hr_contact_phone || '', company_email: co.company_email || '', company_phone: co.company_phone || '', company_website: co.company_website || '', company_tagline: co.company_tagline || '', signatory_name: sig.authorised_by || 'Authorised Signatory',
+    email: e.email_id || '', official_email: e.official_email || '', mobile: e.mobile_no || '', date_of_birth: longDate(e.dob), father_spouse_name: titleCase(e.father_spouse_name),
     present_address: e.present_address || '', permanent_address: e.permanent_address || '', pan: e.pan || '', uan: e.uan || '', bank_name: e.bank_name || '',
     month_year: `${MONTHS[today.getMonth()]} ${today.getFullYear()}`, year: String(today.getFullYear()),
     tenure: tenureText(fields.joining_date || e.joined, /^\d{4}-\d{2}-\d{2}$/.test(lwd) ? new Date(lwd + 'T00:00:00') : today),
@@ -776,7 +782,8 @@ const ymdOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 export function fillLetter(body: string, vars: Record<string, string>): string {
   // a letter written in the editor is a document: its words are replaced inside the text, and the salary table becomes a real table
   if (isDocBody(body)) { const d = parseDoc(body); if (d) return JSON.stringify(fillDoc(d, vars).doc); }
-  return String(body || '').replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k) => (vars[String(k).toLowerCase()] ?? ''));
+  const text = vars.reporting_manager === '' ? dropManagerLines(String(body || '')) : String(body || '');
+  return text.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k) => (vars[String(k).toLowerCase()] ?? ''));
 }
 
 // ---- the PDF (drawn directly, so it works on a server without a browser) ----
@@ -1122,7 +1129,8 @@ export async function letterNeeds(employeeId: string, letterType: string, fields
     if (w.kind === 'ask') { value = String(asked[k] ?? typed[k] ?? ''); from = value ? 'asked' : 'missing'; }
     else if (isDate) { value = built.raw[w.value] || ''; from = String(typed[k] || '').trim() ? 'asked' : value ? 'profile' : 'missing'; }
     else { value = String(typed[k] ?? '').trim() || built.data[w.value] || ''; from = String(typed[k] || '').trim() ? 'asked' : value ? 'profile' : 'missing'; }
-    out.push({ key: k, label: w.label, type: isDate ? 'date' : 'text', value, from, required: !value, ...(k === 'internship_duration' ? { options } : {}) });
+    const optional = w.kind === 'field' && w.value === 'reporting_manager';
+    out.push({ key: k, label: optional ? `${w.label} (optional)` : w.label, type: isDate ? 'date' : 'text', value, from, required: !value && !optional, ...(k === 'internship_duration' ? { options } : {}) });
   }
   return out;
 }

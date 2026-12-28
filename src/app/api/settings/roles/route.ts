@@ -19,7 +19,7 @@ async function GET_handler(req: NextRequest) {
     }
 
     const roles = await query<RowDataPacket[]>(
-      `SELECT r.id, r.name, r.description, r.permissions, r.created_at, r.updated_at,
+      `SELECT r.id, r.name, r.description, r.permissions, r.access_level, r.created_at, r.updated_at,
               (SELECT COUNT(*) FROM hr_admins h WHERE h.role = r.id) AS user_count
        FROM system_roles r ORDER BY r.created_at ASC`);
 
@@ -59,8 +59,8 @@ async function POST_handler(req: NextRequest) {
     const perms = cleanPermissions(body.permissions);
 
     await execute(
-      'INSERT INTO system_roles (id, name, description, permissions) VALUES (?, ?, ?, ?)',
-      [id, name, String(body.description || '').trim().slice(0, 250), JSON.stringify(perms)]
+      'INSERT INTO system_roles (id, name, description, permissions, access_level) VALUES (?, ?, ?, ?, ?)',
+      [id, name, String(body.description || '').trim().slice(0, 250), JSON.stringify(perms), body.access_level === 'HR' ? 'HR' : 'HR_STAFF']
     );
     await auditFrom(user, 'role_created', 'role', id, { name, permissions: Object.values(perms).filter(Boolean).length });
 

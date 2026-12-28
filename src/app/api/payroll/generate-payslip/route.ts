@@ -6,7 +6,7 @@ import { query, execute, withNamedLock } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { ensurePayslipColumns } from '@/lib/payroll-calc';
 import { computeSalarySheet } from '@/lib/salary-sheet';
-import { insertPayslipRow } from '@/lib/payslip-draft';
+import { insertPayslipRow, payslipMissing } from '@/lib/payslip-draft';
 import { auditFrom } from '@/lib/audit';
 
 async function POST_handler(req: NextRequest) {
@@ -28,6 +28,9 @@ async function POST_handler(req: NextRequest) {
       // earnings, insurance/other deductions, incentive, EL pay and extra work pay.
       const [r] = await computeSalarySheet(month, year, body.emp_code);
       if (!r) return { error: jsonError('Employee not found, not active, or has no salary structure', 404) };
+
+      const why = (await payslipMissing([String(r.emp_code)])).get(String(r.emp_code));
+      if (why) return { error: jsonError(`Payslip not made. ${why}. Add it in Edit Employee first.`, 422) };
 
       await ensurePayslipColumns();
       const id = await insertPayslipRow(r, month, year, user.email, 'DRAFT');

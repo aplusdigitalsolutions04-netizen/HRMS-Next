@@ -33,7 +33,7 @@ async function POST_handler(req: NextRequest) {
     await execute('UPDATE employee_credentials SET password = ? WHERE employee_id = ? ORDER BY created_at DESC LIMIT 1', [encryptSecret(new_password), user.id]).catch(() => {});
     // older login tokens stop working after a password change, so this session gets a fresh one
     await applySessionConfig();
-    const access_token = createToken({ sub: String(user.id), email: user.email, role: 'USER', type: 'employee', must_change_password: false, pf: passwordFingerprint(hashed) });
+    const access_token = createToken({ sub: String(user.id), email: user.email, role: 'USER', type: 'employee', must_change_password: false, pf: passwordFingerprint(hashed), cid: user.companyId });
     return NextResponse.json({ message: 'Password changed', access_token });
   } catch (e: any) {
     return jsonError(e, 500);

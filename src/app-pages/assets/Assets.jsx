@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import Pagination from '../shared/Pagination';
 import { Tabs, Dialog } from '@/lib/ui-motion';
 import useStatusMaster from '../shared/useStatusMaster';
+import HandoverFields from './HandoverFields';
 
 const API = '/api';
 const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token') });
@@ -136,6 +137,9 @@ export default function Assets() {
   const [form, setForm] = useState({});
   const [pick, setPick] = useState(null);
   const [history, setHistory] = useState([]);
+  const [given, setGiven] = useState([]);              // what goes with the asset (items, mail IDs, PIN)
+  const [assignmentId, setAssignmentId] = useState(''); // whose list is open in "Details"
+  const [canReveal, setCanReveal] = useState(false);
   const [saving, setSaving] = useState(false);
   const ready = useRef(false);
   const [loadErr, setLoadErr] = useState('');
@@ -163,7 +167,7 @@ export default function Assets() {
   }, [search]);
 
   const open = async (kind, asset) => {
-    setPick(null); setHistory([]);
+    setPick(null); setHistory([]); setGiven([]); setAssignmentId(''); setCanReveal(false);
     let fresh = types;
     if (kind === 'add' || kind === 'edit') {
       try {
@@ -177,10 +181,27 @@ export default function Assets() {
     else if (kind === 'assign') setForm({ assigned_on: today(), condition_out: '', notes: '' });
     else if (kind === 'return') setForm({ returned_on: today(), condition_in: '', status_after: 'Available', notes: '' });
     setModal({ kind, asset });
+    if (kind === 'details') loadGiven(asset.id);
     if (kind === 'history') {
       fetch(`${API}/assets/${asset.id}`, { headers: auth() }).then(r => r.json()).then(d => setHistory(d.history || [])).catch(() => {});
     }
   };
+
+  // the saved list of one assignment (the current one when no id is given); passwords are not in it
+  const loadGiven = (assetId, id = '') => {
+    setGiven([]); setAssignmentId(id);
+    fetch(`${API}/assets/${assetId}/handover${id ? `?assignment_id=${id}` : ''}`, { headers: auth() }).then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.detail || 'Could not load'); return d; })
+      .then(d => { setAssignmentId(d.assignment_id); setCanReveal(true); setGiven((d.items || []).map(i => ({ ...i, key: i.id, serial_no: i.serial_no || '', secret: '', has_secret: !!i.has_secret }))); })
+      .catch(e => Swal.fire({ icon: 'error', title: 'Error', text: e.message }));
+  };
+  const reveal = async (itemId) => {
+    const r = await fetch(`${API}/assets/${modal.asset.id}/handover?assignment_id=${assignmentId}&reveal=${itemId}`, { headers: auth() });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { Swal.fire({ icon: 'error', title: 'Error', text: d.detail || 'Could not show it' }); return null; }
+    return d.value;
+  };
+  // passwords travel under the name "secret", which the activity log hides
+  const handoverBody = () => given.map(({ id, kind, name, serial_no, secret }) => ({ id, kind, name, serial_no, secret }));
 
   const send = async (url, method, body, okMsg) => {
     setSaving(true);
@@ -205,7 +226,8 @@ export default function Assets() {
     }
     if (k === 'add') return send(`${API}/assets`, 'POST', form, 'Asset added');
     if (k === 'edit') return send(`${API}/assets/${a.id}`, 'PUT', form, 'Asset updated');
-    if (k === 'assign') { if (!pick) { Swal.fire({ icon: 'warning', title: 'Pick an employee from the list' }); return; } return send(`${API}/assets/${a.id}/assign`, 'POST', { ...form, employee_id: pick.id }, 'Assigned'); }
+    if (k === 'assign') { if (!pick) { Swal.fire({ icon: 'warning', title: 'Pick an employee from the list' }); return; } return send(`${API}/assets/${a.id}/assign`, 'POST', { ...form, employee_id: pick.id, items: handoverBody() }, 'Assigned'); }
+    if (k === 'details') return send(`${API}/assets/${a.id}/handover`, 'PUT', { items: handoverBody() }, 'Saved');
     if (k === 'return') return send(`${API}/assets/${a.id}/assign`, 'POST', { ...form, action: 'return' }, 'Returned');
   };
 
@@ -216,16 +238,17 @@ export default function Assets() {
   return (
     <div>
       <style>{`
+        @media (min-width:769px) { .as-ph > div:first-child { flex:1 1 0; min-width:0; } .as-ph .ph-actions { margin-left:auto; flex-shrink:0; } }
         .as-t { width:100%; border-collapse:collapse; }
-        .as-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; white-space:nowrap; }
+        .as-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid var(--brand-soft-2); text-align:left; white-space:nowrap; }
         .as-t td { padding:8px 12px; font-size:.82rem; color:#334155; border-bottom:1px solid #f4f6fa; vertical-align:middle; }
         .as-b { height:28px; padding:0 10px; border-radius:7px; border:1px solid #e2e8f0; background:#fff; font-size:.75rem; font-weight:600; color:#475569; cursor:pointer; }
         .as-b:hover { border-color:var(--brand-line); color:var(--brand-dark); background:var(--brand-soft); }
         .as-b.pri { background:var(--brand); border-color:var(--brand); color:#fff; } .as-b.pri:hover { background:var(--brand-dark); color:#fff; }
-        .as-card { background:#fff; border:1px solid #eadfd5; border-radius:12px; overflow:hidden; }
+        .as-card { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; overflow:hidden; }
       `}</style>
 
-      <div className="ph">
+      <div className="ph as-ph">
         <div>
           <h1>Assets</h1>
           <p>Laptops, ID cards and other company items - who has each one, since when, and when it came back. Use the Asset Types button to manage the type list.</p>
@@ -275,8 +298,9 @@ export default function Assets() {
                     <td style={{ color: '#64748b' }}>{a.holder_code || '-'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{fmt(a.assigned_on) || '-'}</td>
                     <td>
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 4, whiteSpace: 'nowrap' }}>
                         {a.status === 'Available' && <button className="as-b pri" onClick={() => open('assign', a)}>Assign</button>}
+                        {a.status === 'Assigned' && <button className="as-b" onClick={() => open('details', a)} title="See or change the items, mail IDs and PIN given with this asset">Items &amp; Passwords</button>}
                         {a.status === 'Assigned' && <button className="as-b" onClick={() => open('return', a)}>Return</button>}
                         <button className="as-b" onClick={() => open('history', a)}>History</button>
                         <button className="as-b" onClick={() => open('edit', a)}>Edit</button>
@@ -298,14 +322,14 @@ export default function Assets() {
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, padding: '14px 18px', borderBottom: '1px solid #eef2f7' }}>
               <div style={{ minWidth: 0 }}>
                 <h3 style={{ margin: 0, fontSize: '1rem' }}>
-                  {modal.kind === 'add' ? 'Add asset' : modal.kind === 'edit' ? 'Edit asset' : modal.kind === 'assign' ? 'Assign asset' : modal.kind === 'return' ? 'Take asset back' : 'History'}
+                  {modal.kind === 'add' ? 'Add asset' : modal.kind === 'edit' ? 'Edit asset' : modal.kind === 'assign' ? 'Assign asset' : modal.kind === 'return' ? 'Take asset back' : modal.kind === 'details' ? 'Items & passwords' : modal.kind === 'past' ? 'Items & passwords (returned)' : 'History'}
                 </h3>
                 {modal.asset && <div style={{ marginTop: 2, fontSize: 12.5, color: '#64748b' }}><b style={{ color: '#0f172a' }}>{modal.asset.asset_tag}</b> &middot; {modal.asset.name}{modal.asset.asset_type ? <> &middot; {modal.asset.asset_type}</> : null}</div>}
               </div>
               <button type="button" aria-label="Close" onClick={() => setModal(null)} style={{ border: 'none', background: '#f1f5f9', color: '#475569', width: 28, height: 28, borderRadius: 8, fontSize: 18, lineHeight: 1, cursor: 'pointer', flexShrink: 0 }}>&times;</button>
             </div>
 
-            <div style={{ padding: '14px 18px 4px' }}>
+            <div style={{ padding: '14px 18px 4px', maxHeight: '68vh', overflowY: 'auto' }}>
               {(modal.kind === 'add' || modal.kind === 'edit') && (<>
                 <div style={{ display: 'flex', gap: 12 }}>
                   <div style={{ flex: 1 }}><Field label="Asset tag *"><input style={inp} required value={form.asset_tag || ''} onChange={set('asset_tag')} placeholder="e.g. LAP-014" /></Field></div>
@@ -319,6 +343,7 @@ export default function Assets() {
                   )}
                 </div>
                 <Field label="Notes"><textarea rows={2} style={{ ...inp, height: 'auto', padding: '8px 11px', resize: 'vertical' }} value={form.notes || ''} onChange={set('notes')} /></Field>
+                {modal.kind === 'add' && <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#64748b' }}>Other items, mail IDs and PINs are filled in when you press <b>Assign</b>.</p>}
               </>)}
 
               {modal.kind === 'assign' && (<>
@@ -328,7 +353,15 @@ export default function Assets() {
                   <div style={{ flex: 1 }}><Field label="Condition"><input style={inp} value={form.condition_out} onChange={set('condition_out')} placeholder="New / Good" /></Field></div>
                 </div>
                 <Field label="Notes"><input style={inp} value={form.notes} onChange={set('notes')} /></Field>
+                <HandoverFields rows={given} onChange={setGiven} />
               </>)}
+
+              {modal.kind === 'details' && (<>
+                <p style={{ margin: '0 0 10px', fontSize: 13, color: '#475569' }}>With <b>{modal.asset.holder_name}</b> since {fmt(modal.asset.assigned_on)}. Add or change what was given with this asset, then press <b>Save</b>.</p>
+                <HandoverFields rows={given} onChange={setGiven} reveal={canReveal ? reveal : null} />
+              </>)}
+
+              {modal.kind === 'past' && <HandoverFields rows={given} onChange={setGiven} readOnly reveal={canReveal ? reveal : null} />}
 
               {modal.kind === 'return' && (<>
                 <p style={{ margin: '0 0 10px', fontSize: 13, color: '#475569' }}>Currently with <b>{modal.asset.holder_name}</b> since {fmt(modal.asset.assigned_on)}.</p>
@@ -343,9 +376,10 @@ export default function Assets() {
               {modal.kind === 'history' && (
                 <div style={{ maxHeight: 320, overflowY: 'auto', paddingBottom: 10 }}>
                   {history.length === 0 ? <p style={{ color: '#94a3b8', fontSize: 13 }}>Nobody has held this asset yet.</p> : (
-                    <table className="as-t"><thead><tr><th>Employee</th><th>Given</th><th>Returned</th><th>Condition</th></tr></thead>
+                    <table className="as-t"><thead><tr><th>Employee</th><th>Given</th><th>Returned</th><th>Condition</th><th>Given with it</th></tr></thead>
                       <tbody>{history.map(h => (
-                        <tr key={h.id}><td>{h.full_name} <span style={{ color: '#94a3b8' }}>({h.emp_code})</span></td><td>{fmt(h.assigned_on)}</td><td>{h.returned_on ? fmt(h.returned_on) : <b style={{ color: 'var(--brand-dark)' }}>Still with them</b>}</td><td>{[h.condition_out, h.condition_in].filter(Boolean).join(' → ') || '-'}</td></tr>
+                        <tr key={h.id}><td>{h.full_name} <span style={{ color: '#94a3b8' }}>({h.emp_code})</span></td><td>{fmt(h.assigned_on)}</td><td>{h.returned_on ? fmt(h.returned_on) : <b style={{ color: 'var(--brand-dark)' }}>Still with them</b>}</td><td>{[h.condition_out, h.condition_in].filter(Boolean).join(' → ') || '-'}</td>
+                          <td><button type="button" className="as-b" onClick={() => { setModal({ kind: 'past', asset: modal.asset }); loadGiven(modal.asset.id, h.id); }}>View</button></td></tr>
                       ))}</tbody></table>
                   )}
                 </div>
@@ -353,8 +387,8 @@ export default function Assets() {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '12px 18px', borderTop: '1px solid #eef2f7', background: '#f8fafc', borderRadius: '0 0 14px 14px' }}>
-              <button type="button" className="btn-o" onClick={() => setModal(null)}>{modal.kind === 'history' ? 'Close' : 'Cancel'}</button>
-              {modal.kind !== 'history' && <button type="submit" className="btn-p" disabled={saving}>{saving ? 'Saving...' : modal.kind === 'assign' ? 'Assign' : 'Save'}</button>}
+              <button type="button" className="btn-o" onClick={() => setModal(null)}>{['history', 'past'].includes(modal.kind) ? 'Close' : 'Cancel'}</button>
+              {!['history', 'past'].includes(modal.kind) && <button type="submit" className="btn-p" disabled={saving}>{saving ? 'Saving...' : modal.kind === 'assign' ? 'Assign' : 'Save'}</button>}
             </div>
           </form>
         )}

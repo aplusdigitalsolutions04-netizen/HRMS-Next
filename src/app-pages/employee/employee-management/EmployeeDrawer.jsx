@@ -99,7 +99,8 @@ export default function EmployeeDrawer({ selectedEmp, drawerLoading, drawerError
                 </div>
                 <div className="emp-drawer-group">
                   <h3>Employment</h3>
-                  <div className="emp-drawer-row"><span className="lbl">Employee Code</span><span className="val">{selectedEmp.emp_code}</span></div>
+                  <div className="emp-drawer-row"><span className="lbl">Employee ID</span><span className="val">{selectedEmp.emp_code}</span></div>
+                  <div className="emp-drawer-row"><span className="lbl">Employee Code</span><span className="val">{selectedEmp.employee_code || '—'}</span></div>
                   <div className="emp-drawer-row"><span className="lbl">Designation</span><span className="val">{selectedEmp.designation || '—'}</span></div>
                   <div className="emp-drawer-row"><span className="lbl">Department</span><span className="val">{selectedEmp.department || '—'}</span></div>
                   <div className="emp-drawer-row"><span className="lbl">Joining Date</span><span className="val">{formatDT(selectedEmp.created_on)}</span></div>
@@ -129,8 +130,8 @@ export default function EmployeeDrawer({ selectedEmp, drawerLoading, drawerError
                     let sources = {};
                     try { sources = JSON.parse(selectedEmp.document_sources || '{}'); } catch(e) {}
                     return [
-                      { label: 'Identity Proof', field: 'identity_proof' },
-                      { label: 'Address Proof', field: 'address_proof' },
+                      { label: 'Identity Proof (PAN Card)', field: 'identity_proof' },
+                      { label: 'Address Proof (Aadhaar Card)', field: 'address_proof' },
                       { label: 'Resume', field: 'resume_path' },
                       { label: '10th Marksheet', field: 'marksheet10' },
                       { label: '12th Marksheet', field: 'marksheet12' },

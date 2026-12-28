@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import Pagination, { paginate } from '../shared/Pagination';
 import useStatusMaster from '../shared/useStatusMaster';
+import { SourceTag, WasLine } from '../shared/AttSource';
 
 const hoursToHM = (v) => {
     if (typeof v === 'string' && v.includes(':')) return v;
@@ -34,6 +35,7 @@ const UpdateAttendance = () => {
     const [loadingMap, setLoadingMap] = useState({});
     const [editedMap, setEditedMap] = useState({});
     const [isFetching, setIsFetching] = useState(false);
+    const [verified, setVerified] = useState(false);
     // what each day was when it was loaded or last saved, so the days changed since can be told (Update all)
     const [orig, setOrig] = useState({});
     const [savingAll, setSavingAll] = useState(false);
@@ -67,8 +69,11 @@ const UpdateAttendance = () => {
                         inTime: (d.in_time === '--:--') ? '' : (d.in_time || ''),
                         outTime: (d.out_time === '--:--') ? '' : (d.out_time || ''),
                         workingHours: hoursToHM(d.working_hours),
-                        status: d.status || 'P'
+                        status: d.status || 'P',
+                        source: d.source || '',
+                        changes: d.changes || []
                     }));
+                    setVerified(!!data.verified);
                     setDays(mappedDays);
                     setFigures(data.figures || null);
                     setOrig(Object.fromEntries(mappedDays.map(x => [x.id, sigOf(x)])));
@@ -227,30 +232,30 @@ const UpdateAttendance = () => {
     return (
         <div className="attendance-update-page">
             <style>{`
-                .ua-card { background:#fff; border:1px solid #eadfd5; border-radius:12px; overflow:hidden; }
+                .ua-card { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; overflow:hidden; }
                 .ua-search { display:flex; max-width:440px; border:1px solid #e2e8f0; border-radius:9px; overflow:hidden; background:#fff; }
                 .ua-search input { flex:1; border:none; outline:none; height:36px; padding:0 12px; font-size:.84rem; color:#0f172a; background:transparent; }
-                .ua-search:focus-within { border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
+                .ua-search:focus-within { border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
                 .ua-search button { border:none; background:var(--brand); color:#fff; font-weight:600; font-size:.82rem; padding:0 16px; cursor:pointer; }
                 .ua-search button:disabled { opacity:.6; }
                 .ua-head { padding:12px 14px; border-bottom:1px solid #eef2f7; }
                 .ua-info { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 14px; border-bottom:1px solid #eef2f7; }
                 .ua-figs { display:flex; flex-wrap:wrap; gap:8px; padding:10px 14px; border-bottom:1px solid #eef2f7; }
-                .ua-fig { background:#f8fafc; border:1px solid #eadfd5; border-radius:9px; padding:6px 12px; display:flex; gap:8px; align-items:baseline; color:#64748b; font-size:.78rem; } .ua-fig b { color:#0f172a; font-size:.95rem; }
+                .ua-fig { background:#f8fafc; border:1px solid var(--brand-soft-2); border-radius:9px; padding:6px 12px; display:flex; gap:8px; align-items:baseline; color:#64748b; font-size:.78rem; } .ua-fig b { color:#0f172a; font-size:.95rem; }
                 html[data-theme="dark"] .ua-fig { background:var(--d-surface-2); border-color:var(--d-line); color:var(--d-ink-2); } html[data-theme="dark"] .ua-fig b { color:var(--d-ink); }
                 .ua-chips { display:flex; gap:8px; flex-wrap:wrap; }
                 .ua-chip { background:#f1f5f9; border-radius:7px; padding:5px 10px; font-size:.78rem; color:#475569; }
                 .ua-chip b { color:#0f172a; }
                 .ua-wrap { overflow-x:auto; }
                 .ua-t { width:100%; border-collapse:collapse; }
-                .ua-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; white-space:nowrap; }
+                .ua-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid var(--brand-soft-2); text-align:left; white-space:nowrap; }
                 .ua-t td { padding:7px 12px; vertical-align:middle; color:#334155; font-size:.82rem; border-bottom:1px solid #f4f6fa; white-space:nowrap; }
                 .ua-t tbody tr:hover td { background:#f8fbff; }
                 .ua-t .num { width:36px; color:#94a3b8; }
                 .ua-day { display:inline-block; padding:2px 8px; border-radius:20px; font-size:.68rem; font-weight:700; background:#eef2f7; color:#475569; }
                 .ua-day.sun { background:#fee2e2; color:#b91c1c; }
                 .ua-time { width:112px; height:30px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:7px; text-align:center; font-family:monospace; font-size:.8rem; padding:0 6px; outline:none; }
-                .ua-time:focus { background:#fff; border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
+                .ua-time:focus { background:#fff; border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
                 .ua-time:disabled { background:#f1f5f9; color:#94a3b8; }
                 .ua-hrs { display:inline-block; min-width:56px; text-align:center; padding:3px 9px; border-radius:7px; background:#f1f5f9; font-family:monospace; font-size:.8rem; font-weight:700; color:#0f172a; }
                 .ua-sel { height:30px; min-width:150px; border:1px solid #e2e8f0; border-radius:7px; padding:0 26px 0 9px; font-size:.8rem; font-weight:600; color:#334155; background-color:#f8fafc; cursor:pointer; outline:none; }
@@ -306,14 +311,19 @@ const UpdateAttendance = () => {
                                     try {
                                         const res = await fetch(`/api/attendance/result/pdf?month=${month}&year=${year}&emp_code=${empCode}`, { headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') } });
                                         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'The PDF could not be made');
-                                        const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = `attendance-${empCode}-${year}-${String(month).padStart(2, '0')}.pdf`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+                                        const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = ((res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'attendance.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
                                     } catch (e) { Swal.fire('No PDF', e.message, 'error'); }
                                 }}>Download PDF</button>
-                                <button type="button" className="btn-p" onClick={saveAll} disabled={savingAll || changedDays.length === 0} title="Saves every day that was changed on this page">{savingAll ? 'Saving...' : `Update all${changedDays.length ? ` (${changedDays.length} changed)` : ''}`}</button>
+                                {!verified && <button type="button" className="btn-p" onClick={saveAll} disabled={savingAll || changedDays.length === 0} title="Saves every day that was changed on this page">{savingAll ? 'Saving...' : `Update all${changedDays.length ? ` (${changedDays.length} changed)` : ''}`}</button>}
                                 <button type="button" className="btn-o" onClick={() => navigate(`/attendance/result?month=${month}&year=${year}`)}>&larr; Back to Summary</button>
                             </div>
                         </div>
 
+                        {verified && (
+                            <div style={{ margin: '0 14px 10px', padding: '9px 12px', borderRadius: 9, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '.82rem', fontWeight: 600 }}>
+                                This month is verified, so it is locked. You can look at every day but cannot change it. To correct it, take the verification back on the Attendance Summary page.
+                            </div>
+                        )}
                         <div className="ua-wrap">
                             <table className="ua-t">
                                 <thead>
@@ -325,7 +335,8 @@ const UpdateAttendance = () => {
                                         <th>OUT Time</th>
                                         <th>Working Hrs</th>
                                         <th>Status</th>
-                                        <th>Action</th>
+                                        <th>Source</th>
+                                        {!verified && <th>Action</th>}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -334,20 +345,23 @@ const UpdateAttendance = () => {
                                             <td className="num">{(page - 1) * pageSize + idx + 1}</td>
                                             <td>{d.date && !isNaN(d.date) ? d.date.toLocaleDateString('en-GB').replace(/\//g, '-') : ''}</td>
                                             <td><span className={`ua-day${d.dayName === 'Sun' || d.dayName === 'Sunday' ? ' sun' : ''}`}>{d.dayName}</span></td>
-                                            <td><input type="time" value={d.inTime} disabled={noPunch(d.status)} onChange={(e) => handleInputChange(d.id, 'inTime', e.target.value)} className="ua-time" /></td>
-                                            <td><input type="time" value={d.outTime} disabled={noPunch(d.status)} onChange={(e) => handleInputChange(d.id, 'outTime', e.target.value)} className="ua-time" /></td>
+                                            <td><input type="time" value={d.inTime} disabled={verified || noPunch(d.status)} onChange={(e) => handleInputChange(d.id, 'inTime', e.target.value)} className="ua-time" /></td>
+                                            <td><input type="time" value={d.outTime} disabled={verified || noPunch(d.status)} onChange={(e) => handleInputChange(d.id, 'outTime', e.target.value)} className="ua-time" /></td>
                                             <td><span className="ua-hrs">{d.workingHours}</span></td>
                                             <td>
-                                                <select value={d.status} onChange={(e) => handleStatusChange(d.id, e.target.value)} className="ua-sel">
+                                                <select value={d.status} disabled={verified} onChange={(e) => handleStatusChange(d.id, e.target.value)} className="ua-sel">
                                                     {!sm.attendance.some(st => st.code === d.status) && <option value={d.status}>{d.status}</option>}
                                                     {sm.attendance.map(st => <option key={st.code} value={st.code}>{st.code} - {st.label}</option>)}
                                                 </select>
                                             </td>
-                                            <td>
-                                                <button type="button" className="ua-save" disabled={loadingMap[d.id]} onClick={() => saveRow(d)}>
-                                                    {loadingMap[d.id] ? 'Saving...' : 'Update'}
-                                                </button>
-                                            </td>
+                                            <td><SourceTag source={d.source} /><WasLine changes={d.changes} /></td>
+                                            {!verified && (
+                                                <td>
+                                                    <button type="button" className="ua-save" disabled={loadingMap[d.id]} onClick={() => saveRow(d)}>
+                                                        {loadingMap[d.id] ? 'Saving...' : 'Update'}
+                                                    </button>
+                                                </td>
+                                            )}
                                         </tr>
                                     ))}
                                 </tbody>

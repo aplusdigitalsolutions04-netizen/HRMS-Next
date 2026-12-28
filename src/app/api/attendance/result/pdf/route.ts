@@ -7,8 +7,11 @@ import { RowDataPacket } from 'mysql2';
 import { deptSqlFor } from '@/lib/emp-dept';
 import { employeeCodesWithout } from '@/lib/status-master';
 import { monthFigures, emptyFigures } from '@/lib/attendance-month';
+import { cleanRemark, changesForMonth } from '@/lib/attendance-changes';
 
 // The Attendance Summary of one month as a PDF. GET ?month=&year=[&search=][&department=]
+// a file name from parts: Name_Attendance_December-2026_0027 (only letters, numbers, dot and dash are kept)
+const pdfName = (parts: any[]) => parts.map(p => String(p || '').trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9.-]/g, '')).filter(Boolean).join('_');
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const latin = (v: any) => String(v ?? '').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x09\x0a\x20-\x7e\xa0-\xff]/g, '');
 const n1 = (v: any) => (Number.isInteger(Number(v)) ? String(Number(v)) : Number(v).toFixed(1));
@@ -41,9 +44,16 @@ async function GET_handler(req: NextRequest) {
     if (oneCode) {
       const emp = (await query<RowDataPacket[]>('SELECT emp_code, full_name, designation FROM employees WHERE emp_code = ? AND is_deleted = 0', [oneCode]))[0];
       if (!emp) return jsonError('Employee not found', 404);
-      const days = await query<RowDataPacket[]>(
-        "SELECT DATE_FORMAT(attendance_date, '%d-%m-%Y') AS d, day, in_time, out_time, working_hours, status, remark FROM attendance WHERE emp_code = ? AND MONTH(attendance_date) = ? AND YEAR(attendance_date) = ? ORDER BY attendance_date",
+      const rows = await query<RowDataPacket[]>(
+        "SELECT DATE_FORMAT(attendance_date, '%d-%m-%Y') AS d, DATE_FORMAT(attendance_date, '%Y-%m-%d') AS iso, day, in_time, out_time, working_hours, status, remark FROM attendance WHERE emp_code = ? AND MONTH(attendance_date) = ? AND YEAR(attendance_date) = ? ORDER BY attendance_date",
         [oneCode, month, year]);
+      // one line for a day: HR's manual entry first, then the row that has the OUT time
+      const rank = (r: any) => (String(r.remark || '').startsWith('Manual entry') ? 2 : 0) + (r.out_time ? 1 : 0);
+      const byDay = new Map<string, any>();
+      for (const r of rows) { const had = byDay.get(r.iso); if (!had || rank(r) > rank(had)) byDay.set(r.iso, r); }
+      const days = [...byDay.values()];
+      const chg = await changesForMonth(month, year, oneCode);
+      const wasOf = (dd: string) => { const c = (chg[`${oneCode}|${dd}`] || []).slice(-1)[0]; if (!c) return ''; const part = (s: any) => (!s ? 'no record' : [s.in || s.out ? `${s.in || '--:--'}-${s.out || '--:--'}` : '', s.status].filter(Boolean).join(' ')); return ` (was ${part(c.from)})`; };
       const x0 = f.byCode.get(oneCode) || emptyFigures(f.total_days, f.working_days, f.expected_hours);
       const d1 = new PDFDocument({ size: 'A4', margin: 36 });
       const ch: Buffer[] = [];
@@ -67,7 +77,7 @@ async function GET_handler(req: NextRequest) {
       for (const r of days) {
         if (yy + 16 > B) { d1.addPage(); yy = hd(36); }
         const t5 = (v: any) => (v ? String(v).slice(0, 5) : '-');
-        const cells = [r.d, String(r.day || '').slice(0, 9), t5(r.in_time), t5(r.out_time), n1(r.working_hours || 0), String(r.status || '-'), latin(r.remark || '')];
+        const cells = [r.d, String(r.day || '').slice(0, 9), t5(r.in_time), t5(r.out_time), n1(r.working_hours || 0), String(r.status || '-'), latin(cleanRemark(r.remark) + wasOf(r.iso))];
         let x = L; d1.fillColor('#1e293b').font('Helvetica').fontSize(8.5);
         cells.forEach((t, i) => { d1.text(t, x + 4, yy + 4, { width: cw[i] - 8, lineBreak: false, ellipsis: true }); x += cw[i]; });
         d1.moveTo(L, yy + 16).lineTo(R, yy + 16).lineWidth(0.4).strokeColor('#e2e8f0').stroke();
@@ -76,7 +86,7 @@ async function GET_handler(req: NextRequest) {
       if (!days.length) d1.fillColor('#94a3b8').font('Helvetica').fontSize(10).text('No attendance is recorded for this month.', L, yy + 10);
       d1.end();
       const b1 = await fin;
-      return new Response(b1, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="attendance-${oneCode}-${year}-${String(month).padStart(2, '0')}.pdf"` } });
+      return new Response(b1, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${pdfName([emp.full_name, 'Attendance', MONTHS[month - 1] + '-' + year, emp.emp_code])}.pdf"` } });
     }
     const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 28 });
     const chunks: Buffer[] = [];
@@ -118,7 +128,7 @@ async function GET_handler(req: NextRequest) {
     doc.fillColor('#94a3b8').font('Helvetica').fontSize(7.5).text(`Made on ${new Date().toLocaleDateString('en-GB')}. Present counts half days as halves; Leave counts casual / unpaid leave days (a half leave is a half).`, left, doc.page.height - 26, { width, lineBreak: false });
     doc.end();
     const buf = await done;
-    return new Response(buf, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="attendance-summary-${year}-${String(month).padStart(2, '0')}.pdf"` } });
+    return new Response(buf, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${pdfName(['Attendance-Summary', MONTHS[month - 1] + '-' + year])}.pdf"` } });
   } catch (e: any) { return jsonError(e, 500); }
 }
 

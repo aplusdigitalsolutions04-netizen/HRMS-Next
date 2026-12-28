@@ -127,7 +127,7 @@ const AttendanceResult = () => {
       const res = await fetch('/api/attendance/result/pdf?' + params, { headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') } });
       if (!res.ok) { let m = 'The PDF could not be made'; try { m = (await res.json()).detail || m; } catch { /* not json */ } throw new Error(m); }
       const url = URL.createObjectURL(await res.blob());
-      const a = document.createElement('a'); a.href = url; a.download = `attendance-${code}-${selectedYear}-${String(selectedMonth).padStart(2, '0')}.pdf`; document.body.appendChild(a); a.click(); a.remove();
+      const a = document.createElement('a'); a.href = url; a.download = ((res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'attendance.pdf'; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (e) { Swal.fire({ icon: 'error', title: 'No PDF', text: e.message }); }
   };
@@ -141,7 +141,7 @@ const AttendanceResult = () => {
       const res = await fetch('/api/attendance/result/pdf?' + params, { headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') } });
       if (!res.ok) { let m = 'The PDF could not be made'; try { m = (await res.json()).detail || m; } catch { /* not json */ } throw new Error(m); }
       const url = URL.createObjectURL(await res.blob());
-      const a = document.createElement('a'); a.href = url; a.download = `attendance-summary-${selectedYear}-${String(selectedMonth).padStart(2, '0')}.pdf`; document.body.appendChild(a); a.click(); a.remove();
+      const a = document.createElement('a'); a.href = url; a.download = ((res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'attendance-summary.pdf'; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (e) { Swal.fire({ icon: 'error', title: 'No PDF', text: e.message }); }
     finally { setPdfBusy(false); }
@@ -187,7 +187,7 @@ const AttendanceResult = () => {
         .ar-pw{display:flex;flex-wrap:wrap;gap:5px;max-width:280px}
         .ar-pt{display:inline-block;padding:3px 7px;border-radius:5px;font-weight:600;font-size:11px}
         .ar-ftr{display:flex;justify-content:flex-end;padding:14px 15px;border-top:1px solid #e2e8f0}
-        .ar-chip{background:#fff;border:1px solid #eadfd5;border-radius:10px;padding:7px 12px;display:flex;gap:8px;align-items:baseline;color:#64748b}.ar-chip b{color:#0f172a;font-size:15px}
+        .ar-chip{background:#fff;border:1px solid var(--brand-soft-2);border-radius:10px;padding:7px 12px;display:flex;gap:8px;align-items:baseline;color:#64748b}.ar-chip b{color:#0f172a;font-size:15px}
         html[data-theme="dark"] .ar-chip{background:var(--d-surface);border-color:var(--d-line);color:var(--d-ink-2)}html[data-theme="dark"] .ar-chip b{color:var(--d-ink)}
         .ar-nr td{text-align:center;font-weight:600;color:#94a3b8;padding:30px!important}
       `}</style>
@@ -264,8 +264,8 @@ const AttendanceResult = () => {
                     <td style={{ whiteSpace: 'nowrap', fontSize: 12, color: '#64748b' }}>
                       {fmtDate(row.attendance_from_date)} — {fmtDate(row.attendance_to_date)}
                     </td>
-                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#16a34a' }}>{row.total_present_days ?? 0}</td>
-                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#dc2626' }}>{row.total_absent_days ?? 0}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#16a34a' }}>{row.m_present ?? row.total_present_days ?? 0}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#dc2626' }} title="Absent days, a half day counts as 0.5">{row.m_absent ?? row.total_absent_days ?? 0}</td>
                     <td style={{ textAlign: 'center', fontWeight: 700, color: '#b45309' }}>{row.m_wfh ?? '—'}</td>
                     <td style={{ textAlign: 'center', fontWeight: 700, color: '#4f46e5' }}>{row.m_week_off ?? '—'}</td>
                     <td style={{ textAlign: 'center', fontWeight: 700, color: '#f97316' }}>{row.m_cl ?? '—'}</td>
@@ -274,7 +274,7 @@ const AttendanceResult = () => {
                     <td>
                       {(row.is_verified || row.isVerified || row.IsVerified) ? (
                         <div style={{ display: 'flex', gap: 5 }}>
-                          <button style={s.btnDis} disabled>Update</button>
+                          <button style={s.btnAct} onClick={() => navigate(`/attendance/update?empCode=${row.employee_code || row.emp_code}${selectedMonth && selectedYear ? `&month=${selectedMonth}&year=${selectedYear}` : ''}`)} title="This month is verified: you can look at it but not change it">View</button>
                           <button style={s.btnAct} onClick={() => downloadEmpPdf(row.employee_code || row.emp_code)} title="This employee's month as a PDF">PDF</button>
                           <button style={s.btnVer} disabled>Verified</button>
                           <button style={s.btnAct} onClick={() => unverifyAttendance((row.summary_ids || '').split(',')[0] || row.id)} title="Take the verification back so the month can be corrected">Undo</button>

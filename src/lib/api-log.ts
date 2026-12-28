@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { query, execute } from './db';
 import { decodeToken } from './auth';
+import { runInCompanyScope } from './company-scope';
 import { friendlyError, cleanAnswer } from './friendly-error';
 
 // API log: every call to /api is written to the api_logs table (who, what, status, how long, the error if any), so an
@@ -124,7 +125,7 @@ export function withApiLog<T extends (...args: any[]) => any>(handler: T): T {
     } catch { /* the body is only for the log */ }
 
     let res: Response | undefined, thrown: any;
-    try { res = await handler(req, ...rest); } catch (e) { thrown = e; }
+    try { res = await runInCompanyScope(() => handler(req, ...rest)); } catch (e) { thrown = e; }
 
     const status = res ? res.status : 500;
     let errorMessage: string | undefined, errorDetail: string | undefined;

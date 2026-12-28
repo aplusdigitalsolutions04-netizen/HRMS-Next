@@ -199,7 +199,7 @@ export default MailEditor;
 
 const GM_CSS = `
 .gm { border:1.5px solid #dbe2ea; border-radius:10px; background:#fff; overflow:visible; }
-.gm:focus-within { border-color:var(--brand,#6f4e37); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
+.gm:focus-within { border-color:var(--brand,var(--brand)); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
 .gm-loading { padding:18px; color:#94a3b8; text-align:center; }
 .gm-tools { display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:6px 8px; background:#f1f5f9; border-radius:9px 9px 0 0; border-bottom:1px solid #e2e8f0; }
 .gm-sel { height:28px; border:1px solid #d5dbe3; border-radius:6px; background:#fff; font-size:.78rem; font-family:inherit; padding:0 4px; color:#334155; margin-right:2px; }

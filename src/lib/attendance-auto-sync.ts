@@ -2,6 +2,8 @@ import { query, execute } from './db';
 import { syncTodayPunches } from './teamoffice';
 import { autoImportMonth } from './attendance-import';
 import { RowDataPacket } from 'mysql2';
+import { forEachCompany } from './company';
+import { scopeCompany } from './company-scope';
 
 // Background sync: every few minutes the server pulls today's check-in / check-out
 // punches from TeamOffice and saves them, so attendance fills in by itself - nobody
@@ -33,9 +35,10 @@ export async function runAttendanceSyncOnce(): Promise<{ ok: boolean; message: s
   // Once per day also re-pull yesterday, so a late check-out (or a shift that ended after
   // midnight) is filled in even though the day has rolled over.
   const key = ymd(today);
-  if (g.__attYesterdayDone !== key) {
+  const doneKey = '__attYesterdayDone_' + (scopeCompany() || '');
+  if (g[doneKey] !== key) {
     const y = new Date(today); y.setDate(y.getDate() - 1);
-    try { await syncTodayPunches('ALL', SYSTEM_USER, y); g.__attYesterdayDone = key; } catch { /* retried next cycle */ }
+    try { await syncTodayPunches('ALL', SYSTEM_USER, y); g[doneKey] = key; } catch { /* retried next cycle */ }
   }
 
   // The whole month too (every 30 minutes at most): this is what keeps absent / half day / holiday
@@ -60,21 +63,25 @@ export function startAttendanceAutoSync() {
   if (g.__attAutoSyncStarted) return; // dev reloads and repeated register() calls must not stack timers
   g.__attAutoSyncStarted = true;
   let running = false;
-  let lastRun = 0;
+  const lastRun: Record<string, number> = {};   // per company: each has its own TeamOffice account and its own interval
 
   const tick = async () => {
     if (running) return;
     running = true;
     try {
-      const enabled = (await getSetting('attendance_auto_sync')) !== '0';              // on unless switched off
-      if (!enabled) return;
-      const minutes = Math.min(60, Math.max(1, parseInt((await getSetting('attendance_sync_interval_minutes')) || '5') || 5));
-      if (Date.now() - lastRun < minutes * 60_000) return;
-      lastRun = Date.now();
-      await runAttendanceSyncOnce();
-    } catch (e: any) {
-      console.error('[attendance-auto-sync] failed:', e?.message || e);
-      try { await saveSetting('attendance_last_sync_result', `Failed: ${String(e?.message || e).slice(0, 180)}`); } catch { /* ignore */ }
+      await forEachCompany(async (cid) => {
+        try {
+          const enabled = (await getSetting('attendance_auto_sync')) !== '0';              // on unless switched off
+          if (!enabled) return;
+          const minutes = Math.min(60, Math.max(1, parseInt((await getSetting('attendance_sync_interval_minutes')) || '5') || 5));
+          if (Date.now() - (lastRun[cid] || 0) < minutes * 60_000) return;
+          lastRun[cid] = Date.now();
+          await runAttendanceSyncOnce();
+        } catch (e: any) {
+          console.error('[attendance-auto-sync] failed:', e?.message || e);
+          try { await saveSetting('attendance_last_sync_result', `Failed: ${String(e?.message || e).slice(0, 180)}`); } catch { /* ignore */ }
+        }
+      });
     } finally { running = false; }
   };
 

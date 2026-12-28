@@ -209,7 +209,7 @@ export default function PayrollGuide() {
       </div>
       {shown.length === 0 && <div style={{ padding: 30, textAlign: 'center', color: '#94a3b8' }}>Nothing in the guide matches "{q}".</div>}
       {shown.map(s => (
-        <div key={s.id} id={`guide-${s.id}`} style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, marginBottom: 10, overflow: 'hidden' }}>
+        <div key={s.id} id={`guide-${s.id}`} style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, marginBottom: 10, overflow: 'hidden' }}>
           <button onClick={() => setOpen(o => ({ ...o, [s.id]: !o[s.id] }))} style={{ width: '100%', textAlign: 'left', background: '#f8fafc', border: 'none', padding: '11px 16px', fontWeight: 800, fontSize: '.95rem', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', fontFamily: 'inherit' }}>
             <span>{s.title}</span><span style={{ color: '#94a3b8' }}>{isOpen(s.id) ? '−' : '+'}</span>
           </button>

@@ -54,7 +54,7 @@ export default function MonthCards({ data, extra = [] }) {
       <style>{`
 .td-month { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px; margin:0 0 20px; }
 .td-mcard { background:#fff; border:1px solid #eef2f7; border-top:3px solid #94a3b8; border-radius:14px; padding:12px 16px; text-align:left; font-family:inherit; }
-.td-mcard.click { cursor:pointer; } .td-mcard.click:hover { box-shadow:0 8px 18px -12px rgba(111,78,55,.45); transform:translateY(-1px); }
+.td-mcard.click { cursor:pointer; } .td-mcard.click:hover { box-shadow:0 8px 18px -12px rgba(var(--brand-rgb),.45); transform:translateY(-1px); }
 .td-mcard span { display:block; font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
 .td-mcard b { display:block; font-family:'Outfit',sans-serif; font-weight:700; font-size:1.35rem; color:#0f172a; margin-top:4px; }
 .td-mcard small { display:block; font-size:.7rem; color:#94a3b8; margin-top:2px; }

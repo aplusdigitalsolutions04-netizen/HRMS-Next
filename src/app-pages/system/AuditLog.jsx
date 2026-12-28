@@ -56,7 +56,7 @@ export default function AuditLog() {
     <div>
       <style>{`
         .al-t { width:100%; border-collapse:collapse; }
-        .al-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; white-space:nowrap; }
+        .al-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid var(--brand-soft-2); text-align:left; white-space:nowrap; }
         .al-t td { padding:8px 12px; font-size:.8rem; color:#334155; border-bottom:1px solid #f4f6fa; vertical-align:top; }
         .al-chip { border:1px solid #e2e8f0; background:#fff; color:#475569; font-size:.76rem; font-weight:600; padding:5px 11px; border-radius:20px; cursor:pointer; }
         .al-chip:hover { border-color:var(--brand-line); color:var(--brand-dark); }
@@ -83,7 +83,7 @@ export default function AuditLog() {
 
       {error && <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '10px 14px', borderRadius: 10, marginBottom: 12, fontSize: '.85rem' }}>{error}</div>}
 
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <table className="al-t">
             <thead><tr><th style={{ width: 40 }}>#</th><th>When</th><th>Who</th><th>Action</th><th>On</th><th>Details</th></tr></thead>

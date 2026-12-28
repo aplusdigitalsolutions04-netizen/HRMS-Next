@@ -51,11 +51,11 @@ export default function LeaveOpening() {
   return (
     <div>
       <style>{`
-        .lo-card { background:#fff; border:1px solid #eadfd5; border-radius:12px; padding:16px 18px; margin-bottom:14px; }
+        .lo-card { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; padding:16px 18px; margin-bottom:14px; }
         .lo-card h3 { margin:0 0 3px; font-size:1rem; font-weight:700; color:#0f172a; } .lo-card p { margin:0 0 12px; font-size:.82rem; color:#64748b; line-height:1.5; }
         .lo-in { height:34px; padding:0 9px; border:1px solid #e2e8f0; border-radius:8px; font-size:.86rem; background:#fff; color:#0f172a; font-family:inherit; box-sizing:border-box; }
-        .lo-t { width:100%; border-collapse:collapse; } .lo-t th { text-align:left; background:#f8fafc; color:#64748b; font-size:.68rem; text-transform:uppercase; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; white-space:nowrap; }
-        .lo-t td { padding:7px 12px; font-size:.84rem; border-bottom:1px solid #f1ebe4; color:#334155; vertical-align:middle; } .lo-t td small { display:block; color:#94a3b8; font-size:.7rem; }
+        .lo-t { width:100%; border-collapse:collapse; } .lo-t th { text-align:left; background:#f8fafc; color:#64748b; font-size:.68rem; text-transform:uppercase; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid var(--brand-soft-2); white-space:nowrap; }
+        .lo-t td { padding:7px 12px; font-size:.84rem; border-bottom:1px solid var(--brand-tint); color:#334155; vertical-align:middle; } .lo-t td small { display:block; color:#94a3b8; font-size:.7rem; }
         .lo-n { width:84px; } .lo-note { width:100%; min-width:160px; }
         html[data-theme="dark"] .lo-card { background:var(--d-surface); border-color:var(--d-line); } html[data-theme="dark"] .lo-card h3 { color:var(--d-ink); }
         html[data-theme="dark"] .lo-in { background:var(--d-surface-2); border-color:var(--d-line); color:var(--d-ink); }

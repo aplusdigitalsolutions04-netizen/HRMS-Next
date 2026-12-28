@@ -101,6 +101,20 @@ export default function AttendanceCorrections() {
     return () => clearTimeout(t);
   }, [search]);
 
+  const sendUp = async (r) => {
+    const x = await Swal.fire({ icon: 'question', title: 'Send to the Admin?', text: 'The Admin will decide this request. You can add a short note for the Admin.', input: 'text', inputPlaceholder: 'Note (optional)', showCancelButton: true, confirmButtonText: 'Send to Admin' });
+    if (!x.isConfirmed) return;
+    setBusy(r.id);
+    try {
+      const res = await fetch(`${API}/approvals/escalate`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'regularization', id: r.id, note: (x.value || '').trim() }) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || 'Failed');
+      Swal.fire({ icon: 'success', title: d.message, timer: 1500, showConfirmButton: false });
+      load(typeof page === 'undefined' ? 1 : page);
+    } catch (e) { Swal.fire({ icon: 'error', title: 'Error', text: e.message }); }
+    finally { setBusy(''); }
+  };
+
   const decide = async (r, action) => {
     let note = '';
     if (action === 'reject') {
@@ -158,14 +172,14 @@ export default function AttendanceCorrections() {
   return (
     <div>
       <style>{`
-        .ac-emp:hover td { background:#faf6f2; }
+        .ac-emp:hover td { background:var(--brand-tint); }
         html[data-theme="dark"] .ac-emp:hover td { background:var(--d-surface-2); }
-        .ac-gh td { background:#faf6f2; font-weight:700; color:#0f172a; font-size:.82rem; border-top:1px solid #eadfd5; }
+        .ac-gh td { background:var(--brand-tint); font-weight:700; color:#0f172a; font-size:.82rem; border-top:1px solid var(--brand-soft-2); }
         html[data-theme="dark"] .ac-gh td { background:var(--d-surface-2); color:var(--d-ink); border-top-color:var(--d-line); }
         .ac-mo { display:block; font-size:.68rem; color:#94a3b8; font-weight:600; margin-top:1px; }
         .ac-t { width:100%; border-collapse:collapse; }
-        .ac-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; white-space:nowrap; }
-        .ac-t td { padding:11px 12px; font-size:.82rem; color:#334155; border-bottom:1px solid #f1ebe4; vertical-align:top; }
+        .ac-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid var(--brand-soft-2); text-align:left; white-space:nowrap; }
+        .ac-t td { padding:11px 12px; font-size:.82rem; color:#334155; border-bottom:1px solid var(--brand-tint); vertical-align:top; }
         .ac-t tbody tr:not(.ac-gh):hover td { background:#fbf8f5; }
         html[data-theme="dark"] .ac-t td { border-bottom-color:var(--d-line); color:var(--d-ink-2, #cbd5e1); }
         html[data-theme="dark"] .ac-t tbody tr:not(.ac-gh):hover td { background:var(--d-surface-2); }
@@ -179,7 +193,7 @@ export default function AttendanceCorrections() {
         .ac-ok { color:#fff; background:var(--brand); border-color:var(--brand); } .ac-ok:hover:not(:disabled) { background:var(--brand-dark); }
         .ac-no { color:#b91c1c; border-color:#fecaca; } .ac-no:hover:not(:disabled) { background:#fef2f2; }
         .ac-ok:disabled, .ac-no:disabled { opacity:.6; cursor:not-allowed; }
-        .ac-card { background:#fff; border:1px solid #eadfd5; border-radius:12px; overflow:hidden; }
+        .ac-card { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; overflow:hidden; }
       `}</style>
       <div className="ph">
         <div>
@@ -281,12 +295,15 @@ export default function AttendanceCorrections() {
                     <td><div className="ac-rs" title={r.reason}>{r.reason}</div>{r.review_note && <div style={{ fontSize: '.7rem', color: '#94a3b8', marginTop: 2 }}>Note: {r.review_note}</div>}</td>
                     <td>{pill(r.status)}</td>
                     <td>
-                      {r.status === 'Pending' && r.awaiting === 'MANAGER' ? (
+                      {r.status === 'Pending' && r.awaiting === 'MANAGER' && r.can_act === false ? (
                         <span style={{ fontSize: '.74rem', color: '#b45309', fontWeight: 600 }}>With manager{r.manager_name ? ` (${r.manager_name})` : ''}</span>
-                      ) : r.status === 'Pending' ? (
+                      ) : r.status === 'Pending' && r.can_act === false ? (
+                            <span style={{ fontSize: '.74rem', color: '#b45309', fontWeight: 600 }}>With {r.step_with || 'the approver'}</span>
+                          ) : r.status === 'Pending' ? (
                         <div className="ac-act">
                           <button className="ac-ok" disabled={busy === r.id} onClick={() => decide(r, 'approve')}>Approve</button>
                           <button className="ac-no" disabled={busy === r.id} onClick={() => decide(r, 'reject')}>Reject</button>
+                          {r.can_escalate && <button className="ac-no" style={{ background: '#eef2ff', color: '#3730a3', borderColor: '#c7d2fe' }} disabled={busy === r.id} onClick={() => sendUp(r)}>Send to Admin</button>}
                         </div>
                       ) : <span style={{ fontSize: '.72rem', color: '#94a3b8' }}>{r.reviewed_by || ''}</span>}
                     </td>

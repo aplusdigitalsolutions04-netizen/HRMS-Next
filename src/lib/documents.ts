@@ -1,8 +1,8 @@
 // The documents an employee can upload while completing their profile. `key` is the form field the
 // onboarding page uses, `column` is where the file path is stored on the employee row.
 export const DOC_OPTIONS: { key: string; label: string; column: string }[] = [
-  { key: 'IdentityProof', label: 'Identity Proof', column: 'identity_proof' },
-  { key: 'AddressProof', label: 'Address Proof', column: 'address_proof' },
+  { key: 'IdentityProof', label: 'Identity Proof (PAN Card)', column: 'identity_proof' },
+  { key: 'AddressProof', label: 'Address Proof (Aadhaar Card)', column: 'address_proof' },
   { key: 'Resume', label: 'Resume', column: 'resume_path' },
   { key: 'UGDegree', label: 'UG Degree', column: 'ug_document' },
   { key: 'Marksheet10', label: '10th Marksheet', column: 'marksheet10' },

@@ -7,6 +7,7 @@ import { generatePDF } from './payslip-pdf';
 import { sendEmailDetailed } from './email';
 import { fillEmployeeTemplate, buildCompanyLogoEmail } from './emailTemplates';
 import { mergeAddresses, parseAddressList } from './request-mail';
+import { titleCase } from './name-case';
 
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -28,7 +29,7 @@ async function buildPayslipMail(payslip: any, company: any): Promise<{ subject: 
   const monthLabel = monthNames[payslip.month - 1] || payslip.month;
   let subject = `Payslip for ${monthLabel} ${payslip.year}`;
   let html = `
-      <h3>Dear ${payslip.full_name},</h3>
+      <h3>Dear ${titleCase(payslip.full_name)},</h3>
       <p>Please find attached your payslip for the month of <strong>${monthLabel} ${payslip.year}</strong>.</p>
       <br/>
       <p>Best regards,<br/>${company.company_name || ''}</p>

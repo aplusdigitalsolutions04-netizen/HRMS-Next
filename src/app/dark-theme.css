@@ -910,14 +910,14 @@ html[data-theme="dark"] [style*="rgb(238, 241, 246)"] { border-color: var(--d-li
 html[data-theme="dark"] {
   color-scheme: dark;
   --d-bg: #16110d; --d-surface: #211913; --d-surface-2: #2a2019; --d-surface-3: #33271f; --d-line: #3d3027;
-  --d-ink: #f1e8df; --d-ink-2: #cdbdae; --d-ink-3: #a3917f;
+  --d-ink: #f1e8df; --d-ink-2: #cdbdae; --d-ink-3: #a3917f; --d-surface-rgb: 36,27,20; --d-bg-rgb: 27,20,15; --brand-rgb: 176,122,80;
   --brand: #b07a50; --brand-dark: #e6c9ab; --brand-mid: #c28a5e; --brand-line: #5a4333; --brand-soft-2: #3a2a20; --brand-soft: #2e2119;
   --bg-primary: #16110d; --bg-secondary: #211913; --text-main: #f1e8df; --text-muted: #a3917f; --border: #3d3027;
   --ink: #f1e8df; --ink-soft: #cdbdae; --glass: rgba(38,29,22,.72); --glass-line: rgba(255,255,255,.09); --lift: 0 16px 38px -14px rgba(0,0,0,.6);
 }
-html[data-theme="dark"] body { background: radial-gradient(900px 520px at 92% -8%, rgba(176,122,80,.16), transparent 62%), radial-gradient(800px 480px at -8% 38%, rgba(120,84,56,.18), transparent 60%), #16110d; background-attachment: fixed; color: var(--d-ink); }
-html[data-theme="dark"] .app-sidebar { background: linear-gradient(180deg, rgba(36,27,20,.92) 0%, rgba(27,20,15,.9) 100%); border-right-color: var(--glass-line); box-shadow: 6px 0 30px -18px rgba(0,0,0,.7); }
-html[data-theme="dark"] .app-header { background: rgba(27,20,15,.78); border-bottom-color: var(--glass-line); }
+html[data-theme="dark"] body { background: radial-gradient(900px 520px at 92% -8%, rgba(var(--brand-rgb),.16), transparent 62%), radial-gradient(800px 480px at -8% 38%, rgba(var(--brand-rgb),.11), transparent 60%), var(--d-bg); background-attachment: fixed; color: var(--d-ink); }
+html[data-theme="dark"] .app-sidebar { background: linear-gradient(180deg, rgba(var(--d-surface-rgb),.92) 0%, rgba(var(--d-bg-rgb),.9) 100%); border-right-color: var(--glass-line); box-shadow: 6px 0 30px -18px rgba(0,0,0,.7); }
+html[data-theme="dark"] .app-header { background: rgba(var(--d-bg-rgb),.78); border-bottom-color: var(--glass-line); }
 html[data-theme="dark"] .header-icon-btn, html[data-theme="dark"] .collapse-btn { background: var(--d-surface-2); border-color: var(--d-line); color: var(--d-ink-2); }
 html[data-theme="dark"] .gs-input { background: var(--d-surface-2); border-color: var(--d-line); color: var(--d-ink); }
 /* inline colours the page styles use that the generated rules did not cover (labels, notices) */
@@ -1012,7 +1012,7 @@ html[data-theme="dark"] .swal2-container .swal2-styled.swal2-cancel:hover { back
 html[data-theme="dark"] .swal2-container .swal2-validation-message { background: rgba(220,38,38,.15); color: #fca5a5; }
 html[data-theme="dark"] .swal2-container .swal2-icon .swal2-success-fix, html[data-theme="dark"] .swal2-container [class^=swal2-success-circular-line] { background: transparent !important; }
 html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); }
-html[data-theme="dark"] .emp-sidebar { background: linear-gradient(180deg, rgba(36,27,20,.92) 0%, rgba(27,20,15,.9) 100%); border-right-color: var(--glass-line); box-shadow: 6px 0 30px -18px rgba(0,0,0,.7); }
+html[data-theme="dark"] .emp-sidebar { background: linear-gradient(180deg, rgba(var(--d-surface-rgb),.92) 0%, rgba(var(--d-bg-rgb),.9) 100%); border-right-color: var(--glass-line); box-shadow: 6px 0 30px -18px rgba(0,0,0,.7); }
 html[data-theme="dark"] .emp-sidebar .sidebar-brand { border-bottom-color: var(--glass-line) !important; }
 html[data-theme="dark"] .emp-sidebar .brand-logo { background: #f6efe7; border-radius: 10px; padding: 4px 10px; }
 html[data-theme="dark"] .emp-sidebar .brand-name { color: var(--d-ink); }
@@ -1021,7 +1021,7 @@ html[data-theme="dark"] .emp-sidebar-item { color: var(--d-ink-2); }
 html[data-theme="dark"] .emp-sidebar-item:hover { background: rgba(255,255,255,.07); color: var(--d-ink); }
 html[data-theme="dark"] .emp-sidebar-item.active, html[data-theme="dark"] .emp-sidebar-item.active:hover { color: #fff; }
 html[data-theme="dark"] .emp-sidebar-support { background: var(--brand-soft); border-color: var(--brand-line); }
-html[data-theme="dark"] .emp-header { background: rgba(27,20,15,.78); border-bottom-color: var(--glass-line); }
+html[data-theme="dark"] .emp-header { background: rgba(var(--d-bg-rgb),.78); border-bottom-color: var(--glass-line); }
 html[data-theme="dark"] .emp-header-btn { background: var(--d-surface-2); border-color: var(--d-line); color: var(--d-ink-2); }
 html[data-theme="dark"] .emp-stat-card { background: var(--glass); border-color: rgba(255,255,255,.06); outline-color: var(--glass-line); }
 html[data-theme="dark"] .emp-card, html[data-theme="dark"] .ea-card { background: var(--glass); border-color: rgba(255,255,255,.06); outline-color: var(--glass-line); }

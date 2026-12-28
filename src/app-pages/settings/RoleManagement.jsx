@@ -109,6 +109,7 @@ function RoleForm({ edit, copy, onClose, onSave }) {
     name: edit ? edit.name : copy ? `${copy.name} (copy)` : '',
     description: base?.description || '',
     permissions: { ...(base?.permissions || {}) },
+    access_level: base?.access_level === 'HR' ? 'HR' : 'HR_STAFF',
   });
   const [submitting, setSubmitting] = useState(false);
   const [q, setQ] = useState('');
@@ -171,6 +172,14 @@ function RoleForm({ edit, copy, onClose, onSave }) {
           <input id="rm-desc" className="rm-input" value={form.description} maxLength={250} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="What this role is for" />
         </div>
       </div>
+      <div style={{ margin: '0 0 12px' }}>
+        <label className="rm-label" htmlFor="rm-level">Menu</label>
+        <select id="rm-level" className="rm-input" value={form.access_level} onChange={e => setForm({ ...form, access_level: e.target.value })}>
+          <option value="HR_STAFF">Standard menu</option>
+          <option value="HR">Full HR menu (Employees, Masters, Announcements, Attendance upload and update, Templates)</option>
+        </select>
+        <small style={{ color: '#64748b' }}>Which pages the role can open. What it may do inside them is set by the permissions below.</small>
+      </div>
 
       <div className="rm-permhead">
         <h4>Permissions <span>{picked} of {TOTAL} selected</span></h4>
@@ -213,7 +222,7 @@ function RoleForm({ edit, copy, onClose, onSave }) {
 }
 
 const RM_CSS = `
-.rm-built { display:flex; gap:6px 16px; flex-wrap:wrap; align-items:center; font-size:.8rem; color:#64748b; background:var(--brand-soft,#f4ede7); border:1px solid var(--brand-line,#d9c5b3); border-radius:10px; padding:9px 14px; margin-bottom:14px; }
+.rm-built { display:flex; gap:6px 16px; flex-wrap:wrap; align-items:center; font-size:.8rem; color:#64748b; background:var(--brand-soft,var(--brand-soft)); border:1px solid var(--brand-line,var(--brand-line)); border-radius:10px; padding:9px 14px; margin-bottom:14px; }
 .rm-built b { color:var(--brand-dark); font-size:.72rem; text-transform:uppercase; letter-spacing:.4px; } .rm-built i { font-style:normal; font-weight:700; color:#334155; }
 .rm-pill { font-size:.74rem; font-weight:600; background:#f1f5f9; color:#475569; border-radius:20px; padding:2px 10px; white-space:nowrap; }
 .rm-pill.on { background:#dcfce7; color:#166534; }
@@ -228,7 +237,7 @@ const RM_CSS = `
 .rm-two { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:18px; }
 .rm-label { display:block; margin-bottom:5px; font-size:.78rem; font-weight:700; color:#475569; }
 .rm-input { width:100%; box-sizing:border-box; border:1.5px solid #e2e8f0; border-radius:10px; padding:9px 12px; font-size:.9rem; font-family:inherit; background:#fff; color:#1e293b; }
-.rm-input:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(111,78,55,.12); }
+.rm-input:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12); }
 .rm-permhead { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; border-bottom:1px solid #e2e8f0; padding-bottom:8px; margin-bottom:14px; }
 .rm-permhead h4 { margin:0; font-size:1rem; } .rm-permhead h4 span { font-size:.76rem; font-weight:600; color:#94a3b8; margin-left:8px; }
 .rm-permtools { display:flex; gap:6px; align-items:center; flex-wrap:wrap; } .rm-find { width:220px; padding:6px 10px; font-size:.82rem; }

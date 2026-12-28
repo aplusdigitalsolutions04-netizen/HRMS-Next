@@ -19,6 +19,7 @@ export function proxy(request: NextRequest) {
   // API route protection
   if (pathname.startsWith('/api/')) {
     if (pathname === '/api/token' ||
+        pathname === '/api/token/otp' ||
         pathname === '/api/logout' ||
         pathname === '/api/forgot-password/request' ||
         pathname === '/api/forgot-password/reset' ||

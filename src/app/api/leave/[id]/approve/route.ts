@@ -6,8 +6,8 @@ import { getAuthUser, jsonError, jsonSuccess, createNotification, checkPermissio
 import { query, execute } from '@/lib/db';
 import { getConfig } from '@/lib/app-config';
 import { RowDataPacket } from 'mysql2';
-import { sendRequestMail, mailRequestDecision, hrRecipients, managerOf, appUrl, ymd } from '@/lib/request-mail';
-import { getStep, getMaxStep, canActOnStep, recordAction } from '@/lib/approvalEngine';
+import { sendRequestMail, mailRequestDecision, hrRecipients, adminRecipients, managerOf, appUrl, ymd } from '@/lib/request-mail';
+import { getStep, getMaxStep, canActOnStep, recordAction, endsOnApprove } from '@/lib/approvalEngine';
 import { logAudit } from '@/lib/audit';
 import { applyApprovedLeave } from '@/lib/leave-attendance';
 
@@ -51,7 +51,8 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     await recordAction('leave', id, lr.current_step || 0, user, 'APPROVED', note || undefined);
 
     const maxStep = lr.workflow_id ? await getMaxStep(lr.workflow_id) : 0;
-    const isFinalStep = !currentStep || lr.current_step >= maxStep;
+    // the last step ends it; so does a step whose person may send the request up (approving there decides it)
+    const isFinalStep = endsOnApprove(currentStep, lr.current_step, maxStep);
 
     if (!isFinalStep) {
       // Advance to the next step (e.g. manager approved, now goes to HR).
@@ -59,8 +60,9 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
       await execute('UPDATE leave_requests SET current_step=? WHERE id=?', [nextStepOrder, id]);
 
       const nextStep = await getStep(lr.workflow_id, nextStepOrder);
-      if (nextStep && nextStep.approver_type === 'HR') {
-        const hr = await hrRecipients();
+      if (nextStep && ['HR', 'ADMIN', 'ROLE'].includes(nextStep.approver_type)) {
+        const toAdmin = nextStep.approver_type === 'ADMIN';
+        const hr = toAdmin ? await adminRecipients() : await hrRecipients();
         if (hr.to) {
           sendRequestMail({
             kind: 'leave', event: 'to_hr', to: hr.to, bcc: hr.bcc || undefined, vars: mailVars(lr, mgr, note),
@@ -69,7 +71,7 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
         }
         createNotification(
           `Leave Approval Needed: ${lr.leave_type}`,
-          `${lr.full_name}'s ${lr.leave_type} request was approved by their manager and needs HR approval.`,
+          `${lr.full_name}'s ${lr.leave_type} request was approved by their manager and needs ${toAdmin ? 'Admin' : 'HR'} approval.`,
           'leave_apply',
           String(id),
           true,

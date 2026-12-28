@@ -25,7 +25,7 @@ const sizeText = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.m
 
 const inp = { width: '100%', padding: '7px 10px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 13, boxSizing: 'border-box', fontFamily: 'inherit', outline: 'none' };
 const lab = { display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 3, textTransform: 'uppercase', letterSpacing: '.3px' };
-const card = { background: 'var(--glass, #fff)', border: '1px solid var(--glass-line, #eadfd5)', borderRadius: 14 };
+const card = { background: 'var(--glass, #fff)', border: '1px solid var(--glass-line, var(--brand-soft-2))', borderRadius: 14 };
 
 /* ───────── connect your email ───────── */
 function Setup({ account, onDone, onCancel }) {
@@ -403,7 +403,7 @@ export default function MyMail() {
             <table className="mm-table" style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
               <colgroup><col style={{ width: 52 }} /><col style={{ width: '28%' }} /><col /><col style={{ width: 110 }} /></colgroup>
               <thead>
-                <tr style={{ background: 'rgba(111,78,55,.06)', textAlign: 'left' }}>
+                <tr style={{ background: 'rgba(var(--brand-rgb),.06)', textAlign: 'left' }}>
                   <th style={{ padding: '9px 14px', fontSize: 12, color: '#64748b', fontWeight: 700 }}>#</th>
                   <th style={{ padding: '9px 14px', fontSize: 12, color: '#64748b', fontWeight: 700 }}>{folder === 'sent' ? 'To' : 'From'}</th>
                   <th style={{ padding: '9px 14px', fontSize: 12, color: '#64748b', fontWeight: 700 }}>Subject</th>

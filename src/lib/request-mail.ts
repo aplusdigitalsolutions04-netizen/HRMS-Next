@@ -5,6 +5,7 @@ import { RowDataPacket } from 'mysql2';
 import { sendEmail } from './email';
 import { getStep } from './approvalEngine';
 import { createNotification } from './utils';
+import { titleCase } from './name-case';
 
 // Emails for employee requests: leave, work from home, missed punch and late coming.
 // The wording comes from an Email Template that HR picks in Settings > Request Mails (one per kind and
@@ -263,6 +264,7 @@ export async function sendRequestMail(o: RequestMailOptions): Promise<boolean> {
     const vars: Record<string, string> = { ...Object.fromEntries(MAIL_VARIABLES.map(([k]) => [k, ''])), company_name: company, status: /^approved/.test(o.event) ? 'Approved' : /^rejected/.test(o.event) ? 'Rejected' : 'Pending' };
     for (const [k, val] of Object.entries(o.vars || {})) vars[k] = val === null || val === undefined ? '' : String(val);
     const kindName = (await getMailKinds(false))[o.kind] || MAIL_KINDS[o.kind] || 'Request';
+    for (const k of ['employee_name', 'manager_name']) vars[k] = titleCase(vars[k]);
     if (!vars.request_type) vars.request_type = kindName;
     if (o.kind === 'leave' && !vars.leave_type) vars.leave_type = vars.request_type;
 
@@ -305,6 +307,12 @@ export async function hrRecipients(excludeEmail?: string): Promise<{ to: string;
   return { to: to.join(','), bcc: '' };
 }
 
+// the Admin account(s): the mail of a request that waits for the company head goes to them, not to the HR addresses
+export async function adminRecipients(): Promise<{ to: string; bcc: string }> {
+  const a = await query<RowDataPacket[]>("SELECT DISTINCT email FROM hr_admins WHERE role = 'ADMIN' AND email IS NOT NULL AND is_active = 1");
+  return { to: a.map(r => r.email).filter(Boolean).join(','), bcc: '' };
+}
+
 export async function managerOf(employeeId: string): Promise<{ id: string; email_id: string; full_name: string } | null> {
   const r = await query<RowDataPacket[]>('SELECT m.id, m.email_id, m.full_name FROM employees e JOIN employees m ON e.manager_id = m.id WHERE e.id = ?', [employeeId]);
   return (r[0] as any) || null;
@@ -343,12 +351,12 @@ export async function mailApproverOfUpdate(o: {
 // The employee's address is the one they log in with. Nothing here needs the employee to connect a mailbox.
 // The mail the employee would have written: the request in a few lines, shown under the table of the details.
 async function requestLetter(kind: string, v: Record<string, any>): Promise<string> {
-  const who = String(v.employee_name || '');
+  const who = titleCase(v.employee_name);
   const emp = v.emp_code ? (await query<RowDataPacket[]>('SELECT designation FROM employees WHERE emp_code = ? LIMIT 1', [v.emp_code]).catch(() => []))[0] : null;
   const range = v.to_date && v.to_date !== v.from_date ? `from ${v.from_date} to ${v.to_date}` : `on ${v.from_date}`;
   const ymd = (d: Date) => d.toISOString().slice(0, 10);
   const days = v.from_date && v.to_date ? Math.round((Date.parse(v.to_date) - Date.parse(v.from_date)) / 86400000) + 1 : 1;
-  const tail = ['', 'Thanking you,', who, [emp?.designation, v.emp_code].filter(Boolean).join(' | '), `Date: ${ymd(new Date())}`];
+  const tail = ['', 'Thanking you,', who, [titleCase(emp?.designation), v.emp_code].filter(Boolean).join(' | '), `Date: ${ymd(new Date())}`];
   let lines: string[];
   if (kind === 'leave') lines = ['Dear Sir/Madam,', '', `I would like to request ${v.request_type || 'leave'} ${range}${days > 0 ? ` (total ${v.duration || days} day${Number(v.duration || days) > 1 ? 's' : ''})` : ''}.`, `Reason: ${v.reason || ''}`, '', 'I will hand over my pending work and stay reachable for anything urgent.', 'Kindly approve my leave request.'];
   else if (kind === 'wfh') lines = ['Dear Sir/Madam,', '', `I would like to request Work From Home ${range} (total ${days} day${days > 1 ? 's' : ''}).`, `Reason: ${v.reason || ''}`, '', 'I will stay available on phone, email and chat during working hours and complete my work as usual.', 'Kindly approve my request.'];
@@ -357,10 +365,10 @@ async function requestLetter(kind: string, v: Record<string, any>): Promise<stri
   return [...lines, ...tail].join('\n');
 }
 
-export async function mailRequestApplied(o: { kind: RequestMailOptions['kind']; employeeEmail?: string; vars: Record<string, any>; hrLink: string }) {
+export async function mailRequestApplied(o: { kind: RequestMailOptions['kind']; employeeEmail?: string; vars: Record<string, any>; hrLink: string; toAdmin?: boolean }) {
   try {
     if (!o.vars.message) o.vars = { ...o.vars, message: await requestLetter(o.kind, o.vars) };
-    const hr = await hrRecipients();
+    const hr = o.toAdmin ? await adminRecipients() : await hrRecipients();
     if (hr.to) await sendRequestMail({ kind: o.kind, event: 'submitted', to: hr.to, bcc: hr.bcc || undefined, replyTo: realEmail(o.employeeEmail), vars: { ...o.vars, review_link: o.hrLink } });
     const emp = realEmail(o.employeeEmail);
     if (emp) await sendRequestMail({ kind: o.kind, event: 'applied', to: emp, vars: o.vars });

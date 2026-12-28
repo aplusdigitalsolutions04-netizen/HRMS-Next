@@ -6,8 +6,8 @@ const API = '/api';
 const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token') });
 
 const allDocTypes = [
-  { key: 'IdentityProof', label: 'Identity Proof' },
-  { key: 'AddressProof', label: 'Address Proof' },
+  { key: 'IdentityProof', label: 'Identity Proof (PAN Card)' },
+  { key: 'AddressProof', label: 'Address Proof (Aadhaar Card)' },
   { key: 'Resume', label: 'Resume' },
   { key: 'Marksheet10', label: '10th Marksheet' },
   { key: 'Marksheet12', label: '12th Marksheet' },
@@ -67,7 +67,7 @@ export default function DocumentsPanel({ documents, slots = [], onboarding = [],
           return (
             <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '12px 16px', borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6f4e37" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 14, color: '#0f172a', fontWeight: 500 }}>
                     {label}
@@ -130,7 +130,7 @@ export default function DocumentsPanel({ documents, slots = [], onboarding = [],
               {additionalDocs.map(doc => (
                 <div key={doc.id} style={{ display: 'flex', flexDirection: 'column', padding: '12px', borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6f4e37" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                     <span style={{ fontSize: 12, fontWeight: 500, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {doc.document_name || doc.file_path?.split('/').pop()}
                     </span>

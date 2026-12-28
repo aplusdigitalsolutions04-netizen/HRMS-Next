@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { forEachCompany } from './company';
 import { query, execute } from './db';
 import { RowDataPacket } from 'mysql2';
 import { generatePayslipsForMonth } from './payslip-draft';
@@ -61,7 +62,7 @@ export function startPayslipAutoDraft() {
   const tick = async () => {
     if (running) return;
     running = true;
-    try { const r = await runPayslipAutoDraftOnce(); if (r.ran) console.log('[payslip-auto-draft]', r.message); }
+    try { await forEachCompany(async () => { const r = await runPayslipAutoDraftOnce(); if (r.ran) console.log('[payslip-auto-draft]', r.message); }); }
     catch (e: any) { console.error('[payslip-auto-draft] failed:', e?.message || e); }
     finally { running = false; }
   };

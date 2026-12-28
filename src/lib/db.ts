@@ -1,5 +1,6 @@
 // @ts-nocheck
 import mysql, { Pool, RowDataPacket, ResultSetHeader, FieldPacket } from 'mysql2/promise';
+import { scopeSql, scopeCompany, setDefaultCompany, DIRECT_TABLES, GLOBAL_SETTING_SQL } from './company-scope';
 
 let pool: Pool | null = null;
 let schemaReady: Promise<void> | null = null;
@@ -27,19 +28,33 @@ const REQUIRED_COLUMNS: Record<string, Record<string, string>> = {
     audience: 'TEXT NULL', // empty = all employees; else a JSON list of the employee ids it is for
   },
   company_settings: {
+    theme_color: 'VARCHAR(9) NULL', // the company's brand colour (#rrggbb); empty = the standard brown
+    joining_address: 'TEXT NULL', // where a new employee reports on the first day (offer / appointment letters)
     office_address: 'TEXT NULL', // where the office is (the company address is the registered / postal one)
     hr_contact_name: 'VARCHAR(120) NULL', // filled into the letters (HR contact name / phone) so they need not be typed each time
     hr_contact_phone: 'VARCHAR(40) NULL',
   },
+  companies: {
+    drive_folder_id: 'VARCHAR(100) NULL', // the company's folder on Google Drive (the first company uses the Drive root folder itself)
+  },
   hr_admins: {
     must_change_password: 'TINYINT(1) NOT NULL DEFAULT 0',
+    all_companies_access: 'TINYINT(1) NOT NULL DEFAULT 0', // 1 = works in every company (the Admin always does)
+  },
+  // HR and HR Staff are no longer built-in roles: the roles are made on the Roles page. access_level says which menu the role opens:
+  // 'HR' = the full HR menu (employees, masters, announcements, attendance update ...), 'HR_STAFF' = the standard one.
+  system_roles: {
+    access_level: "VARCHAR(10) NOT NULL DEFAULT 'HR_STAFF'",
   },
   employees: {
+    employee_code: 'VARCHAR(50) NULL', // typed by HR (separate from the Employee ID / emp_code that attendance and payroll use)
     profile_edit_allowed: 'TINYINT(1) NOT NULL DEFAULT 0',
     drive_folder_id: 'VARCHAR(120) NULL',
     reminder_count: 'INT NOT NULL DEFAULT 0',
     last_reminder_on: 'DATETIME NULL',
     manager_id: 'VARCHAR(36) NULL',
+    // Which approval rules apply to this person's own requests: empty = a normal employee, or the id of a role from the Roles page (e.g. HR).
+    approval_group: 'VARCHAR(36) NULL',
     is_deleted: 'TINYINT(1) NOT NULL DEFAULT 0',
     deleted_at: 'DATETIME NULL',
     hr_remarks: 'TEXT NULL',
@@ -52,8 +67,13 @@ const REQUIRED_COLUMNS: Record<string, Record<string, string>> = {
     required_documents: 'TEXT NULL',
     exit_date: 'DATE NULL', // set when an employee is dropped or deleted - the Attrition report reads it
   },
+  // A step whose person may send the request up to the next step (the Admin) instead of deciding it.
+  approval_workflow_steps: {
+    escalate_to_next: 'TINYINT(1) NOT NULL DEFAULT 0',
+  },
   // The approval engine (manager -> HR) is used by leave, WFH and regularization requests.
   leave_requests: {
+    skip_dates: 'TEXT NULL',
     workflow_id: 'VARCHAR(36) NULL',
     current_step: 'INT NULL',
   },
@@ -168,6 +188,18 @@ const REQUIRED_TABLES: string[] = [
   `CREATE TABLE IF NOT EXISTS approval_workflow_steps (
     id VARCHAR(36) NOT NULL PRIMARY KEY, workflow_id VARCHAR(36) NOT NULL, step_order INT NOT NULL,
     approver_type VARCHAR(20) NOT NULL, specific_user_id VARCHAR(36) NULL, label VARCHAR(100) NULL, KEY (workflow_id))`,
+  // One row per company. The id is a GUID; it is what company_id holds everywhere else.
+  `CREATE TABLE IF NOT EXISTS companies (
+    id CHAR(36) NOT NULL PRIMARY KEY, name VARCHAR(150) NOT NULL, code VARCHAR(20) NULL, is_active TINYINT(1) NOT NULL DEFAULT 1,
+    sort_order INT NOT NULL DEFAULT 0, created_at DATETIME NULL, UNIQUE KEY uq_company_name (name))`,
+  // Which companies an admin login may work in (the Admin, and logins with all_companies_access, see every company without a row here).
+  `CREATE TABLE IF NOT EXISTS user_companies (
+    user_id CHAR(36) NOT NULL, company_id CHAR(36) NOT NULL, is_default TINYINT(1) NOT NULL DEFAULT 0, PRIMARY KEY (user_id, company_id), KEY idx_uc_company (company_id))`,
+  `CREATE TABLE IF NOT EXISTS approval_rules (
+    id CHAR(36) NOT NULL PRIMARY KEY, module_key VARCHAR(30) NOT NULL, name VARCHAR(120) NOT NULL,
+    requester_group VARCHAR(36) NOT NULL DEFAULT 'EMPLOYEE', match_types TEXT NULL, min_days DECIMAL(5,1) NULL,
+    steps TEXT NOT NULL, workflow_key VARCHAR(120) NULL, is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_by VARCHAR(255) NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL, KEY idx_module (module_key))`,
   `CREATE TABLE IF NOT EXISTS approval_actions (
     id VARCHAR(36) NOT NULL PRIMARY KEY, request_type VARCHAR(50) NOT NULL, request_id VARCHAR(36) NOT NULL, step_order INT NOT NULL,
     actor_type VARCHAR(20) NOT NULL, actor_id VARCHAR(36) NOT NULL, actor_name VARCHAR(150) NULL, action VARCHAR(20) NOT NULL,
@@ -274,6 +306,93 @@ async function ensurePublicIds(p: Pool): Promise<void> {
   }
 }
 
+// HR and HR Staff used to be built-in roles. They are now ordinary roles made on the Roles page, so who may do what is the
+// administrator's choice. Accounts that still have the old built-in role are moved to a role of the same name. The role keeps the
+// same menu access as before (access_level), and the permissions saved on each account stay as they were.
+async function moveBuiltInRolesToRoles(p: Pool): Promise<void> {
+  try {
+    const [t] = await p.query<RowDataPacket[]>("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'system_roles' AND COLUMN_NAME = 'access_level'");
+    if (t.length === 0) return;
+    const { randomUUID } = await import('crypto');
+    for (const [old, name, level] of [['HR', 'HR', 'HR'], ['HR_STAFF', 'HR Staff', 'HR_STAFF']] as const) {
+      const [users] = await p.query<RowDataPacket[]>('SELECT id FROM hr_admins WHERE UPPER(role) = ?', [old]);
+      if (users.length === 0) continue;
+      const [ex] = await p.query<RowDataPacket[]>('SELECT id FROM system_roles WHERE LOWER(name) = LOWER(?)', [name]);
+      let roleId = ex[0]?.id as string | undefined;
+      if (!roleId) {
+        roleId = randomUUID();
+        await p.query('INSERT INTO system_roles (id, name, description, permissions, access_level) VALUES (?,?,?,?,?)', [roleId, name, old === 'HR' ? 'The HR team. What each person may do is also set under Permissions.' : 'Limited HR work. What each person may do is also set under Permissions.', '{}', level]);
+      }
+      await p.query('UPDATE hr_admins SET role = ? WHERE UPPER(role) = ?', [roleId, old]);
+      console.log(`[schema] ${users.length} account(s) with the old built-in role ${old} now have the role "${name}"`);
+    }
+  } catch (e: any) { console.error('[schema] could not move the built-in roles:', e?.message || e); }
+}
+
+// Several companies in one HRMS. companies.id is a GUID and company_id (CHAR(36)) on the tables below holds it. Everything that
+// exists today belongs to the first company, made here from the company settings, so a single-company install keeps working as before.
+// Which companies a login may use is in user_companies; the Admin (and a login with all_companies_access) may use all of them.
+const COMPANY_TABLES = DIRECT_TABLES;
+async function ensureCompanies(p: Pool): Promise<void> {
+  try {
+    const { randomUUID } = await import('crypto');
+    let [cos] = await p.query<RowDataPacket[]>('SELECT id FROM companies ORDER BY sort_order, created_at LIMIT 1');
+    let firstId = cos[0]?.id as string | undefined;
+    if (!firstId) {
+      firstId = randomUUID();
+      const [cs] = await p.query<RowDataPacket[]>('SELECT company_name FROM company_settings LIMIT 1').catch(() => [[]] as any);
+      await p.query('INSERT INTO companies (id, name, is_active, created_at) VALUES (?,?,1,NOW())', [firstId, String(cs?.[0]?.company_name || '').trim() || 'My Company']);
+      console.log('[schema] made the first company');
+    }
+    setDefaultCompany(firstId);
+    for (const t of COMPANY_TABLES) {
+      const [c] = await p.query<RowDataPacket[]>("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'company_id'", [t]);
+      const [tb] = await p.query<RowDataPacket[]>("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?", [t]);
+      if (tb.length === 0) continue;
+      if (c.length === 0) {
+        await p.query(`ALTER TABLE \`${t}\` ADD COLUMN company_id CHAR(36) NULL, ADD KEY idx_company (company_id)`);
+        console.log(`[schema] added ${t}.company_id`);
+      }
+      // the admin logins stay empty (all companies); everything else belongs to the first company until it is moved
+      await p.query(`UPDATE \`${t}\` SET company_id = ? WHERE company_id IS NULL`, [firstId]);
+    }
+    // what has to be unique now has to be unique within a company
+    const perCompany: [string, string, string[]][] = [['asset_types', 'uq_asset_type', ['name']], ['assets', 'uq_asset_tag', ['asset_tag']], ['correction_types', 'uq_corr_type_name', ['name']], ['holidays', 'uq_holiday_date', ['holiday_date']], ['leave_types', 'uq_leave_type', ['name']],
+      ['statutory_rules', 'uq_stat_code', ['code']], ['request_types', 'uq_request_type_key', ['type_key']], ['request_types', 'uq_request_type_name', ['name']],
+      ['el_frequencies', 'uq_el_frequency', ['name']], ['status_master', 'uq_status', ['group_key', 'code']], ['template_categories', 'uq_template_category', ['name']]];
+    for (const [t, ix, cols] of perCompany) {
+      const [cur] = await p.query<RowDataPacket[]>("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) c FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?", [t, ix]);
+      if (cur[0]?.c && !String(cur[0].c).includes('company_id')) {
+        await p.query(`ALTER TABLE \`${t}\` DROP INDEX \`${ix}\`, ADD UNIQUE KEY \`${ix}\` (company_id, ${cols.join(', ')})`);
+        console.log(`[schema] ${t}.${ix} is now unique within a company`);
+      }
+    }
+    // system_settings: shared application settings keep an empty company; business settings are one set per company
+    const [sc] = await p.query<RowDataPacket[]>("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'system_settings' AND COLUMN_NAME = 'company_id'");
+    if (sc.length === 0) {
+      await p.query("ALTER TABLE system_settings ADD COLUMN company_id CHAR(36) NOT NULL DEFAULT ''");
+      await p.query(`UPDATE system_settings SET company_id = ? WHERE company_id = '' AND NOT (${GLOBAL_SETTING_SQL})`, [firstId]);
+      await p.query('ALTER TABLE system_settings DROP INDEX setting_key, ADD UNIQUE KEY uq_company_key (company_id, setting_key)');
+      console.log('[schema] system_settings is now kept per company');
+    }
+    // a company that has no settings of its own yet starts from the first company's (not its logins, mail account or sign-offs)
+    const [others] = await p.query<RowDataPacket[]>("SELECT c.id FROM companies c WHERE c.id <> ? AND NOT EXISTS (SELECT 1 FROM system_settings s WHERE s.company_id = c.id)", [firstId]);
+    for (const o of others) await p.query(
+      `INSERT INTO system_settings (company_id, setting_key, setting_value, updated_on) SELECT ?, setting_key, setting_value, NOW() FROM system_settings WHERE company_id = ?
+         AND setting_key NOT LIKE 'teamoffice\\_%' AND setting_key NOT LIKE 'requests\\_mail\\_%' AND setting_key NOT LIKE 'attendance\\_last\\_%' AND setting_key NOT LIKE 'payslip\\_auto\\_draft\\_done%' AND setting_key NOT LIKE '%signature%' AND setting_key NOT LIKE 'last\\_%'`, [o.id, firstId]);
+    // these two are keyed by company as well (each company has its own letter templates and letterhead)
+    for (const [t, keyCol] of [['letter_templates', 'letter_type'], ['letterhead_settings', 'id']]) {
+      const [pk] = await p.query<RowDataPacket[]>("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) c FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = 'PRIMARY'", [t]);
+      if (pk[0]?.c && !String(pk[0].c).includes('company_id')) {
+        await p.query(`ALTER TABLE \`${t}\` MODIFY company_id CHAR(36) NOT NULL, DROP PRIMARY KEY, ADD PRIMARY KEY (company_id, ${keyCol})`);
+        console.log(`[schema] ${t} is now keyed by company`);
+      }
+    }
+    // an admin login that has no company yet (and is not the Admin) works in the first company, as before
+    await p.query("INSERT INTO user_companies (user_id, company_id, is_default) SELECT h.id, ?, 1 FROM hr_admins h WHERE UPPER(h.role) <> 'ADMIN' AND h.all_companies_access = 0 AND NOT EXISTS (SELECT 1 FROM user_companies u WHERE u.user_id = h.id)", [firstId]);
+  } catch (e: any) { console.error('[schema] could not set up companies:', e?.message || e); }
+}
+
 async function syncSchema(p: Pool): Promise<void> {
   try {
     for (const [table, cols] of Object.entries(REQUIRED_COLUMNS)) {
@@ -333,6 +452,8 @@ async function syncSchema(p: Pool): Promise<void> {
       }
     } catch (e: any) { console.error('[schema] could not change notifications.user_id:', e?.message || e); }
     await ensurePublicIds(p);
+    await moveBuiltInRolesToRoles(p);
+    await ensureCompanies(p);
   } catch (e: any) {
     console.error('[schema] check skipped:', e?.message || e);
   }
@@ -366,13 +487,16 @@ export async function getPool(): Promise<Pool> {
 
 export async function query<T extends RowDataPacket[] = any>(sql: string, params?: any[]): Promise<T> {
   const p = await getPool();
-  const [rows] = await p.execute<T>(sql, params || []);
+  const [rows] = await p.execute<T>(scopeSql(sql, params).sql, params || []);
   return rows;
 }
 
 export async function execute(sql: string, params?: any[]): Promise<ResultSetHeader> {
   const p = await getPool();
-  const [result] = await p.execute<ResultSetHeader>(sql, params || []);
+  const sc = scopeSql(sql, params);
+  const [result] = await p.execute<ResultSetHeader>(sc.sql, params || []);
+  // an insert in a form that could not carry the company: the new row is given it now
+  if (sc.insertInto) await p.query(`UPDATE IGNORE \`${sc.insertInto}\` SET company_id = ? WHERE company_id IS NULL`, [scopeCompany() || (globalThis as any).__hrmDefaultCompany]).catch(() => {});
   return result;
 }
 

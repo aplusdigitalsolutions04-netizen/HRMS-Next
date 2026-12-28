@@ -110,7 +110,7 @@ export default function ApiLogs() {
 
   const P = [{ l: 'Today', f: today, t: today }, { l: 'Last 7 days', f: ymd(new Date(Date.now() - 6 * 864e5)), t: today }];
   const card = (label, value, color) => (
-    <div style={{ flex: '1 1 130px', background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: '10px 14px' }}>
+    <div style={{ flex: '1 1 130px', background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: '10px 14px' }}>
       <div style={{ fontSize: '.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: .4 }}>{label}</div>
       <div style={{ fontSize: '1.4rem', fontWeight: 800, color }}>{value}</div>
     </div>
@@ -120,7 +120,7 @@ export default function ApiLogs() {
     <div>
       <style>{`
         .ap-t { width:100%; border-collapse:collapse; }
-        .ap-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid #eadfd5; text-align:left; white-space:nowrap; }
+        .ap-t th { background:#f8fafc; color:#64748b; font-weight:700; text-transform:uppercase; font-size:.68rem; letter-spacing:.4px; padding:9px 12px; border-bottom:1px solid var(--brand-soft-2); text-align:left; white-space:nowrap; }
         .ap-t td { padding:8px 12px; font-size:.8rem; color:#334155; border-bottom:1px solid #f4f6fa; vertical-align:top; }
         .ap-t tr.ap-row { cursor:pointer; }
         .ap-t tr.ap-row:hover td { background:#f8fafc; }
@@ -145,7 +145,7 @@ export default function ApiLogs() {
         {card('Entries kept', settings.entries, '#0f172a')}
       </div>
 
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: '12px 14px', marginBottom: 12 }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: '12px 14px', marginBottom: 12 }}>
         <div style={{ fontWeight: 700, marginBottom: 8, fontSize: '.9rem' }}>When the logs are deleted</div>
         <div className="ap-set">
           <div>
@@ -190,7 +190,7 @@ export default function ApiLogs() {
 
       {error && <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '10px 14px', borderRadius: 10, marginBottom: 12, fontSize: '.85rem' }}>{error}</div>}
 
-      <div style={{ background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <table className="ap-t">
             <thead><tr><th style={{ width: 44 }}>#</th><th>When</th><th>Method</th><th>URL</th><th>Result</th><th className="ap-hide-sm">Time</th><th className="ap-hide-sm">Person</th><th>Error</th></tr></thead>

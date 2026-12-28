@@ -5,7 +5,7 @@ const API = '/api';
 const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('token') });
 const pjson = () => ({ ...auth(), 'Content-Type': 'application/json' });
 
-const card = { background: '#fff', border: '1px solid #eadfd5', borderRadius: 12, padding: '16px 18px', marginBottom: 14 };
+const card = { background: '#fff', border: '1px solid var(--brand-soft-2)', borderRadius: 12, padding: '16px 18px', marginBottom: 14 };
 const h3 = { margin: '0 0 3px', fontSize: '1rem', fontWeight: 700, color: '#0f172a' };
 const sub = { margin: '0 0 10px', fontSize: '.82rem', color: '#64748b', lineHeight: 1.5 };
 const inp = { height: 34, padding: '0 10px', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: '.86rem', background: '#fff', color: '#0f172a', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', width: '100%' };

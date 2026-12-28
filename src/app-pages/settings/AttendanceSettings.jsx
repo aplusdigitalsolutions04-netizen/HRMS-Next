@@ -94,6 +94,18 @@ export default function AttendanceSettings({ saving, setSaving }) {
         <p style={{ margin: '0 0 10px', fontSize: 13, color: '#64748b' }}>
           These days are Week Off for everyone, whatever each person's TeamOffice roster says. If somebody punches in on one of them, it is counted as Extra Work.
         </p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+          {[['5 days working', 'Saturday and Sunday off', '0,6'], ['6 days working', 'Only Sunday off', '0']].map(([title, note, value]) => {
+            const on = String(form.attendance_weekly_off_days).split(',').filter(x => x !== '').sort().join(',') === value;
+            return (
+              <button key={value} type="button" aria-pressed={on} onClick={() => set('attendance_weekly_off_days', value)}
+                style={{ padding: '8px 16px', borderRadius: 10, textAlign: 'left', border: '1.5px solid ' + (on ? 'var(--brand)' : '#e2e8f0'), background: on ? 'var(--brand)' : '#fff', color: on ? '#fff' : '#475569', cursor: 'pointer' }}>
+                <b style={{ display: 'block', fontSize: 13 }}>{title}</b><span style={{ fontSize: 11.5, opacity: .85 }}>{note}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p style={{ margin: '0 0 8px', fontSize: 12.5, color: '#64748b' }}>Or pick the days yourself:</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((nm, i) => {
             const on = String(form.attendance_weekly_off_days).split(',').filter(x => x !== '').includes(String(i));

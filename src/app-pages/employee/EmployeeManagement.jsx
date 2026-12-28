@@ -357,9 +357,9 @@ const EmployeeManagement = () => {
         </div>
 
         <div className="tabs-bar">
-          <Tabs id="emp-status" value={statusFilter === '' || statusMaster.employee.some(x => x.code === statusFilter) ? (statusFilter || 'all') : ''}
+          <Tabs id="emp-status" value={statusFilter === '' || statusFilter === 'transferred' || statusMaster.employee.some(x => x.code === statusFilter) ? (statusFilter || 'all') : ''}
             onChange={v => pickStatus(v === 'all' ? '' : v)}
-            tabs={[{ id: 'all', label: <>All ({stats.total || 0})</> }, ...statusMaster.employee.map(st => ({ id: st.code, label: <>{st.label} ({(stats.by_status && stats.by_status[st.code]) || 0})</> }))]} />
+            tabs={[{ id: 'all', label: <>All ({stats.current ?? stats.total ?? 0})</> }, ...statusMaster.employee.map(st => ({ id: st.code, label: <>{st.label} ({(stats.by_status && stats.by_status[st.code]) || 0})</> })), { id: 'transferred', label: <>Transferred ({stats.transferred || 0})</> }]} />
         </div>
 
         <div className="filters">
@@ -374,6 +374,7 @@ const EmployeeManagement = () => {
           <select value={statusFilter} onChange={e => pickStatus(e.target.value)} aria-label="Status">
             <option value="">All Status</option>
             {statusMaster.employee.map(st => <option key={st.code} value={st.code}>{st.label}</option>)}
+            <option value="transferred">Transferred</option>
             <option value="deleted">Deleted (removed)</option>
           </select>
           <button className="btn-reset" onClick={resetFilters}>Reset</button>
@@ -385,6 +386,7 @@ const EmployeeManagement = () => {
               <tr>
                 <th style={{width:40, color:'#94a3b8', fontWeight:600}}>#</th>
                 <th className="col-id">Employee ID</th>
+                <th className="col-id">Employee Code</th>
                 <th className="col-name">Employee</th>
                 <th className="col-dept">Department</th>
                 <th className="col-desig">Designation</th>
@@ -396,7 +398,7 @@ const EmployeeManagement = () => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="8">
+                  <td colSpan="9">
                     <div className="emp-empty">
                       <div className="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
                       <p>Loading employees...</p>
@@ -405,7 +407,7 @@ const EmployeeManagement = () => {
                 </tr>
               ) : employees.length === 0 ? (
                 <tr>
-                  <td colSpan="8">
+                  <td colSpan="9">
                     <div className="emp-empty">
                       <svg viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="1.5"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                       <h3>No employees found</h3>
@@ -418,6 +420,7 @@ const EmployeeManagement = () => {
                   <tr key={emp.id} onClick={() => openDrawer(emp)}>
                     <td style={{color: '#64748b', fontSize: '0.85rem', fontWeight: 500}}>{(page - 1) * perPage + index + 1}</td>
                     <td className="col-id" style={{color:'#475569', fontSize:'.8rem', fontWeight:600}}>{emp.emp_code || '—'}</td>
+                    <td className="col-id" style={{color:'#475569', fontSize:'.8rem', fontWeight:600}}>{emp.employee_code || '—'}</td>
                     <td>
                       <div className="emp-name-cell">
                         {emp.profile_photo
@@ -437,7 +440,7 @@ const EmployeeManagement = () => {
                       }
                     </td>
                     <td className="col-desig" style={{color:'#475569', fontSize:'.8rem'}}>{emp.designation || <span style={{color:'#cbd5e1'}}>—</span>}</td>
-                    <td className="col-status">{statusBadge(emp.status)}</td>
+                    <td className="col-status">{Number(emp.is_transferred) ? <span className="emp-badge" style={{ background: '#e0e7ff', color: '#3730a3' }}>Transferred</span> : statusBadge(emp.status)}</td>
                     <td className="col-joined" style={{color:'#64748b', fontSize:'.78rem'}}>{formatDT(emp.created_on)}</td>
                     <td className="col-actions" style={{textAlign:'right'}}>
                       <div className="emp-actions" style={{justifyContent:'flex-end'}} onClick={e => e.stopPropagation()}>

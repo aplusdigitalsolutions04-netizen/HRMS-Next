@@ -2,6 +2,8 @@ import { google } from 'googleapis';
 import { Readable } from 'stream';
 import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
+import { scopeCompany } from './company-scope';
+import { firstCompanyId } from './company';
 import { query, execute } from './db';
 import { getConfig } from './app-config';
 import { RowDataPacket } from 'mysql2';
@@ -151,6 +153,30 @@ function rootFolderId(): string {
   return id;
 }
 
+// Each company keeps its files in its own folder. The first company keeps working in the Drive root folder itself (so its existing
+// folders and links stay exactly where they are); every other company gets a folder under the root, named after the company, made on
+// first use and remembered in companies.drive_folder_id. companyId empty = the company of this request.
+async function companyRootId(companyId?: string): Promise<string> {
+  const root = rootFolderId();
+  const cid = companyId || scopeCompany() || (await firstCompanyId());
+  if (!cid || cid === (await firstCompanyId())) return root;
+  const key = 'company:' + cid;
+  const cached = folderCache.get(key);
+  if (cached) return cached;
+  return once(key, async () => {
+    const co = (await query<RowDataPacket[]>('SELECT name, drive_folder_id FROM companies WHERE id = ?', [cid]).catch(() => []))[0];
+    if (!co) return root;
+    let id: string | null = co.drive_folder_id && (await folderUsable(co.drive_folder_id)) ? co.drive_folder_id : null;
+    if (!id) {
+      const name = String(co.name).replace(/[\\/:*?"<>|']/g, ' ').replace(/\s+/g, ' ').trim() || 'Company';
+      id = (await findFolder(name, root)) || (await createFolder(name, root));
+      await execute('UPDATE companies SET drive_folder_id = ? WHERE id = ?', [id, cid]).catch(() => {});
+    }
+    folderCache.set(key, id);
+    return id;
+  });
+}
+
 async function findFolder(name: string, parentId: string): Promise<string | null> {
   const drive = await getDrive();
   const safeName = name.replace(/'/g, "\\'");
@@ -212,10 +238,11 @@ export async function getEmployeeFolderId(empCode: string, employeeName?: string
   if (cached) return cached;
   return once('emp:' + empCode, async () => {
     // the folder remembered in the database comes first: it survives restarts and several running copies of the server
-    const saved = (await query<RowDataPacket[]>('SELECT drive_folder_id FROM employees WHERE emp_code = ? LIMIT 1', [empCode]).catch(() => []))[0]?.drive_folder_id as string | undefined;
+    const emp = (await query<RowDataPacket[]>('SELECT drive_folder_id, company_id FROM employees WHERE emp_code = ? LIMIT 1', [empCode]).catch(() => []))[0];
+    const saved = emp?.drive_folder_id as string | undefined;
     let folderId: string | null = saved && (await folderUsable(saved)) ? saved : null;
     if (!folderId) {
-      const parentId = rootFolderId();
+      const parentId = await companyRootId(emp?.company_id);
       folderId = await findEmployeeFolder(empCode, parentId);
       if (!folderId) folderId = await createFolder(employeeName ? `${empCode} - ${employeeName}` : empCode, parentId);
       await execute('UPDATE employees SET drive_folder_id = ? WHERE emp_code = ?', [folderId, empCode]).catch(() => {});
@@ -227,11 +254,11 @@ export async function getEmployeeFolderId(empCode: string, employeeName?: string
 
 // A folder by name directly under the Drive root folder (made on first use), for files that do not belong to one employee.
 export async function getNamedFolderId(name: string): Promise<string> {
-  const key = 'named:' + name;
+  const parentId = await companyRootId();
+  const key = 'named:' + parentId + ':' + name;
   const cached = folderCache.get(key);
   if (cached) return cached;
   return once(key, async () => {
-    const parentId = rootFolderId();
     let folderId = await findFolder(name, parentId);
     if (!folderId) folderId = await createFolder(name, parentId);
     folderCache.set(key, folderId);
@@ -349,7 +376,7 @@ async function listRootFolders(): Promise<{ id: string; name: string; createdTim
   let pageToken: string | undefined;
   do {
     const res: any = await drive.files.list({
-      q: `mimeType='application/vnd.google-apps.folder' and '${rootFolderId()}' in parents and trashed=false`,
+      q: `mimeType='application/vnd.google-apps.folder' and '${await companyRootId()}' in parents and trashed=false`,
       fields: 'nextPageToken,files(id,name,createdTime)', pageSize: 1000, pageToken, supportsAllDrives: true, includeItemsFromAllDrives: true,
     });
     out.push(...(res.data.files || []));

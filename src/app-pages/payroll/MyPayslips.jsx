@@ -101,7 +101,7 @@ export default function MyPayslips() {
               return (
                 <div key={p.id} className="mp-item">
                   <div className="mp-item-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6f4e37" strokeWidth="1.5">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="1.5">
                       <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
                       <line x1="16" y1="2" x2="16" y2="6"/>
                       <line x1="8" y1="2" x2="8" y2="6"/>
@@ -172,7 +172,7 @@ const mpStyles = `
 .mp-btn-secondary { padding: 10px 17px; border-radius: 10px; font-size: .88rem; font-weight: 600; cursor: pointer; font-family: 'Outfit', sans-serif; border: 1.5px solid #e2e8f0; background: #fff; color: #475569; }
 .mp-btn-secondary:hover { background: #f1f5f9; }
 .mp-btn-primary { padding: 10px 17px; border-radius: 10px; font-size: .88rem; font-weight: 600; cursor: pointer; font-family: 'Outfit', sans-serif; border: none; background: linear-gradient(135deg,var(--brand),var(--brand-mid)); color: #fff; }
-.mp-btn-primary:hover { box-shadow: 0 4px 14px rgba(111,78,55,.35); transform: translateY(-1px); }
+.mp-btn-primary:hover { box-shadow: 0 4px 14px rgba(var(--brand-rgb),.35); transform: translateY(-1px); }
 .mp-detail-grid { display: flex; flex-direction: column; gap: 20px; }
 .mp-detail-section h4 { margin: 0 0 10px; font-family: 'Outfit', sans-serif; font-size: .95rem; font-weight: 700; color: #1e293b; }
 .mp-detail-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: .85rem; }

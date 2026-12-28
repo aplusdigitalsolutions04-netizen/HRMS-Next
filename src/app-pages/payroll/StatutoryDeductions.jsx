@@ -65,7 +65,7 @@ function Rule({ rule, isNew, onSave, onDelete, onCancel }) {
   const field = (k, label, props = {}) => <div><label style={lbl}>{label}</label><input type="number" min="0" step="any" style={input} value={r[k]} onChange={e => set(k, e.target.value)} {...props} /></div>;
 
   return (
-    <div style={{ background: '#fff', border: '1px solid ' + (r.enabled ? '#86efac' : '#eadfd5'), borderRadius: 12, padding: 14, marginBottom: 12 }}>
+    <div style={{ background: '#fff', border: '1px solid ' + (r.enabled ? '#86efac' : 'var(--brand-soft-2)'), borderRadius: 12, padding: 14, marginBottom: 12 }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
         <div style={{ flex: '2 1 220px' }}><label style={lbl}>Name</label><input style={input} maxLength={80} value={r.name} onChange={e => set('name', e.target.value)} /></div>
         <div style={{ flex: '0 1 110px' }}><label style={lbl}>Code</label><input style={input} maxLength={20} value={r.code} disabled={!isNew} onChange={e => set('code', e.target.value.toUpperCase())} /></div>

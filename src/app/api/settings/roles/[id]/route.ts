@@ -30,8 +30,8 @@ async function PUT_handler(req: NextRequest, { params }: { params: Promise<{ id:
     // the people who have this role get the new permissions at their next request
     const perms = cleanPermissions(body.permissions);
     await execute(
-      'UPDATE system_roles SET name = ?, description = ?, permissions = ? WHERE id = ?',
-      [name, String(body.description || '').trim().slice(0, 250), JSON.stringify(perms), id]
+      'UPDATE system_roles SET name = ?, description = ?, permissions = ?, access_level = ? WHERE id = ?',
+      [name, String(body.description || '').trim().slice(0, 250), JSON.stringify(perms), body.access_level === 'HR' ? 'HR' : 'HR_STAFF', id]
     );
     const users = (await query<RowDataPacket[]>('SELECT COUNT(*) AS n FROM hr_admins WHERE role = ?', [id]))[0]?.n || 0;
     await auditFrom(user, 'role_updated', 'role', id, { name, was: existing[0].name, permissions: Object.values(perms).filter(Boolean).length, users: Number(users) });

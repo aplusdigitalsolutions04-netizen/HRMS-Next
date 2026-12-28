@@ -1,3 +1,4 @@
+import { scopeCompany } from './company-scope';
 import { query, execute } from './db';
 import { RowDataPacket } from 'mysql2';
 
@@ -130,16 +131,17 @@ async function ensureTable() {
   tableReady = true;
 }
 
-let cache: { at: number; rows: StatusRow[] } | null = null;
+let cache: { at: number; co: string; rows: StatusRow[] } | null = null;
 const TTL_MS = 3_000; // short, because each API route may hold its own copy of this cache
 
 export function clearStatusCache() { cache = null; }
 
 export async function getAllStatuses(): Promise<StatusRow[]> {
-  if (cache && Date.now() - cache.at < TTL_MS) return cache.rows;
+  const co = scopeCompany();
+  if (cache && cache.co === co && Date.now() - cache.at < TTL_MS) return cache.rows;
   await ensureTable();
   const rows = await query<RowDataPacket[]>('SELECT * FROM status_master ORDER BY group_key, sort_order, id');
-  cache = { at: Date.now(), rows: rows as unknown as StatusRow[] };
+  cache = { at: Date.now(), co, rows: rows as unknown as StatusRow[] };
   return cache.rows;
 }
 

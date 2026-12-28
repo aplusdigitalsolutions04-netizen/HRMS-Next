@@ -11,7 +11,7 @@ export default function EditEmployee() {
 
     const [loading, setLoading] = useState(true);
     const [employee, setEmployee] = useState({
-        id: '', emp_code: '', full_name: '', email_id: '', mobile_no: '', alternate_mobile_no: '',
+        id: '', emp_code: '', employee_code: '', full_name: '', email_id: '', mobile_no: '', alternate_mobile_no: '',
         official_email: '', official_gmail: '', official_no: '', father_spouse_name: '', dob: '', present_address: '', permanent_address: '',
         college_name: '', course_name: '', specialization: '', course_duration: '', cgpa: '',
         previous_company: '', designation: '', manager_id: '', status: 'pending',
@@ -20,6 +20,17 @@ export default function EditEmployee() {
     });
     const [employeeOptions, setEmployeeOptions] = useState([]);
     const [designationOptions, setDesignationOptions] = useState([]);
+    const [roleOptions, setRoleOptions] = useState([]);
+    const [companyOptions, setCompanyOptions] = useState([]);
+    const isAdmin = sessionStorage.getItem('role') === 'ADMIN';
+    // the roles of the Roles page, for the Approval group (only the Admin sets it)
+    useEffect(() => {
+        if (!isAdmin) return;
+        fetch('/api/settings/roles', { headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') } })
+            .then(r => r.json()).then(d => setRoleOptions(Array.isArray(d) ? d : [])).catch(() => {});
+        fetch('/api/companies?all=1', { headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('token') } })
+            .then(r => r.json()).then(d => setCompanyOptions(Array.isArray(d.companies) ? d.companies.filter(c => c.is_active) : [])).catch(() => {});
+    }, [isAdmin]);
 
     useEffect(() => {
         if (id) {
@@ -138,8 +149,8 @@ export default function EditEmployee() {
     const viewDoc = (field) => openEmployeeDocument(employee.id || id, field);
 
     const docFields = [
-        { label: 'Identity Proof', field: 'identity_proof' },
-        { label: 'Address Proof', field: 'address_proof' },
+        { label: 'Identity Proof (PAN Card)', field: 'identity_proof' },
+        { label: 'Address Proof (Aadhaar Card)', field: 'address_proof' },
         { label: 'Resume', field: 'resume_path' },
         { label: 'UG Degree', field: 'ug_document' },
         { label: '10th Marksheet', field: 'marksheet10' },
@@ -171,9 +182,13 @@ export default function EditEmployee() {
                     <form onSubmit={handleSubmit}>
                         <div style={s.sectionTitle}>Personal Details</div>
                         <div style={s.grid2}>
-                            <div style={{...s.field, ...s.gridFull}}>
+                            <div style={s.field}>
                                 <label style={s.label}>Employee ID</label>
                                 <input style={s.input} name="emp_code" value={employee.emp_code} onChange={handleChange} />
+                            </div>
+                            <div style={s.field}>
+                                <label style={s.label}>Employee Code</label>
+                                <input style={s.input} name="employee_code" maxLength={50} value={employee.employee_code || ''} onChange={handleChange} placeholder="Typed by HR" />
                             </div>
                             <div style={s.field}>
                                 <label style={s.label}>Name</label>
@@ -273,6 +288,24 @@ export default function EditEmployee() {
                                     ))}
                                 </select>
                             </div>
+                            {isAdmin && companyOptions.length > 1 && (
+                                <div style={s.field}>
+                                    <label style={s.label}>Company</label>
+                                    <select style={s.select} name="company_id" value={employee.company_id || ''} onChange={handleChange}>
+                                        {companyOptions.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                    </select>
+                                </div>
+                            )}
+                            {isAdmin && (
+                                <div style={s.field}>
+                                    <label style={s.label}>Approval group</label>
+                                    <select style={s.select} name="approval_group" value={employee.approval_group || ''} onChange={handleChange}>
+                                        <option value="">Normal employee</option>
+                                        {roleOptions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                                    </select>
+                                    <small style={{ color: '#64748b', fontSize: 12 }}>Decides which Approval Rules apply to this person's leave, WFH and attendance correction requests (Settings, Approval Rules).</small>
+                                </div>
+                            )}
                         </div>
 
                         <hr style={s.divider} />

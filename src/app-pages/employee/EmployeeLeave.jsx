@@ -144,11 +144,13 @@ export default function EmployeeLeave() {
     if (ed < sd) return 0;
     return Math.floor((ed - sd) / (86400000)) + 1;
   };
+  // the days of the range minus the ones the person left out
+  const leaveDays = (f) => Math.max(0, calcDuration(f.start_date, f.end_date) - (f.skip_dates || []).length);
 
-  const openNew = () => { setEditingId(null); setFormErr(''); setForm({ leave_type: leaveTypes[0] || '', start_date: '', end_date: '', reason: '', file: null, cc: '', bcc: '' }); setShowModal(true); };
+  const openNew = () => { setEditingId(null); setFormErr(''); setForm({ leave_type: leaveTypes[0] || '', start_date: '', end_date: '', skip_dates: [], reason: '', file: null, cc: '', bcc: '' }); setShowModal(true); };
   const openEdit = (r) => {
     setEditingId(r.id); setFormErr('');
-    setForm({ leave_type: r.leave_type, start_date: toInputDate(r.start_date), end_date: toInputDate(r.end_date), reason: r.reason || '', file: null, cc: '', bcc: '' });
+    setForm({ leave_type: r.leave_type, start_date: toInputDate(r.start_date), end_date: toInputDate(r.end_date), skip_dates: String(r.skip_dates || '').split(',').filter(Boolean), reason: r.reason || '', file: null, cc: '', bcc: '' });
     setShowModal(true);
   };
 
@@ -157,8 +159,8 @@ export default function EmployeeLeave() {
     if (!form.start_date) { setFormErr('Please select the date'); return; }
     if (!form.end_date) form.end_date = form.start_date;
     if (!form.reason.trim()) { setFormErr('Please enter a reason'); return; }
-    const dur = calcDuration(form.start_date, form.end_date);
-    if (dur <= 0) { setFormErr('End date must be after start date'); return; }
+    const dur = leaveDays(form);
+    if (dur <= 0) { setFormErr('Pick at least one day of leave'); return; }
     const bal = balances.find(b => b.leave_type === form.leave_type);
     if (!editingId && bal && dur > (bal.remaining || 0)) { setFormErr(`Insufficient ${form.leave_type} balance. Available: ${(bal.remaining || 0).toFixed(0)} days`); return; }
     setSubmitting(true);
@@ -166,6 +168,7 @@ export default function EmployeeLeave() {
     fd.append('leave_type', form.leave_type);
     fd.append('start_date', form.start_date);
     fd.append('end_date', form.end_date);
+    if ((form.skip_dates || []).length) fd.append('skip_dates', form.skip_dates.join(','));
     fd.append('reason', form.reason);
     if (form.file) fd.append('supporting_doc', form.file);
     if (mail.mail_subject) fd.append('mail_subject', mail.mail_subject);
@@ -175,7 +178,7 @@ export default function EmployeeLeave() {
     if (form.bcc) fd.append('bcc', form.bcc);
     try {
       const res = editingId
-        ? await fetch(`${API}/leave/${editingId}`, { method: 'PUT', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ leave_type: form.leave_type, start_date: form.start_date, end_date: form.end_date, reason: form.reason, mail_message: mail.mail_message }) })
+        ? await fetch(`${API}/leave/${editingId}`, { method: 'PUT', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ leave_type: form.leave_type, start_date: form.start_date, end_date: form.end_date, skip_dates: (form.skip_dates || []).join(','), reason: form.reason, mail_message: mail.mail_message }) })
         : await fetch(`${API}/leave/apply`, { method: 'POST', headers: auth(), body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Failed to submit');
@@ -204,7 +207,7 @@ export default function EmployeeLeave() {
     }
   };
 
-  const dur = calcDuration(form.start_date, form.end_date);
+  const dur = leaveDays(form);
 
   if (loading) {
     return (
@@ -280,7 +283,7 @@ export default function EmployeeLeave() {
         <div className="el-card" style={{ padding: '15px 18px', marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div style={{ width: 48, height: 48, borderRadius: 14, background: 'linear-gradient(135deg, var(--brand), var(--brand-mid))', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(111,78,55,0.25)' }}>
+              <div style={{ width: 48, height: 48, borderRadius: 14, background: 'linear-gradient(135deg, var(--brand), var(--brand-mid))', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(var(--brand-rgb),0.25)' }}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="2" y="2" width="20" height="20" rx="3" />
                   <line x1="8" y1="2" x2="8" y2="6" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="2" y1="10" x2="22" y2="10" />
@@ -378,7 +381,7 @@ export default function EmployeeLeave() {
         {/* Leave Balance Card */}
         <div className="el-card" style={{ padding: '15px' }}>
           <h4 style={{ margin: '0 0 16px', fontSize: 15, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6f4e37" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="M9 21V9" />
             </svg>
             Leave Balance

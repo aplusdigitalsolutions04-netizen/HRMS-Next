@@ -55,9 +55,13 @@ export default function Announcements() {
     if (body.send_mail) {
       const esc = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
       const who = f.audience_mode === 'selected' ? `${f.audience.length} selected employee${f.audience.length === 1 ? '' : 's'}` : `all employees${people != null ? ` (${people} with an email address)` : ''}`;
+      const info = await fetch(`${API}/announcements?template=1`, { headers: auth() }).then(r => r.json()).catch(() => ({}));
+      const tpl = info.template || { subject: 'Announcement: {title}', body: '<p><b>{title}</b></p><p>{message}</p>' };
+      const fill = (text, message) => String(text).replace(/\{{1,2}\s*(title|message|company_name)\s*\}{1,2}/gi, (_m, k) => (k.toLowerCase() === 'title' ? esc(f.title) : k.toLowerCase() === 'message' ? message : esc(info.company_name || '')));
+      const isHtml = /<\/?(p|div|br|table|h[1-6]|ul|ol)\b/i.test(tpl.body);
       const ok = await Swal.fire({
         title: 'Preview of the mail', width: 620, showCancelButton: true, confirmButtonText: 'Post and send the mail', cancelButtonText: 'Back',
-        html: `<div style="text-align:left;font-size:13px;color:#475569;margin-bottom:8px">To: <b>${who}</b> (each employee gets it alone, nobody sees the others)<br>Subject: <b>Announcement: ${esc(f.title)}</b></div><div style="text-align:left;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;font-family:Arial,sans-serif;font-size:14px;line-height:1.6;max-height:280px;overflow:auto;background:#fff;color:#1f2937"><p style="margin:0 0 10px"><b>${esc(f.title)}</b></p><div style="white-space:pre-wrap">${textToHtml(f.body)}</div></div>`,
+        html: `<div style="text-align:left;font-size:13px;color:#475569;margin-bottom:8px">To: <b>${who}</b> (each employee gets it alone, nobody sees the others)<br>Subject: <b>${fill(tpl.subject, '')}</b></div><div style="text-align:left;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;font-family:Arial,sans-serif;font-size:14px;line-height:1.6;max-height:280px;overflow:auto;background:#fff;color:#1f2937;${isHtml ? '' : 'white-space:pre-wrap'}">${fill(tpl.body, textToHtml(f.body).replace(/\n/g, '<br>'))}</div>`,
       });
       if (!ok.isConfirmed) return;
     }
@@ -76,11 +80,11 @@ export default function Announcements() {
   return (
     <div>
       <style>{`
-        .an-box { background:#fff; border:1px solid #eadfd5; border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+        .an-box { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
         .an-box label { display:block; font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:#64748b; margin-bottom:4px; }
         .an-box input[type=text], .an-box input[type=date], .an-box textarea { width:100%; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px; font-size:.86rem; font-family:inherit; background:#fff; }
         .an-grid { display:grid; grid-template-columns:2fr 1fr 1fr; gap:12px; margin-bottom:10px; }
-        .an-item { background:#fff; border:1px solid #eadfd5; border-radius:12px; padding:12px 16px; margin-bottom:10px; display:flex; gap:14px; align-items:flex-start; }
+        .an-item { background:#fff; border:1px solid var(--brand-soft-2); border-radius:12px; padding:12px 16px; margin-bottom:10px; display:flex; gap:14px; align-items:flex-start; }
         .an-item h4 { margin:0 0 3px; font-size:.92rem; } .an-item p { margin:0; color:#64748b; font-size:.84rem; white-space:pre-wrap; }
         .an-meta { font-size:.74rem; color:#94a3b8; margin-top:6px; }
         .an-pill { font-size:.66rem; font-weight:700; padding:2px 8px; border-radius:20px; margin-left:8px; vertical-align:middle; }

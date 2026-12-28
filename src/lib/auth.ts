@@ -1,5 +1,7 @@
 // @ts-nocheck
 import jwt from 'jsonwebtoken';
+import { adminCompanies, pickCompany, firstCompanyId } from './company';
+import { setScopeCompany } from './company-scope';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { query, execute } from './db';
@@ -35,6 +37,8 @@ export interface TokenPayload {
   pf?: string;
   // id of the login_history row of this sign-in; ending that session makes the token useless
   sid?: string;
+  // the company this sign-in works in (a GUID); a switch of company gives a new token
+  cid?: string;
   iat?: number;
   exp?: number;
 }
@@ -164,6 +168,8 @@ export interface AuthUser {
   department?: string;
   status?: string;
   hr_remarks?: string;
+  companyId?: string;       // the company this sign-in works in
+  all_companies?: boolean;  // may use every company (login with all_companies_access)
 }
 
 // Permissions come as text (hr_admins.permissions) or already as an object (system_roles.permissions is a JSON column, which the
@@ -183,10 +189,11 @@ async function adminAccess(a: HrAdminRow): Promise<{ role: string; role_id?: str
   let rolePerms: Record<string, boolean> = {};
   let role = a.role || 'HR_STAFF', roleId: string | undefined, roleName: string | undefined;
   if (a.role && !['ADMIN', 'HR', 'HR_STAFF'].includes(a.role)) {
-    const roles = await query<RowDataPacket[]>('SELECT name, permissions FROM system_roles WHERE id = ?', [a.role]).catch(() => []);
+    const roles = await query<RowDataPacket[]>('SELECT name, permissions, access_level FROM system_roles WHERE id = ?', [a.role]).catch(() => []);
     if (roles.length > 0) {
       rolePerms = parsePermissions(roles[0].permissions);
-      role = 'HR_STAFF'; roleId = a.role; roleName = roles[0].name;
+      // the menu the role opens: the full HR menu or the standard one
+      role = roles[0].access_level === 'HR' ? 'HR' : 'HR_STAFF'; roleId = a.role; roleName = roles[0].name;
     }
   }
   return { role, role_id: roleId, role_name: roleName, permissions: { ...rolePerms, ...parsePermissions(a.permissions) } };
@@ -203,8 +210,13 @@ export async function authUserFromToken(token: string): Promise<AuthUser | null>
     if (!a.is_active || payload.pf !== passwordFingerprint(a.password)) return null;
     
     const acc = await adminAccess(a);
+    const cos = await adminCompanies(a.id, a.role, a.all_companies_access);
 
+    const companyId = pickCompany(cos, payload.cid) || await firstCompanyId();
+    setScopeCompany(companyId);
     return {
+      companyId,
+      all_companies: Number(a.all_companies_access) === 1,
       id: a.id,
       email: a.email,
       name: a.full_name || a.email,
@@ -225,7 +237,10 @@ export async function authUserFromToken(token: string): Promise<AuthUser | null>
     // someone who has left (status Dropped, or any status that may not log in) loses an open session at once
     const loginOk = await employeeCodes('can_login');
     if (loginOk.length > 0 && !loginOk.includes(e.status)) return null;
+    const companyId = e.company_id || await firstCompanyId();
+    setScopeCompany(companyId);
     return {
+      companyId,
       id: e.id,
       email: e.email_id,
       name: e.full_name || e.email_id,
@@ -254,7 +269,9 @@ export async function authenticateUser(email: string, password: string, type: 'a
     await applySessionConfig();
     const sid = crypto.randomUUID();
     const acc = await adminAccess(a);
-    const token = createToken({ sub: a.id, email: a.email, role: acc.role, type: 'admin', must_change_password: mustChange, pf: passwordFingerprint(a.password), sid });
+    const cos = await adminCompanies(a.id, a.role, a.all_companies_access);
+    const cid = pickCompany(cos) || await firstCompanyId();
+    const token = createToken({ sub: a.id, email: a.email, role: acc.role, type: 'admin', must_change_password: mustChange, pf: passwordFingerprint(a.password), sid, cid });
     await recordLogin({ sid, userType: 'admin', userId: a.id, email: a.email, ip: meta?.ip || '', ua: meta?.ua || '', expiresAt: new Date(Date.now() + sessionMinutes * 60000) });
     await execute('UPDATE hr_admins SET last_login = NOW() WHERE id = ?', [a.id]);
     return {
@@ -290,7 +307,7 @@ export async function authenticateUser(email: string, password: string, type: 'a
     const sid = crypto.randomUUID();
     const token = createToken({
       sub: e.id, email: e.email_id, role: 'USER', type: 'employee',
-      must_change_password: mustChange, pf: passwordFingerprint(e.password), sid,
+      must_change_password: mustChange, pf: passwordFingerprint(e.password), sid, cid: e.company_id || await firstCompanyId(),
     });
     await recordLogin({ sid, userType: 'employee', userId: e.id, email: e.email_id, ip: meta?.ip || '', ua: meta?.ua || '', expiresAt: new Date(Date.now() + sessionMinutes * 60000) });
     await execute('UPDATE employees SET last_login = NOW() WHERE id = ?', [e.id]);
