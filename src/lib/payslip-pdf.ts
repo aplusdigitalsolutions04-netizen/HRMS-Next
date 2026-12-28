@@ -165,7 +165,7 @@ export async function generatePDF(p0: PayslipData): Promise<Buffer> {
       <table class="details"><colgroup><col style="width:19%"><col style="width:41%"><col style="width:12%"><col style="width:28%"></colgroup>${detailRows}</table>
       <div class="title">PAYSLIP FOR THE MONTH OF ${period}</div>
       <div class="days"><span>No of Paid Days:</span><span>${paidDays}</span><span>Leaves Availed:</span><span>${availed}</span></div>
-      <div class="leaves">${leaves.map(c => `<span><b>${c[0]}:</b> ${c[1]}</span>`).join('')}</div>
+      <div class="days">${leaves.map(c => `<span>${c[0]}:</span><span>${c[1]}</span>`).join('')}</div>
       ${extraRows}
       <table class="pay">
         <colgroup><col style="width:29%"><col style="width:11%"><col style="width:22%"><col style="width:13%"><col style="width:25%"></colgroup>
@@ -266,7 +266,12 @@ async function drawPayslipWithPdfKit(p: PayslipData, t: { left: Pair[]; right: P
     }
     rule(y);
   };
-  cellsRow(t.leaves);
+  // CL and EL sit in the same columns as Paid Days and Leaves Availed above
+  t.leaves.forEach(([k, v], n) => {
+    if (n === 0) { txt(`${k}:`, X + 3, y + 3, 120); txt(v, X + 135, y + 3, 180, false, 9.5, { align: 'center' }); }
+    else { txt(`${k}:`, X + 326, y + 3, 90); txt(v, X + 440, y + 3, 60); }
+  });
+  y += 14; rule(y);
   if (t.extra.length) cellsRow(t.extra);
 
   // particulars beside deductions

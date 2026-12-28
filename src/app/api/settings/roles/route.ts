@@ -23,10 +23,10 @@ async function GET_handler(req: NextRequest) {
               (SELECT COUNT(*) FROM hr_admins h WHERE ${sameText('h.role', 'r.id')}) AS user_count
        FROM system_roles r ORDER BY r.created_at ASC`);
 
-    // `permissions` is a native MySQL JSON column - mysql2 already parses it
-    // into a JS object, so calling JSON.parse on it again throws.
+    // MySQL gives a JSON column back as an object, MariaDB as text: both are read here
     const formattedRoles = roles.map(r => {
-      const permissions = r.permissions || {};
+      let permissions = r.permissions || {};
+      if (typeof permissions === 'string') { try { permissions = JSON.parse(permissions) || {}; } catch { permissions = {}; } }
       return { ...r, permissions, user_count: Number(r.user_count) || 0, permission_count: Object.values(permissions).filter(v => v === true).length };
     });
 

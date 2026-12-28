@@ -116,6 +116,8 @@ export default function PayrollSalaryStructures() {
   };
 
   useEffect(() => { fetchStructures(); setPage(1); }, [search]);
+  // every added column is listed under its own name, also one that is no longer in the split but still saved on a structure
+  const listColumns = [...new Map([...structures.flatMap(customList), ...customComponents].map(c => [c.key, { key: c.key, label: c.label }])).values()];
   const pageItems = paginate(structures, page, pageSize);
 
   const openCreate = () => {
@@ -220,7 +222,7 @@ export default function PayrollSalaryStructures() {
                   <th>HRA</th>
                   <th>Conveyance</th>
                   <th>Food Vouchers</th>
-                  <th>Custom Cols</th>
+                  {listColumns.map(c => <th key={c.key}>{c.label}</th>)}
                   <th>Medical Ins.</th>
                   <th>Other Ded.</th>
                   <th>Incentives</th>
@@ -238,7 +240,7 @@ export default function PayrollSalaryStructures() {
                     <td>{formatNum(ss.hra)}</td>
                     <td>{formatNum(ss.conveyance_allowance)}</td>
                     <td>{formatNum(ss.food_vouchers)}</td>
-                    <td title={customTitle(ss)}>{formatNum(customTotal(ss))}</td>
+                    {listColumns.map(c => <td key={c.key}>{formatNum(customAmount(ss, c.key))}</td>)}
                     <td>{formatNum(ss.medical_insurance)}</td>
                     <td>{formatNum(ss.other_deductions)}</td>
                     <td>{formatNum(ss.incentives)}</td>
@@ -447,8 +449,7 @@ export default function PayrollSalaryStructures() {
 function customList(ss) {
   try { const a = JSON.parse(ss.extra_components || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
 }
-const customTotal = (ss) => customList(ss).reduce((t, x) => t + (parseFloat(x.amount) || 0), 0);
-const customTitle = (ss) => customList(ss).map(x => `${x.label}: ${x.amount}`).join(', ') || 'No custom columns';
+const customAmount = (ss, key) => customList(ss).filter(x => x.key === key).reduce((t, x) => t + (parseFloat(x.amount) || 0), 0);
 
 function formatNum(v) {
   const n = parseFloat(v) || 0;
