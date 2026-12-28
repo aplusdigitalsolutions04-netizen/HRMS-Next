@@ -40,6 +40,7 @@ async function POST_handler(req: NextRequest) {
     let inserted = 0;
     // codes of another company's employees are left alone
     const foreign = await foreignEmpCodes();
+    const unknownCodes = new Set<string>();
     for (const row of rawData) {
       const dataRow: Record<string, any> = {};
       
@@ -68,32 +69,37 @@ async function POST_handler(req: NextRequest) {
           [dataRow.in_time || '', dataRow.out_time || '', dataRow.status || '', dataRow.remark || '', existing[0].id]
         );
       } else {
-        await execute(
-          `INSERT INTO attendance (id, emp_code, name, department, attendance_date, day, shift, in_time, out_time, work_plus_ot, ot, less_hrs, status, remark, created_by) 
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            uuidv4(),
-            dataRow.emp_code,
-            dataRow.name || '',
-            dataRow.department || '',
-            dataRow.date,
-            dataRow.day || '',
-            dataRow.shift || '',
-            dataRow.in_time || '',
-            dataRow.out_time || '',
-            dataRow.work_ot || '',
-            dataRow.ot || '',
-            dataRow.less_hrs || '',
-            dataRow.status || '',
-            dataRow.remark || '',
-            user.email || user.id
-          ]
-        );
+        try {
+          await execute(
+            `INSERT INTO attendance (id, emp_code, name, department, attendance_date, day, shift, in_time, out_time, work_plus_ot, ot, less_hrs, status, remark, created_by) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              uuidv4(),
+              dataRow.emp_code,
+              dataRow.name || '',
+              dataRow.department || '',
+              dataRow.date,
+              dataRow.day || '',
+              dataRow.shift || '',
+              dataRow.in_time || '',
+              dataRow.out_time || '',
+              dataRow.work_ot || '',
+              dataRow.ot || '',
+              dataRow.less_hrs || '',
+              dataRow.status || '',
+              dataRow.remark || '',
+              user.email || user.id
+            ]
+          );
+        } catch (e: any) {
+          if (e?.errno === 1452) { unknownCodes.add(String(dataRow.emp_code)); continue; } // no employee record for this code
+          throw e;
+        }
       }
       inserted++;
     }
 
-    return jsonSuccess({ message: `Successfully processed ${inserted} attendance records.`, filename: file.name });
+    return jsonSuccess({ message: `Successfully processed ${inserted} attendance records.${unknownCodes.size ? ` Skipped codes with no employee record: ${[...unknownCodes].join(', ')}.` : ''}`, filename: file.name });
   } catch (e: any) { 
     console.error('Error uploading attendance:', e);
     return jsonError(e, 500); 

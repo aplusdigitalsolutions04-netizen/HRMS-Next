@@ -2,7 +2,7 @@
 import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { getAuthUser, jsonError, jsonSuccess, uuidv4 } from '@/lib/utils';
-import { query, execute } from '@/lib/db';
+import { query, execute, sameText } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { cleanPermissions, isReservedRoleName } from '@/lib/admin-users';
 import { auditFrom } from '@/lib/audit';
@@ -20,7 +20,7 @@ async function GET_handler(req: NextRequest) {
 
     const roles = await query<RowDataPacket[]>(
       `SELECT r.id, r.name, r.description, r.permissions, r.access_level, r.created_at, r.updated_at,
-              (SELECT COUNT(*) FROM hr_admins h WHERE h.role = r.id) AS user_count
+              (SELECT COUNT(*) FROM hr_admins h WHERE ${sameText('h.role', 'r.id')}) AS user_count
        FROM system_roles r ORDER BY r.created_at ASC`);
 
     // `permissions` is a native MySQL JSON column - mysql2 already parses it

@@ -333,6 +333,10 @@ async function moveBuiltInRolesToRoles(p: Pool): Promise<void> {
 // exists today belongs to the first company, made here from the company settings, so a single-company install keeps working as before.
 // Which companies a login may use is in user_companies; the Admin (and a login with all_companies_access) may use all of them.
 const COMPANY_TABLES = DIRECT_TABLES;
+// Compares two text columns of older tables. On some servers those tables have different text rules (collations), and a
+// plain "a = b" then fails with "Illegal mix of collations".
+export const sameText = (a: string, b: string) => `CONVERT(${a} USING utf8mb4) COLLATE utf8mb4_general_ci = CONVERT(${b} USING utf8mb4) COLLATE utf8mb4_general_ci`;
+
 async function ensureCompanies(p: Pool): Promise<void> {
   try {
     const { randomUUID } = await import('crypto');
@@ -389,7 +393,7 @@ async function ensureCompanies(p: Pool): Promise<void> {
       }
     }
     // an admin login that has no company yet (and is not the Admin) works in the first company, as before
-    await p.query("INSERT INTO user_companies (user_id, company_id, is_default) SELECT h.id, ?, 1 FROM hr_admins h WHERE UPPER(h.role) <> 'ADMIN' AND h.all_companies_access = 0 AND NOT EXISTS (SELECT 1 FROM user_companies u WHERE u.user_id = h.id)", [firstId]);
+    await p.query(`INSERT INTO user_companies (user_id, company_id, is_default) SELECT h.id, ?, 1 FROM hr_admins h WHERE UPPER(h.role) <> 'ADMIN' AND h.all_companies_access = 0 AND NOT EXISTS (SELECT 1 FROM user_companies u WHERE ${sameText('u.user_id', 'h.id')})`, [firstId]);
   } catch (e: any) { console.error('[schema] could not set up companies:', e?.message || e); }
 }
 

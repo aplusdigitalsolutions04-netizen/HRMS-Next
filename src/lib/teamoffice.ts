@@ -172,10 +172,15 @@ async function syncTodayPunchesNow(empCode: string, createdBy: string, date: Dat
         [inTime, outTime || null, hours, status, 'Imported from TeamOffice', existing[0].id]
       );
     } else {
-      await execute(
-        'INSERT INTO attendance (id, emp_code, name, department, attendance_date, day, in_time, out_time, working_hours, status, remark, created_by, is_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)',
-        [uuidv4(), code, rec.Name || null, null, dateStr, day, inTime, outTime || null, hours, status, 'Imported from TeamOffice', createdBy]
-      );
+      try {
+        await execute(
+          'INSERT INTO attendance (id, emp_code, name, department, attendance_date, day, in_time, out_time, working_hours, status, remark, created_by, is_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)',
+          [uuidv4(), code, rec.Name || null, null, dateStr, day, inTime, outTime || null, hours, status, 'Imported from TeamOffice', createdBy]
+        );
+      } catch (e: any) {
+        if (e?.errno === 1452) continue; // this code has no employee record, and the database does not accept it
+        throw e;
+      }
     }
     count++;
   }

@@ -179,6 +179,7 @@ async function POST_handler(req: NextRequest) {
     const t = now();
     // codes of another company's employees are left alone
     const foreign = await foreignEmpCodes();
+    const unknownCodes = new Set<string>();
     const affectedSummaries = new Set<string>(); // "emp_code:month:year"
     let importCount = 0;
 
@@ -262,10 +263,15 @@ async function POST_handler(req: NextRequest) {
         );
       } else {
         const newId = uuidv4();
-        await execute(
-          'INSERT INTO attendance (id, emp_code, name, department, attendance_date, day, shift, in_time, out_time, work_plus_ot, ot, less_hrs, working_hours, status, remark, created_by, is_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-          [newId, emp_code, name || null, department || null, attendance_date_str, day, shift || null, in_time || null, out_time || null, work_plus_ot || null, ot || null, less_hrs || null, working_hours, cleanStatus, remark || null, user.email, 1]
-        );
+        try {
+          await execute(
+            'INSERT INTO attendance (id, emp_code, name, department, attendance_date, day, shift, in_time, out_time, work_plus_ot, ot, less_hrs, working_hours, status, remark, created_by, is_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [newId, emp_code, name || null, department || null, attendance_date_str, day, shift || null, in_time || null, out_time || null, work_plus_ot || null, ot || null, less_hrs || null, working_hours, cleanStatus, remark || null, user.email, 1]
+          );
+        } catch (e: any) {
+          if (e?.errno === 1452) { unknownCodes.add(String(emp_code)); continue; } // no employee record for this code
+          throw e;
+        }
       }
 
       affectedSummaries.add(`${emp_code}:${dateObj.getMonth() + 1}:${dateObj.getFullYear()}`);
@@ -322,7 +328,7 @@ async function POST_handler(req: NextRequest) {
       }
     }
 
-    return jsonSuccess({ message: `Successfully imported ${importCount} attendance records and updated monthly summaries.` });
+    return jsonSuccess({ message: `Successfully imported ${importCount} attendance records and updated monthly summaries.${unknownCodes.size ? ` Skipped codes with no employee record: ${[...unknownCodes].join(', ')}.` : ''}` });
   } catch (e: any) {
     console.error('[attendance_bulk_upload] Error:', e);
     return jsonError(e, 500);

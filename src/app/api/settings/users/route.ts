@@ -3,7 +3,7 @@ import { withApiLog } from '@/lib/api-log';
 import { NextRequest } from 'next/server';
 import { validatePassword } from '@/lib/password-policy';
 import { getAuthUser, jsonError, jsonSuccess, uuidv4, now, requireRole } from '@/lib/utils';
-import { query, execute } from '@/lib/db';
+import { query, execute, sameText } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { hashPassword } from '@/lib/auth';
 import { saveUserCompanies, currentCompanyId } from '@/lib/company';
@@ -19,10 +19,10 @@ async function GET_handler(req: NextRequest) {
     if (!requireRole(user, [])) return jsonError('Insufficient permissions', 403);
     const rows = await query<RowDataPacket[]>(
       `SELECT h.id, h.email, h.full_name, h.full_name AS name, h.role, h.is_active, h.last_login, h.must_change_password, h.all_companies_access,
-              (SELECT GROUP_CONCAT(uc.company_id) FROM user_companies uc WHERE uc.user_id = h.id) AS company_ids,
-              (SELECT uc.company_id FROM user_companies uc WHERE uc.user_id = h.id AND uc.is_default = 1 LIMIT 1) AS default_company_id,
+              (SELECT GROUP_CONCAT(uc.company_id) FROM user_companies uc WHERE ${sameText('uc.user_id', 'h.id')}) AS company_ids,
+              (SELECT uc.company_id FROM user_companies uc WHERE ${sameText('uc.user_id', 'h.id')} AND uc.is_default = 1 LIMIT 1) AS default_company_id,
               r.name AS role_name, (h.permissions IS NOT NULL AND h.permissions <> '' AND h.permissions <> '{}') AS has_own_permissions
-       FROM hr_admins h LEFT JOIN system_roles r ON r.id = h.role ORDER BY h.is_active DESC, h.full_name, h.email`);
+       FROM hr_admins h LEFT JOIN system_roles r ON ${sameText('r.id', 'h.role')} ORDER BY h.is_active DESC, h.full_name, h.email`);
     return jsonSuccess(rows.map(r => ({ ...r, role_name: r.role_name || BUILT_IN_ROLES.find(b => b.id === r.role)?.name || r.role, has_own_permissions: !!Number(r.has_own_permissions), all_companies_access: r.role === 'ADMIN' || !!Number(r.all_companies_access), company_ids: r.company_ids ? String(r.company_ids).split(',') : [] })));
   } catch (e: any) { return jsonError(e, 500); }
 }
