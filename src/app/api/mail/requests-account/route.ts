@@ -5,7 +5,7 @@ import { getAuthUser, jsonError, jsonSuccess, checkPermission } from '@/lib/util
 import { query } from '@/lib/db';
 import { RowDataPacket } from 'mysql2';
 import { getAccounts } from '@/lib/mailbox';
-import { requestsSender, setSettingValue, hrRecipients, parseAddressList, REQUESTS_ACCOUNT_KEY, REQUESTS_TO_KEY } from '@/lib/request-mail';
+import { requestsSender, setSettingValue, hrRecipients, defaultHrAddresses, parseAddressList, REQUESTS_ACCOUNT_KEY, REQUESTS_TO_KEY } from '@/lib/request-mail';
 import { auditFrom } from '@/lib/audit';
 
 // The mailbox of the employee requests. HR connects an email on My Mail and marks it here; every mail about a leave, WFH, missed punch or
@@ -24,8 +24,7 @@ async function GET_handler(req: NextRequest) {
     let account = null;
     if (s) account = (await query<RowDataPacket[]>('SELECT id, sender_email, sender_name FROM user_email_accounts WHERE id = ?', [s.accountId]))[0] || null;
     const to = String((await query<RowDataPacket[]>("SELECT setting_value FROM system_settings WHERE setting_key = ?", [REQUESTS_TO_KEY]))[0]?.setting_value || '');
-    const hr = await query<RowDataPacket[]>('SELECT DISTINCT email FROM hr_admins WHERE email IS NOT NULL AND is_active = 1');
-    return jsonSuccess({ account, ready: !!account, to, default_to: hr.map(r => r.email).join(', '), can_manage: canManage(user) });
+    return jsonSuccess({ account, ready: !!account, to, default_to: (await defaultHrAddresses()).split(',').filter(Boolean).join(', '), can_manage: canManage(user) });
   } catch (e: any) { return jsonError(e, 500); }
 }
 

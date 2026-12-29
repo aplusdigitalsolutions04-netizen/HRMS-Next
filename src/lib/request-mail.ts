@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { getMailKinds } from './masters';
-import { query, execute } from './db';
+import { query, execute, sameText } from './db';
 import { RowDataPacket } from 'mysql2';
 import { sendEmail } from './email';
 import { getStep } from './approvalEngine';
@@ -296,15 +296,26 @@ export async function sendRequestMail(o: RequestMailOptions): Promise<boolean> {
   }
 }
 
-// Who gets the "needs HR" mails: active HR admins, plus the default CC list from SMTP settings.
+// Who gets the "needs HR" mails: the address(es) set for request mails, else the people with an HR role.
 export async function hrRecipients(excludeEmail?: string): Promise<{ to: string; bcc: string }> {
   // the address(es) HR set for the request mails (Settings > Communication); the HR admins' own addresses until set
   const set = parseAddressList(await settingValue(REQ_TO));
   if (set.list.length) return { to: set.list.join(','), bcc: '' };
-  const hr = await query<RowDataPacket[]>('SELECT DISTINCT email FROM hr_admins WHERE email IS NOT NULL AND is_active = 1');
-  // only the HR admins: the default Cc / Bcc of the SMTP settings are for other mails, and are not added here (one mail, not copies to many)
-  const to = [...new Set(hr.map(r => r.email))].filter(e => e && e !== excludeEmail);
-  return { to: to.join(','), bcc: '' };
+  return { to: await defaultHrAddresses(excludeEmail), bcc: '' };
+}
+
+// Where the request mails go while no address is set.
+export async function defaultHrAddresses(excludeEmail?: string): Promise<string> {
+  // the Admin is not HR: a request reaches the Admin only when an Approval Rule has an Admin step (adminRecipients)
+  const rows = await query<RowDataPacket[]>(
+    `SELECT h.email, h.role, r.access_level FROM hr_admins h LEFT JOIN system_roles r ON ${sameText('r.id', 'h.role')}
+     WHERE h.email IS NOT NULL AND h.is_active = 1 AND h.role <> 'ADMIN'`);
+  // the people of an HR role; where there is none, the other staff logins; with nobody but the Admin, the Admin (so a request is not lost)
+  const hrRole = rows.filter(r => r.access_level === 'HR' || r.role === 'HR');
+  const pick = hrRole.length ? hrRole : rows;
+  if (!pick.length) return (await adminRecipients()).to;
+  const to = [...new Set(pick.map(r => r.email))].filter(e => e && e !== excludeEmail);
+  return to.join(',');
 }
 
 // the Admin account(s): the mail of a request that waits for the company head goes to them, not to the HR addresses

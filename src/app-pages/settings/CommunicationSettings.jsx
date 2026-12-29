@@ -154,7 +154,7 @@ function RequestMails() {
       <div className="settings-grid">
         <FormField label="HR address(es) that receive the request mails" fullWidth>
           <input className="settings-input" value={to} onChange={e => setTo(e.target.value)} placeholder={d && d.default_to ? d.default_to : 'hr@company.com'} />
-          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Several addresses can be separated by a comma. Left empty, the addresses of the HR admins are used{d && d.default_to ? ` (${d.default_to})` : ''}.</div>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Several addresses can be separated by a comma. Left empty, the people with an HR role are used (not the Admin){d && d.default_to ? ` (${d.default_to})` : ''}.</div>
         </FormField>
       </div>
       <div className="settings-actions"><SaveButton onClick={save} saving={busy} /></div>
